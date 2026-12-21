@@ -149,8 +149,8 @@ function StudentsImport() {
   })
 
   async function downloadTemplate() {
-    if (!studentsAllQ.data?.data?.length) {
-      toast.error('Belum ada data siswa untuk dijadikan template')
+    if (!studentsAllQ.data) {
+      toast.error('Data siswa belum termuat, coba lagi')
       return
     }
     const wb = buildStudentsTemplate(studentsAllQ.data.data)
@@ -280,7 +280,7 @@ function StudentsImport() {
                 <ListChecks className="h-4 w-4 text-brand-600" /> 3. Pratinjau Data
               </h3>
               <p className="text-xs text-muted-foreground">
-                {parsed.rows.length} baris akan diproses — siswa dicocokkan lewat NIS (kolom kosong = tidak diubah).
+                {parsed.rows.length} baris akan diproses — siswa yang belum ada otomatis ditambahkan (kolom kosong = tidak diubah).
               </p>
             </div>
             <Button variant="ghost" size="sm" onClick={reset} className="h-8 gap-1 rounded-lg text-slate-500">

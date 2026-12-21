@@ -141,9 +141,9 @@ function drawFormPage1(doc: Doc, data: ExportData, s: ExportStudent, pageW: numb
     {
       label: '2. Jenis Kelamin',
       choices: [
-        { text: 'Laki-laki', strike: s.gender !== 'L' },
+        { text: 'Laki-laki', strike: s.gender === 'P' },
         { text: ' / ' },
-        { text: 'Perempuan', strike: s.gender !== 'P' },
+        { text: 'Perempuan', strike: s.gender === 'L' },
         { text: ' *)' },
       ],
     },

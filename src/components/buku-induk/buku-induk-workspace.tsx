@@ -9,6 +9,7 @@ import {
   Upload,
   Download,
   BookUser,
+  School,
   type LucideIcon,
 } from 'lucide-react'
 import { useFocusStore } from '@/lib/focus-store'
@@ -18,17 +19,19 @@ import type { BukuStudent } from '@/components/buku-induk/types'
 import { RingkasanView } from '@/components/buku-induk/ringkasan'
 import { DaftarView } from '@/components/buku-induk/daftar'
 import { LulusView } from '@/components/buku-induk/lulus'
+import { RombelView } from '@/components/buku-induk/rombel'
 import { ImportView } from '@/components/buku-induk/import-view'
 import { ExportView } from '@/components/buku-induk/export-view'
 import { StudentDetailView } from '@/components/buku-induk/detail'
 import { StudentFormDialog } from '@/components/buku-induk/student-form'
 
-export type BukuTab = 'ringkasan' | 'daftar' | 'lulus' | 'import' | 'export'
+export type BukuTab = 'ringkasan' | 'daftar' | 'lulus' | 'rombel' | 'import' | 'export'
 
 const TABS: { key: BukuTab; label: string; icon: LucideIcon }[] = [
   { key: 'ringkasan', label: 'Ringkasan', icon: LayoutList },
   { key: 'daftar', label: 'Data Siswa', icon: UsersRound },
   { key: 'lulus', label: 'Siswa Lulus', icon: GraduationCap },
+  { key: 'rombel', label: 'Rombel / Kelas', icon: School },
   { key: 'import', label: 'Import Excel', icon: Upload },
   { key: 'export', label: 'Export', icon: Download },
 ]
@@ -121,6 +124,8 @@ export function BukuIndukWorkspace() {
             />
           ) : tab === 'lulus' ? (
             <LulusView onOpenDetail={openDetail} onBackToDaftar={() => setTab('daftar')} />
+          ) : tab === 'rombel' ? (
+            <RombelView />
           ) : tab === 'import' ? (
             <ImportView />
           ) : (

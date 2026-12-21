@@ -340,8 +340,8 @@ export function DaftarView({
                         </div>
                       </td>
                       <td className="px-3 py-3">
-                        <span className={cn('inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold', s.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700')}>
-                          {s.gender}
+                        <span className={cn('inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold', s.gender === 'L' ? 'bg-sky-100 text-sky-700' : s.gender === 'P' ? 'bg-pink-100 text-pink-700' : 'bg-amber-100 text-amber-700')}>
+                          {s.gender || '?'}
                         </span>
                       </td>
                       <td className="px-3 py-3">
@@ -404,8 +404,8 @@ export function DaftarView({
                       {s.classroom?.name ? ` · ${s.classroom.name}` : ''}
                     </p>
                   </div>
-                  <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', s.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700')}>
-                    {s.gender}
+                  <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', s.gender === 'L' ? 'bg-sky-100 text-sky-700' : s.gender === 'P' ? 'bg-pink-100 text-pink-700' : 'bg-amber-100 text-amber-700')}>
+                    {s.gender || '?'}
                   </span>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">

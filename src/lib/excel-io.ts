@@ -147,7 +147,7 @@ export function buildStudentsTemplate(students: BukuStudent[]): XLSX.WorkBook {
   const guide = [
     ['PETUNJUK IMPORT DATA SISWA — BUKU INDUK'],
     [],
-    ['1', 'NIS adalah patokan utama: NIS yang sudah ada → data diperbarui, NIS baru → siswa ditambahkan.'],
+    ['1', 'Siswa dicocokkan lewat NIS (atau Nama bila NIS kosong). Yang belum ada otomatis ditambahkan; cukup isi Nama.'],
     ['2', 'Kolom yang dikosongkan TIDAK mengubah data lama (nilai lama dipertahankan).'],
     ['3', 'Pembaruan bisa parsial — cukup isi NIS + kolom yang ingin diubah.'],
     ['4', 'Siswa berstatus Lulus boleh tanpa kelas. Jika Status diisi "Lulus", Tahun Lulus boleh diisi.'],
@@ -197,16 +197,15 @@ export async function parseStudentImport(file: File): Promise<ParsedStudentImpor
   const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: null })
   if (!grid.length) throw new Error('Sheet kosong — tidak ada data yang bisa dibaca')
 
-  // cari baris header: mengandung kolom NIS
-  const headerIdx = grid.findIndex((row) => Array.isArray(row) && row.some((c) => norm(c) === 'nis'))
+  // cari baris header: mengandung kolom NIS atau Nama
+  const headerIdx = grid.findIndex(
+    (row) => Array.isArray(row) && row.some((c) => ['nis', 'name'].includes(STUDENT_HEADER_MAP[norm(c)] ?? ''))
+  )
   if (headerIdx === -1) {
-    throw new Error('Kolom "NIS" tidak ditemukan. Gunakan template dari tombol Unduh Template.')
+    throw new Error('Kolom "NIS" atau "Nama" tidak ditemukan. Gunakan template dari tombol Unduh Template.')
   }
   const headerRow = grid[headerIdx].map((c) => String(c ?? '').trim())
   const colKey: (string | null)[] = headerRow.map((h) => STUDENT_HEADER_MAP[norm(h)] ?? null)
-
-  const missing = ['nis'].filter((k) => !colKey.includes(k))
-  if (missing.length) throw new Error('Kolom "NIS" wajib ada di file')
 
   const rows: Record<string, unknown>[] = []
   for (let i = headerIdx + 1; i < grid.length; i++) {
@@ -352,7 +351,7 @@ export async function parseGradesImport(file: File): Promise<ParsedGradesImport>
       }
     })
     const nisFilled = obj.nis !== null && String(obj.nis).trim() !== ''
-    if (nisFilled || subjectCells > 0 || String(obj.sick ?? '').trim() !== '') rows.push(obj)
+    if (nisFilled || String(obj.name ?? '').trim() !== '' && subjectCells > 0 || subjectCells > 0 || String(obj.sick ?? '').trim() !== '') rows.push(obj)
   }
 
   return { rows, subjects, headers: headerRow.filter(Boolean) }

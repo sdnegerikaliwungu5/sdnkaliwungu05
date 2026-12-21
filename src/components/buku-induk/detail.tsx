@@ -166,7 +166,7 @@ export function StudentDetailView({
             <UserRound className="h-4 w-4 text-blue-600" /> Biodata
           </h3>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <InfoRow icon={UserRound} label="Jenis Kelamin" value={s.gender === 'L' ? 'Laki-laki' : 'Perempuan'} />
+            <InfoRow icon={UserRound} label="Jenis Kelamin" value={s.gender === 'L' ? 'Laki-laki' : s.gender === 'P' ? 'Perempuan' : '—'} />
             <InfoRow icon={Cake} label="Tempat, Tgl Lahir" value={`${s.birthPlace ?? '—'}${s.birthDate ? `, ${formatDateID(s.birthDate)}` : ''}`} />
             <InfoRow icon={FileSpreadsheet} label="NIS / NISN" value={`${s.nis}${s.nisn ? ` / ${s.nisn}` : ' / —'}`} />
             <InfoRow icon={GraduationCap} label="Kelas" value={s.classroom?.name ? `Kelas ${s.classroom.name}` : '—'} />
