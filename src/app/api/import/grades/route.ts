@@ -7,6 +7,7 @@ import {
   parseCountCell,
   parseScoreCell,
 } from '@/lib/import-normalize'
+import { findStudentsByName, nextTempNis, resolveClassroom } from '@/lib/import-students'
 
 /**
  * POST /api/import/grades — import nilai Buku Induk (diparse dari Excel di klien).
@@ -14,7 +15,8 @@ import {
  *                   scores: Record<string, unknown>, sick, permit, absent }] }
  *
  * Aturan:
- * - Siswa dicocokkan lewat NIS.
+ * - Siswa dicocokkan lewat NIS (atau nama bila NIS kosong).
+ * - Siswa yang belum ada dibuat otomatis bila nama terisi.
  * - Catatan nilai cocok berdasarkan kombinasi siswa + kelas + semester + tahun pelajaran.
  * - Sel kosong TIDAK menghapus nilai lama.
  * - Nilai harus angka 0–100; selain itu baris ditolak dengan alasan per sel.
@@ -56,18 +58,28 @@ export async function POST(req: Request) {
     for (let i = 0; i < rows.length; i++) {
       const raw = rows[i] as Record<string, unknown>
       const rowNo = i + 1
-      const nis = cellStr(raw.nis)
+      let nis = cellStr(raw.nis)
+      const name = cellStr(raw.name)
 
-      if (!nis) {
-        results.push({ row: rowNo, nis: '-', status: 'error', message: 'NIS kosong — baris dilewati' })
+      if (!nis && !name) {
+        results.push({ row: rowNo, nis: '-', status: 'error', message: 'NIS dan nama kosong — baris dilewati' })
         continue
       }
 
       try {
         const problems: string[] = []
 
-        const student = await db.student.findUnique({ where: { nis } })
-        if (!student) {
+        let student = nis ? await db.student.findUnique({ where: { nis } }) : null
+        if (!nis) {
+          const matches = await findStudentsByName(name)
+          if (matches.length > 1) {
+            results.push({ row: rowNo, nis: '-', status: 'error', message: `Ada ${matches.length} siswa bernama ${name} — isi NIS` })
+            continue
+          }
+          student = matches[0] ?? null
+          if (student) nis = student.nis
+        }
+        if (!student && !name) {
           results.push({ row: rowNo, nis, status: 'error', message: `NIS ${nis} tidak ditemukan di data siswa` })
           continue
         }
@@ -119,6 +131,15 @@ export async function POST(req: Request) {
         if (problems.length || !classLevel || !semester || !academicYear) {
           results.push({ row: rowNo, nis, status: 'error', message: problems.join('; ') || 'Data baris tidak lengkap' })
           continue
+        }
+
+        // --- siswa belum ada → buat otomatis (setelah baris lolos validasi) ---
+        const isNewStudent = !student
+        if (!student) {
+          if (!nis) nis = await nextTempNis()
+          // kelas pada file bisa kelas lampau; rombel aktif hanya diisi untuk TA berjalan
+          const room = academicYear === currentYear ? await resolveClassroom(classLevel) : null
+          student = await db.student.create({ data: { nis, name, gender: '', classId: room?.id ?? null } })
         }
 
         // --- simpan nilai ---
@@ -208,7 +229,7 @@ export async function POST(req: Request) {
           nis,
           status: 'ok',
           saved,
-          message: `${student.name}: ${saved} nilai${attNote} tersimpan (kelas ${classLevel} smt ${semester} TA ${academicYear})`,
+          message: `${isNewStudent ? 'Siswa baru ' : ''}${student.name}: ${saved} nilai${attNote} tersimpan (kelas ${classLevel} smt ${semester} TA ${academicYear})`,
         })
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Kesalahan tidak diketahui'

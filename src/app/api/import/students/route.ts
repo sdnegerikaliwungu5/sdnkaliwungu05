@@ -5,10 +5,10 @@ import {
   parseExcelDate,
   normalizeGender,
   normalizeStatus,
-  parseClassLevel,
   parseYear,
   parseCountCell,
 } from '@/lib/import-normalize'
+import { findStudentsByName, nextTempNis, resolveClassroom } from '@/lib/import-students'
 
 /**
  * POST /api/import/students — import data siswa (sudah diparse dari Excel di klien).
@@ -16,6 +16,8 @@ import {
  *
  * Aturan:
  * - NIS = patokan: sudah ada → perbarui HANYA kolom terisi; belum ada → tambah baru.
+ * - Tanpa NIS → dicocokkan lewat nama; belum ada → tambah baru dengan NIS sementara.
+ * - Siswa baru cukup punya nama; rombel yang belum ada dibuat otomatis.
  * - Kolom kosong = tidak ada perubahan (nilai lama dipertahankan).
  * - Siswa lulus boleh tanpa kelas; jika status "lulus", tahun lulus boleh diimpor.
  * - Setiap baris dilaporkan sukses/gagal + alasan.
@@ -37,16 +39,15 @@ export async function POST(req: Request) {
     if (!rows) return bad('Data baris tidak valid')
     if (rows.length > 2000) return bad('Maksimal 2.000 baris per import')
 
-    const classrooms = await db.classroom.findMany()
     const results: RowResult[] = []
 
     for (let i = 0; i < rows.length; i++) {
       const raw = rows[i] as Record<string, unknown>
       const rowNo = i + 1
-      const nis = cellStr(raw.nis ?? raw.NIS)
+      let nis = cellStr(raw.nis ?? raw.NIS)
 
-      if (!nis) {
-        results.push({ row: rowNo, nis: '-', status: 'error', message: 'NIS kosong — baris dilewati' })
+      if (!nis && !cellStr(raw.name)) {
+        results.push({ row: rowNo, nis: '-', status: 'error', message: 'NIS dan nama kosong — baris dilewati' })
         continue
       }
 
@@ -68,20 +69,6 @@ export async function POST(req: Request) {
         if (cellStr(birthDateRaw) && !birthDate) problems.push(`Tanggal lahir "${cellStr(birthDateRaw)}" tidak bisa dibaca`)
 
         const kelasRaw = raw.classroom ?? raw.Kelas
-        let classId: number | null | undefined // undefined = tidak diisi
-        if (cellStr(kelasRaw)) {
-          const level = parseClassLevel(kelasRaw)
-          const kelasName = cellStr(kelasRaw)
-          const exact = classrooms.find((c) => c.name.toLowerCase() === kelasName.toLowerCase())
-          if (exact) classId = exact.id
-          else if (level) {
-            const byLevel = classrooms.filter((c) => c.level === level)
-            classId = byLevel[0]?.id ?? null
-          } else {
-            problems.push(`Kelas "${kelasName}" tidak dikenali`)
-          }
-        }
-
         const gradYearRaw = raw.graduateYear ?? raw['Tahun Lulus']
         const gradYear = parseYear(gradYearRaw)
         if (cellStr(gradYearRaw) && !gradYear) problems.push(`Tahun lulus "${cellStr(gradYearRaw)}" tidak valid`)
@@ -101,6 +88,17 @@ export async function POST(req: Request) {
           problems.push(`Jumlah saudara "${cellStr(siblingsRaw)}" bukan angka bulat`)
         }
 
+        // tanpa NIS → cocokkan lewat nama
+        if (!nis) {
+          const wanted = cellStr(kelasRaw) ? await resolveClassroom(kelasRaw) : null
+          const matches = await findStudentsByName(name, wanted?.id)
+          if (matches.length > 1) {
+            results.push({ row: rowNo, nis: '-', status: 'error', message: `Ada ${matches.length} siswa bernama ${name} — isi NIS agar tidak salah orang` })
+            continue
+          }
+          nis = matches[0]?.nis ?? (await nextTempNis())
+        }
+
         const finalStatus = status ?? (await db.student.findUnique({ where: { nis } }))?.status ?? 'Aktif'
         if (gradYear && finalStatus !== 'Lulus') problems.push('Tahun lulus hanya bisa diisi untuk status Lulus')
         if (transferYear && finalStatus !== 'Mutasi') problems.push('Tahun mutasi hanya bisa diisi untuk status Mutasi')
@@ -108,6 +106,17 @@ export async function POST(req: Request) {
         if (problems.length) {
           results.push({ row: rowNo, nis, status: 'error', message: problems.join('; ') })
           continue
+        }
+
+        // rombel baru dibuat hanya setelah baris lolos validasi
+        let classId: number | undefined // undefined = tidak diisi
+        if (cellStr(kelasRaw)) {
+          const room = await resolveClassroom(kelasRaw)
+          if (!room) {
+            results.push({ row: rowNo, nis, status: 'error', message: `Kelas "${cellStr(kelasRaw)}" tidak dikenali` })
+            continue
+          }
+          classId = room.id
         }
 
         const existing = await db.student.findUnique({ where: { nis } })
@@ -118,16 +127,11 @@ export async function POST(req: Request) {
             results.push({ row: rowNo, nis, status: 'error', message: 'Siswa baru: nama wajib diisi' })
             continue
           }
-          if (!gender) {
-            results.push({ row: rowNo, nis, status: 'error', message: 'Siswa baru: jenis kelamin wajib diisi (L/P)' })
-            continue
-          }
-
           const created = await db.student.create({
             data: {
               nis,
               name,
-              gender,
+              gender: gender ?? '', // kosong = dilengkapi nanti
               nisn: cellStr(raw.nisn) || null,
               classId: classId ?? null,
               birthPlace: cellStr(raw.birthPlace) || null,
@@ -159,7 +163,10 @@ export async function POST(req: Request) {
             nis,
             status: 'ok',
             action: 'created',
-            message: `Siswa baru: ${created.name} ditambahkan`,
+            message:
+              `Siswa baru: ${created.name} ditambahkan` +
+              (nis.startsWith('SEMENTARA-') ? ' (NIS sementara, mohon diganti)' : '') +
+              (gender ? '' : ' (jenis kelamin belum diisi)'),
           })
         } else {
           // --- siswa lama: perbarui hanya kolom terisi ---
