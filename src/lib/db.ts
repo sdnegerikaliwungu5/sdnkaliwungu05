@@ -1,5 +1,4 @@
 import { PrismaClient } from '@prisma/client'
-import { createClient } from '@libsql/client'
 import { PrismaLibSQL } from '@prisma/adapter-libsql'
 
 /**
@@ -19,11 +18,10 @@ function createPrismaClient(): PrismaClient {
   const isLibsql = url.startsWith('libsql://') || url.startsWith('https://') || url.startsWith('http://')
 
   if (isLibsql) {
-    const client = createClient({
+    const adapter = new PrismaLibSQL({
       url,
-      authToken: process.env.DATABASE_AUTH_TOKEN ?? undefined,
+      authToken: process.env.DATABASE_AUTH_TOKEN,
     })
-    const adapter = new PrismaLibSQL(client)
     return new PrismaClient({ adapter })
   }
 
