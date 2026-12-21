@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "The image you've shared doesn't show that form line at all. What's actually visible is a cropped, zoomed view of a report card grade table with the following:\n\n**Visible content:**\n- A header row (top edge, partially cut off, in blue text) with column labels I can partially read: \"Oflr\" (likely \"Ort\"), \"Bahasa Indonesia\", \"Matematika\", and further right \"Rata\" and three narrower columns labeled \"S\", \"P\", \"A\".\n- Two data rows:\n  - Row **1**: Bahasa Indonesia = **82**, Matematika = **80**, then several empty columns, Rata = **81.0**, and S/P/A = **2 / 1 / 0**\n  - Row **2**: Bahasa Indonesia = **85**, Matematika = **83**, then several empty columns, Rata = **84.0**, and S/P/A = **1 / 0 / 1**\n\n**Regarding the requested line:** The text 'Kelas 1 · TA 2020/2021' on the left and 'Naik / Tidak Naik *) · Tanggal: 25 Juni 2021' on the right does **not appear** anywhere in this image. There is no strikethrough present either — so I can't assess whether it would be clean or messy; it's simply not in this crop. The image shows only the grade table rows, with no crossed-out text, annotations, or signature/date line.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797834047,
+  "id": "202612211420395d288f7fdad84fa5",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "202612211420395d288f7fdad84fa5",
+  "usage": {
+    "completion_tokens": 319,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 896,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 1215
+  }
+}

@@ -1,0 +1,972 @@
+     1→     1→'use client'
+     2→     2→
+     3→     3→import { useMemo, useState } from 'react'
+     4→     4→import { useQuery, useQueryClient } from '@tanstack/react-query'
+     5→     5→import { motion } from 'framer-motion'
+     6→     6→import {
+     7→     7→  Plus,
+     8→     8→  Search,
+     9→     9→  Pencil,
+    10→    10→  Trash2,
+    11→    11→  Loader2,
+    12→    12→  X,
+    13→    13→  BookOpen,
+    14→    14→  BookUser,
+    15→    15→  BookOpenCheck,
+    16→    16→  AlarmClock,
+    17→    17→  CheckCircle2,
+    18→    18→  Circle,
+    19→    19→  Layers,
+    20→    20→} from 'lucide-react'
+    21→    21→import { toast } from 'sonner'
+    22→    22→import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+    23→    23→import { useDebounced } from '@/hooks/use-debounced'
+    24→    24→import { avatarColor, formatDateID, formatDateIDShort, getInitials } from '@/lib/format'
+    25→    25→import { PageHeader } from '@/components/shared/page-header'
+    26→    26→import { StatRow } from '@/components/shared/stat-card'
+    27→    27→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    28→    28→import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+    29→    29→import { Button } from '@/components/ui/button'
+    30→    30→import { Input } from '@/components/ui/input'
+    31→    31→import { Label } from '@/components/ui/label'
+    32→    32→import { Badge } from '@/components/ui/badge'
+    33→    33→import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+    34→    34→import { HandwrittenText } from '@/components/ui/doodles'
+    35→    35→import {
+    36→    36→  Dialog,
+    37→    37→  DialogContent,
+    38→    38→  DialogHeader,
+    39→    39→  DialogTitle,
+    40→    40→} from '@/components/ui/dialog'
+    41→    41→import {
+    42→    42→  Select,
+    43→    43→  SelectContent,
+    44→    44→  SelectItem,
+    45→    45→  SelectTrigger,
+    46→    46→  SelectValue,
+    47→    47→} from '@/components/ui/select'
+    48→    48→import { cn } from '@/lib/utils'
+    49→    49→
+    50→    50→/* ---------------- types & api ---------------- */
+    51→    51→
+    52→    52→interface Book {
+    53→    53→  id: number
+    54→    54→  code: string
+    55→    55→  title: string
+    56→    56→  author: string
+    57→    57→  category: string
+    58→    58→  isbn: string | null
+    59→    59→  copies: number
+    60→    60→  available: number
+    61→    61→  activeLoans: number
+    62→    62→  overdueCount: number
+    63→    63→  status: 'Tersedia' | 'Sedang Dipinjam'
+    64→    64→}
+    65→    65→
+    66→    66→interface Loan {
+    67→    67→  id: number
+    68→    68→  bookTitle: string
+    69→    69→  bookCode: string
+    70→    70→  studentName: string
+    71→    71→  studentNis: string
+    72→    72→  className: string
+    73→    73→  borrowDate: string
+    74→    74→  dueDate: string
+    75→    75→  returnDate: string | null
+    76→    76→  status: 'dipinjam' | 'kembali'
+    77→    77→  overdue: boolean
+    78→    78→}
+    79→    79→
+    80→    80→interface StudentLite {
+    81→    81→  id: number
+    82→    82→  name: string
+    83→    83→  nis: string
+    84→    84→  classroom?: { name: string } | null
+    85→    85→}
+    86→    86→
+    87→    87→interface BooksResponse {
+    88→    88→  data: Book[]
+    89→    89→  total: number
+    90→    90→}
+    91→    91→
+    92→    92→interface LoansResponse {
+    93→    93→  data: Loan[]
+    94→    94→  total: number
+    95→    95→}
+    96→    96→
+    97→    97→interface StudentsAllResponse {
+    98→    98→  data: StudentLite[]
+    99→    99→  total: number
+   100→   100→}
+   101→   101→
+   102→   102→/* ---------------- constants ---------------- */
+   103→   103→
+   104→   104→const BOOK_CATEGORIES = ['Fiksi', 'Non-Fiksi', 'Pelajaran', 'Referensi', 'Ensiklopedia', 'Majalah']
+   105→   105→
+   106→   106→const CATEGORY_STYLE: Record<string, string> = {
+   107→   107→  'Fiksi': 'bg-violet-50 text-violet-700',
+   108→   108→  'Non-Fiksi': 'bg-blue-50 text-blue-700',
+   109→   109→  'Pelajaran': 'bg-green-50 text-green-700',
+   110→   110→  'Referensi': 'bg-amber-50 text-amber-700',
+   111→   111→  'Ensiklopedia': 'bg-cyan-50 text-cyan-700',
+   112→   112→  'Majalah': 'bg-rose-50 text-rose-700',
+   113→   113→}
+   114→   114→
+   115→   115→const EMPTY_FORM = {
+   116→   116→  title: '',
+   117→   117→  author: '',
+   118→   118→  category: 'Pelajaran',
+   119→   119→  isbn: '',
+   120→   120→  copies: '1',
+   121→   121→}
+   122→   122→
+   123→   123→type BookForm = typeof EMPTY_FORM
+   124→   124→
+   125→   125→const rowVariants = {
+   126→   126→  hidden: { opacity: 0, y: 6 },
+   127→   127→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   128→   128→}
+   129→   129→
+   130→   130→/* ---------------- workspace ---------------- */
+   131→   131→
+   132→   132→export function LibraryWorkspace() {
+   133→   133→  const queryClient = useQueryClient()
+   134→   134→
+   135→   135→  // tab & filters
+   136→   136→  const [tab, setTab] = useState('books')
+   137→   137→  const [q, setQ] = useState('')
+   138→   138→  const debouncedQ = useDebounced(q)
+   139→   139→  const [categoryFilter, setCategoryFilter] = useState('all')
+   140→   140→  const [loanFilter, setLoanFilter] = useState('semua')
+   141→   141→
+   142→   142→  // book form
+   143→   143→  const [formOpen, setFormOpen] = useState(false)
+   144→   144→  const [editing, setEditing] = useState<Book | null>(null)
+   145→   145→  const [form, setForm] = useState<BookForm>(EMPTY_FORM)
+   146→   146→  const [saving, setSaving] = useState(false)
+   147→   147→
+   148→   148→  // borrow dialog
+   149→   149→  const [borrowFor, setBorrowFor] = useState<Book | null>(null)
+   150→   150→  const [studentSearch, setStudentSearch] = useState('')
+   151→   151→  const debouncedStudentQ = useDebounced(studentSearch)
+   152→   152→  const [studentId, setStudentId] = useState('')
+   153→   153→  const [borrowDays, setBorrowDays] = useState('14')
+   154→   154→  const [borrowing, setBorrowing] = useState(false)
+   155→   155→
+   156→   156→  // loans
+   157→   157→  const [returningId, setReturningId] = useState<number | null>(null)
+   158→   158→  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'book' | 'loan'; item: Book | Loan } | null>(null)
+   159→   159→  const [deleting, setDeleting] = useState(false)
+   160→   160→
+   161→   161→  /* ---- queries ---- */
+   162→   162→  const booksQ = useQuery({
+   163→   163→    queryKey: ['library-books', debouncedQ, categoryFilter],
+   164→   164→    queryFn: () => apiGet<BooksResponse>(`/library/books${qs({ q: debouncedQ, category: categoryFilter })}`),
+   165→   165→  })
+   166→   166→
+   167→   167→  // 'terlambat' = pinjam aktif yang jatuh tempo (difilter di klien)
+   168→   168→  const loanStatusParam =
+   169→   169→    loanFilter === 'kembali' ? 'kembali' : loanFilter === 'semua' ? '' : 'dipinjam'
+   170→   170→  const loansQ = useQuery({
+   171→   171→    queryKey: ['library-loans', loanFilter],
+   172→   172→    queryFn: () => apiGet<LoansResponse>(`/library/loans${qs({ status: loanStatusParam })}`),
+   173→   173→  })
+   174→   174→
+   175→   175→  const studentsQ = useQuery({
+   176→   176→    queryKey: ['students-all', debouncedStudentQ],
+   177→   177→    queryFn: () => apiGet<StudentsAllResponse>(`/students${qs({ all: 1, q: debouncedStudentQ })}`),
+   178→   178→    enabled: !!borrowFor,
+   179→   179→  })
+   180→   180→
+   181→   181→  const books = booksQ.data?.data ?? []
+   182→   182→  const loans = useMemo(() => {
+   183→   183→    const all = loansQ.data?.data ?? []
+   184→   184→    if (loanFilter === 'terlambat') return all.filter((l) => l.overdue && l.status === 'dipinjam')
+   185→   185→    return all
+   186→   186→  }, [loansQ.data, loanFilter])
+   187→   187→  const students = studentsQ.data?.data ?? []
+   188→   188→  const selectedStudent = students.find((s) => String(s.id) === studentId)
+   189→   189→
+   190→   190→  const stats = useMemo(() => ({
+   191→   191→    titles: booksQ.data?.total ?? 0,
+   192→   192→    stock: books.reduce((a, b) => a + b.copies, 0),
+   193→   193→    available: books.reduce((a, b) => a + b.available, 0),
+   194→   194→    borrowed: books.reduce((a, b) => a + b.activeLoans, 0),
+   195→   195→  }), [booksQ.data, books])
+   196→   196→
+   197→   197→  /* ---- book form ---- */
+   198→   198→  function openCreate() {
+   199→   199→    setEditing(null)
+   200→   200→    setForm(EMPTY_FORM)
+   201→   201→    setFormOpen(true)
+   202→   202→  }
+   203→   203→
+   204→   204→  function openEdit(b: Book) {
+   205→   205→    setEditing(b)
+   206→   206→    setForm({
+   207→   207→      title: b.title,
+   208→   208→      author: b.author,
+   209→   209→      category: b.category,
+   210→   210→      isbn: b.isbn ?? '',
+   211→   211→      copies: String(b.copies),
+   212→   212→    })
+   213→   213→    setFormOpen(true)
+   214→   214→  }
+   215→   215→
+   216→   216→  async function handleSave() {
+   217→   217→    if (!form.title.trim() || !form.author.trim()) {
+   218→   218→      toast.error('Judul dan pengarang wajib diisi')
+   219→   219→      return
+   220→   220→    }
+   221→   221→    if (!form.copies || Number(form.copies) < 1) {
+   222→   222→      toast.error('Jumlah eksemplar minimal 1')
+   223→   223→      return
+   224→   224→    }
+   225→   225→    setSaving(true)
+   226→   226→    try {
+   227→   227→      const payload = { ...form, copies: Number(form.copies) }
+   228→   228→      if (editing) {
+   229→   229→        await apiPatch(`/library/books/${editing.id}`, payload)
+   230→   230→        toast.success('Data buku diperbarui', { description: form.title })
+   231→   231→      } else {
+   232→   232→        await apiPost('/library/books', payload)
+   233→   233→        toast.success('Buku ditambahkan ke koleksi', { description: form.title })
+   234→   234→      }
+   235→   235→      setFormOpen(false)
+   236→   236→      queryClient.invalidateQueries({ queryKey: ['library-books'] })
+   237→   237→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   238→   238→    } catch (e) {
+   239→   239→      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
+   240→   240→    } finally {
+   241→   241→      setSaving(false)
+   242→   242→    }
+   243→   243→  }
+   244→   244→
+   245→   245→  /* ---- borrow ---- */
+   246→   246→  function openBorrow(b: Book) {
+   247→   247→    setBorrowFor(b)
+   248→   248→    setStudentSearch('')
+   249→   249→    setStudentId('')
+   250→   250→    setBorrowDays('14')
+   251→   251→  }
+   252→   252→
+   253→   253→  async function handleBorrow() {
+   254→   254→    if (!borrowFor) return
+   255→   255→    if (!studentId) {
+   256→   256→      toast.error('Pilih siswa peminjam terlebih dahulu')
+   257→   257→      return
+   258→   258→    }
+   259→   259→    setBorrowing(true)
+   260→   260→    try {
+   261→   261→      await apiPost('/library/loans', {
+   262→   262→        bookId: borrowFor.id,
+   263→   263→        studentId: Number(studentId),
+   264→   264→        days: Number(borrowDays),
+   265→   265→      })
+   266→   266→      const due = new Date()
+   267→   267→      due.setDate(due.getDate() + Number(borrowDays))
+   268→   268→      toast.success(`Buku dipinjamkan ke ${selectedStudent?.name ?? 'siswa'}`, {
+   269→   269→        description: `${borrowFor.title} — jatuh tempo ${formatDateID(due)}`,
+   270→   270→      })
+   271→   271→      setBorrowFor(null)
+   272→   272→      queryClient.invalidateQueries({ queryKey: ['library-books'] })
+   273→   273→      queryClient.invalidateQueries({ queryKey: ['library-loans'] })
+   274→   274→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   275→   275→    } catch (e) {
+   276→   276→      toast.error(e instanceof Error ? e.message : 'Gagal meminjamkan buku')
+   277→   277→    } finally {
+   278→   278→      setBorrowing(false)
+   279→   279→    }
+   280→   280→  }
+   281→   281→
+   282→   282→  /* ---- return & delete ---- */
+   283→   283→  async function handleReturn(loan: Loan) {
+   284→   284→    setReturningId(loan.id)
+   285→   285→    try {
+   286→   286→      await apiPatch(`/library/loans/${loan.id}`, {})
+   287→   287→      toast.success('Buku dikembalikan', {
+   288→   288→        description: `${loan.bookTitle} oleh ${loan.studentName}`,
+   289→   289→      })
+   290→   290→      queryClient.invalidateQueries({ queryKey: ['library-loans'] })
+   291→   291→      queryClient.invalidateQueries({ queryKey: ['library-books'] })
+   292→   292→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   293→   293→    } catch (e) {
+   294→   294→      toast.error(e instanceof Error ? e.message : 'Gagal mengembalikan buku')
+   295→   295→    } finally {
+   296→   296→      setReturningId(null)
+   297→   297→    }
+   298→   298→  }
+   299→   299→
+   300→   300→  async function handleDelete() {
+   301→   301→    if (!confirmDelete) return
+   302→   302→    setDeleting(true)
+   303→   303→    try {
+   304→   304→      if (confirmDelete.kind === 'book') {
+   305→   305→        await apiDelete(`/library/books/${confirmDelete.item.id}`)
+   306→   306→        toast.success('Buku dihapus dari koleksi', { description: (confirmDelete.item as Book).title })
+   307→   307→        queryClient.invalidateQueries({ queryKey: ['library-books'] })
+   308→   308→        queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   309→   309→      } else {
+   310→   310→        await apiDelete(`/library/loans/${confirmDelete.item.id}`)
+   311→   311→        toast.success('Data peminjaman dihapus', {
+   312→   312→          description: `${(confirmDelete.item as Loan).bookTitle} — ${(confirmDelete.item as Loan).studentName}`,
+   313→   313→        })
+   314→   314→        queryClient.invalidateQueries({ queryKey: ['library-loans'] })
+   315→   315→        queryClient.invalidateQueries({ queryKey: ['library-books'] })
+   316→   316→      }
+   317→   317→      setConfirmDelete(null)
+   318→   318→    } catch (e) {
+   319→   319→      toast.error(e instanceof Error ? e.message : 'Gagal menghapus')
+   320→   320→    } finally {
+   321→   321→      setDeleting(false)
+   322→   322→    }
+   323→   323→  }
+   324→   324→
+   325→   325→  /* ---------------- render ---------------- */
+   326→   326→
+   327→   327→  return (
+   328→   328→    <div>
+   329→   329→      <PageHeader moduleKey="library" subtitle="Kelola koleksi buku dan peminjaman siswa">
+   330→   330→        <Button
+   331→   331→          size="sm"
+   332→   332→          onClick={openCreate}
+   333→   333→          className="h-9 gap-1.5 rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 transition-all hover:-translate-y-0.5 hover:bg-indigo-700 hover:shadow-xl hover:shadow-indigo-600/25"
+   334→   334→        >
+   335→   335→          <Plus className="h-4 w-4" />
+   336→   336→          Tambah Buku
+   337→   337→        </Button>
+   338→   338→      </PageHeader>
+   339→   339→
+   340→   340→      <Tabs value={tab} onValueChange={setTab}>
+   341→   341→        <div className="mb-4">
+   342→   342→          <TabsList className="h-11 w-full rounded-xl bg-muted/60 p-1 sm:w-fit">
+   343→   343→            <TabsTrigger value="books" className="h-9 gap-1.5 rounded-lg px-4 text-sm data-[state=active]:bg-card data-[state=active]:text-indigo-700 data-[state=active]:shadow-sm">
+   344→   344→              <BookOpen className="h-4 w-4" />
+   345→   345→              Koleksi Buku
+   346→   346→            </TabsTrigger>
+   347→   347→            <TabsTrigger value="loans" className="h-9 gap-1.5 rounded-lg px-4 text-sm data-[state=active]:bg-card data-[state=active]:text-indigo-700 data-[state=active]:shadow-sm">
+   348→   348→              <BookUser className="h-4 w-4" />
+   349→   349→              Peminjaman
+   350→   350→            </TabsTrigger>
+   351→   351→          </TabsList>
+   352→   352→        </div>
+   353→   353→
+   354→   354→        {/* ============ TAB: KOLEKSI BUKU ============ */}
+   355→   355→        <TabsContent value="books">
+   356→   356→          <StatRow
+   357→   357→            items={[
+   358→   358→              { label: 'Total Judul', value: stats.titles, sub: 'judul buku', icon: BookOpen, chip: 'bg-indigo-100 text-indigo-700' },
+   359→   359→              { label: 'Total Stok', value: stats.stock, sub: 'eksemplar', icon: Layers, chip: 'bg-violet-100 text-violet-700' },
+   360→   360→              { label: 'Tersedia', value: stats.available, sub: 'siap dipinjam', icon: CheckCircle2, chip: 'bg-emerald-100 text-emerald-700' },
+   361→   361→              { label: 'Sedang Dipinjam', value: stats.borrowed, sub: 'eksemplar', icon: BookUser, chip: 'bg-amber-100 text-amber-700' },
+   362→   362→            ]}
+   363→   363→          />
+   364→   364→
+   365→   365→          {/* Filter bar */}
+   366→   366→          <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   367→   367→            <div className="relative flex-1">
+   368→   368→              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   369→   369→              <Input
+   370→   370→                value={q}
+   371→   371→                onChange={(e) => setQ(e.target.value)}
+   372→   372→                placeholder="Cari judul, pengarang, atau kode buku…"
+   373→   373→                className="h-10 rounded-xl border-border bg-background pl-10"
+   374→   374→              />
+   375→   375→              {q && (
+   376→   376→                <button
+   377→   377→                  onClick={() => setQ('')}
+   378→   378→                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-muted p-1 text-slate-400 hover:text-slate-700"
+   379→   379→                  aria-label="Bersihkan pencarian"
+   380→   380→                >
+   381→   381→                  <X className="h-3.5 w-3.5" />
+   382→   382→                </button>
+   383→   383→              )}
+   384→   384→            </div>
+   385→   385→            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+   386→   386→              <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[190px]">
+   387→   387→                <SelectValue placeholder="Semua Kategori" />
+   388→   388→              </SelectTrigger>
+   389→   389→              <SelectContent>
+   390→   390→                <SelectItem value="all">Semua Kategori</SelectItem>
+   391→   391→                {BOOK_CATEGORIES.map((c) => (
+   392→   392→                  <SelectItem key={c} value={c}>{c}</SelectItem>
+   393→   393→                ))}
+   394→   394→              </SelectContent>
+   395→   395→            </Select>
+   396→   396→          </div>
+   397→   397→
+   398→   398→          {booksQ.isLoading ? (
+   399→   399→            <TableSkeleton rows={6} />
+   400→   400→          ) : books.length === 0 ? (
+   401→   401→            <EmptyState
+   402→   402→              icon={BookOpen}
+   403→   403→              title={debouncedQ ? `Tidak ada buku yang cocok dengan "${debouncedQ}"` : 'Belum ada buku di koleksi'}
+   404→   404→              desc={debouncedQ ? 'Coba kata kunci lain atau ubah filter kategori.' : 'Mulai dengan menambahkan buku pertama perpustakaan Anda.'}
+   405→   405→              action={
+   406→   406→                !debouncedQ ? (
+   407→   407→                  <Button onClick={openCreate} className="gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700">
+   408→   408→                    <Plus className="h-4 w-4" /> Tambah Buku
+   409→   409→                  </Button>
+   410→   410→                ) : undefined
+   411→   411→              }
+   412→   412→            />
+   413→   413→          ) : (
+   414→   414→            <>
+   415→   415→              {/* Desktop table */}
+   416→   416→              <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   417→   417→                <table className="w-full text-sm">
+   418→   418→                  <thead>
+   419→   419→                    <tr className="border-b border-border bg-muted/50 text-left">
+   420→   420→                      <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Buku</th>
+   421→   421→                      <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Kategori</th>
+   422→   422→                      <th className="hidden px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 xl:table-cell">ISBN</th>
+   423→   423→                      <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Stok</th>
+   424→   424→                      <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+   425→   425→                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   426→   426→                    </tr>
+   427→   427→                  </thead>
+   428→   428→                  <tbody className="divide-y divide-border/60">
+   429→   429→                    {books.map((b, i) => (
+   430→   430→                      <motion.tr
+   431→   431→                        key={b.id}
+   432→   432→                        variants={rowVariants}
+   433→   433→                        initial="hidden"
+   434→   434→                        animate="show"
+   435→   435→                        transition={{ delay: i * 0.02 }}
+   436→   436→                        className="transition-colors hover:bg-indigo-50/40"
+   437→   437→                      >
+   438→   438→                        <td className="px-5 py-3">
+   439→   439→                          <div className="flex items-center gap-3">
+   440→   440→                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+   441→   441→                              <BookOpen className="h-4.5 w-4.5" />
+   442→   442→                            </span>
+   443→   443→                            <div className="min-w-0">
+   444→   444→                              <p className="max-w-[220px] truncate font-semibold text-slate-800">{b.title}</p>
+   445→   445→                              <p className="truncate text-xs text-muted-foreground">
+   446→   446→                                {b.author} · <span className="font-mono">{b.code}</span>
+   447→   447→                              </p>
+   448→   448→                            </div>
+   449→   449→                          </div>
+   450→   450→                        </td>
+   451→   451→                        <td className="px-3 py-3">
+   452→   452→                          <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold', CATEGORY_STYLE[b.category] ?? 'bg-slate-100 text-slate-600')}>
+   453→   453→                            {b.category}
+   454→   454→                          </span>
+   455→   455→                        </td>
+   456→   456→                        <td className="hidden px-3 py-3 xl:table-cell">
+   457→   457→                          <p className="font-mono text-xs text-muted-foreground">{b.isbn ?? '-'}</p>
+   458→   458→                        </td>
+   459→   459→                        <td className="px-3 py-3">
+   460→   460→                          <span className={cn('font-semibold tabular-nums', b.available === 0 ? 'text-rose-600' : 'text-slate-700')}>
+   461→   461→                            {b.available}
+   462→   462→                          </span>
+   463→   463→                          <span className="text-muted-foreground"> / {b.copies}</span>
+   464→   464→                        </td>
+   465→   465→                        <td className="px-3 py-3">
+   466→   466→                          <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold', b.status === 'Tersedia' ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700')}>
+   467→   467→                            {b.status}
+   468→   468→                          </span>
+   469→   469→                        </td>
+   470→   470→                        <td className="px-5 py-3 text-right">
+   471→   471→                          <div className="flex items-center justify-end gap-1">
+   472→   472→                            <button
+   473→   473→                              onClick={() => openBorrow(b)}
+   474→   474→                              disabled={b.available === 0}
+   475→   475→                              title={b.available === 0 ? 'Stok tidak tersedia' : 'Pinjamkan buku'}
+   476→   476→                              className="flex h-8 items-center gap-1 rounded-lg bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:pointer-events-none disabled:opacity-40"
+   477→   477→                            >
+   478→   478→                              <BookUser className="h-3.5 w-3.5" />
+   479→   479→                              <span className="hidden lg:inline">Pinjamkan</span>
+   480→   480→                            </button>
+   481→   481→                            <button
+   482→   482→                              onClick={() => openEdit(b)}
+   483→   483→                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+   484→   484→                              title="Edit"
+   485→   485→                            >
+   486→   486→                              <Pencil className="h-4 w-4" />
+   487→   487→                            </button>
+   488→   488→                            <button
+   489→   489→                              onClick={() => setConfirmDelete({ kind: 'book', item: b })}
+   490→   490→                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   491→   491→                              title="Hapus"
+   492→   492→                            >
+   493→   493→                              <Trash2 className="h-4 w-4" />
+   494→   494→                            </button>
+   495→   495→                          </div>
+   496→   496→                        </td>
+   497→   497→                      </motion.tr>
+   498→   498→                    ))}
+   499→   499→                  </tbody>
+   500→   500→                </table>
+   501→   501→              </div>
+   502→   502→
+   503→   503→              {/* Mobile cards */}
+   504→   504→              <div className="space-y-2.5 md:hidden">
+   505→   505→                {books.map((b, i) => (
+   506→   506→                  <motion.div
+   507→   507→                    key={b.id}
+   508→   508→                    variants={rowVariants}
+   509→   509→                    initial="hidden"
+   510→   510→                    animate="show"
+   511→   511→                    transition={{ delay: i * 0.03 }}
+   512→   512→                    className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+   513→   513→                  >
+   514→   514→                    <div className="flex items-start justify-between gap-3">
+   515→   515→                      <div className="min-w-0">
+   516→   516→                        <p className="truncate font-semibold text-slate-800">{b.title}</p>
+   517→   517→                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+   518→   518→                          {b.author} · <span className="font-mono">{b.code}</span>
+   519→   519→                        </p>
+   520→   520→                      </div>
+   521→   521→                      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold', b.status === 'Tersedia' ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700')}>
+   522→   522→                        {b.status}
+   523→   523→                      </span>
+   524→   524→                    </div>
+   525→   525→                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+   526→   526→                      <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', CATEGORY_STYLE[b.category] ?? 'bg-slate-100 text-slate-600')}>
+   527→   527→                        {b.category}
+   528→   528→                      </span>
+   529→   529→                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+   530→   530→                        Stok {b.available}/{b.copies}
+   531→   531→                      </span>
+   532→   532→                      {b.isbn && <span className="truncate font-mono text-[10px] text-muted-foreground">{b.isbn}</span>}
+   533→   533→                    </div>
+   534→   534→                    <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+   535→   535→                      <Button
+   536→   536→                        size="sm"
+   537→   537→                        onClick={() => openBorrow(b)}
+   538→   538→                        disabled={b.available === 0}
+   539→   539→                        className="h-10 flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-700"
+   540→   540→                      >
+   541→   541→                        <BookUser className="h-4 w-4" /> Pinjamkan
+   542→   542→                      </Button>
+   543→   543→                      <button
+   544→   544→                        onClick={() => openEdit(b)}
+   545→   545→                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+   546→   546→                        aria-label="Edit buku"
+   547→   547→                      >
+   548→   548→                        <Pencil className="h-4 w-4" />
+   549→   549→                      </button>
+   550→   550→                      <button
+   551→   551→                        onClick={() => setConfirmDelete({ kind: 'book', item: b })}
+   552→   552→                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   553→   553→                        aria-label="Hapus buku"
+   554→   554→                      >
+   555→   555→                        <Trash2 className="h-4 w-4" />
+   556→   556→                      </button>
+   557→   557→                    </div>
+   558→   558→                  </motion.div>
+   559→   559→                ))}
+   560→   560→              </div>
+   561→   561→            </>
+   562→   562→          )}
+   563→   563→        </TabsContent>
+   564→   564→
+   565→   565→        {/* ============ TAB: PEMINJAMAN ============ */}
+   566→   566→        <TabsContent value="loans">
+   567→   567→          {/* Filter bar */}
+   568→   568→          <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   569→   569→            <Select value={loanFilter} onValueChange={setLoanFilter}>
+   570→   570→              <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[200px]">
+   571→   571→                <SelectValue placeholder="Status peminjaman" />
+   572→   572→              </SelectTrigger>
+   573→   573→              <SelectContent>
+   574→   574→                <SelectItem value="semua">Semua</SelectItem>
+   575→   575→                <SelectItem value="dipinjam">Dipinjam</SelectItem>
+   576→   576→                <SelectItem value="terlambat">Terlambat</SelectItem>
+   577→   577→                <SelectItem value="kembali">Dikembalikan</SelectItem>
+   578→   578→              </SelectContent>
+   579→   579→            </Select>
+   580→   580→            <p className="text-xs text-muted-foreground sm:ml-auto">
+   581→   581→              {loans.length} data peminjaman
+   582→   582→            </p>
+   583→   583→          </div>
+   584→   584→
+   585→   585→          {loansQ.isLoading ? (
+   586→   586→            <TableSkeleton rows={5} />
+   587→   587→          ) : loans.length === 0 ? (
+   588→   588→            <EmptyState
+   589→   589→              icon={BookUser}
+   590→   590→              title={loanFilter === 'terlambat' ? 'Tidak ada peminjaman terlambat' : 'Belum ada data peminjaman'}
+   591→   591→              desc={loanFilter === 'terlambat' ? 'Semua buku kembali tepat waktu. Mantap!' : 'Pinjamkan buku dari tab Koleksi Buku untuk mulai mencatat.'}
+   592→   592→            />
+   593→   593→          ) : (
+   594→   594→            <>
+   595→   595→              {/* Desktop table */}
+   596→   596→              <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   597→   597→                <table className="w-full text-sm">
+   598→   598→                  <thead>
+   599→   599→                    <tr className="border-b border-border bg-muted/50 text-left">
+   600→   600→                      <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Buku</th>
+   601→   601→                      <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Peminjam</th>
+   602→   602→                      <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Tgl Pinjam</th>
+   603→   603→                      <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Jatuh Tempo</th>
+   604→   604→                      <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+   605→   605→                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   606→   606→                    </tr>
+   607→   607→                  </thead>
+   608→   608→                  <tbody className="divide-y divide-border/60">
+   609→   609→                    {loans.map((l, i) => (
+   610→   610→                      <motion.tr
+   611→   611→                        key={l.id}
+   612→   612→                        variants={rowVariants}
+   613→   613→                        initial="hidden"
+   614→   614→                        animate="show"
+   615→   615→                        transition={{ delay: i * 0.02 }}
+   616→   616→                        className="transition-colors hover:bg-indigo-50/40"
+   617→   617→                      >
+   618→   618→                        <td className="px-5 py-3">
+   619→   619→                          <p className="max-w-[200px] truncate font-semibold text-slate-800">{l.bookTitle}</p>
+   620→   620→                          <p className="font-mono text-xs text-muted-foreground">{l.bookCode}</p>
+   621→   621→                        </td>
+   622→   622→                        <td className="px-3 py-3">
+   623→   623→                          <div className="flex items-center gap-3">
+   624→   624→                            <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white', avatarColor(l.studentName))}>
+   625→   625→                              {getInitials(l.studentName)}
+   626→   626→                            </span>
+   627→   627→                            <div className="min-w-0">
+   628→   628→                              <p className="max-w-[160px] truncate font-medium text-slate-800">{l.studentName}</p>
+   629→   629→                              <p className="text-xs text-muted-foreground">Kelas {l.className}</p>
+   630→   630→                            </div>
+   631→   631→                          </div>
+   632→   632→                        </td>
+   633→   633→                        <td className="px-3 py-3">
+   634→   634→                          <p className="text-slate-700">{formatDateIDShort(l.borrowDate)}</p>
+   635→   635→                          {l.returnDate && <p className="text-xs text-muted-foreground">kembali {formatDateIDShort(l.returnDate)}</p>}
+   636→   636→                        </td>
+   637→   637→                        <td className="px-3 py-3">
+   638→   638→                          <p className={cn(l.overdue && l.status === 'dipinjam' ? 'font-semibold text-rose-600' : 'text-slate-700')}>
+   639→   639→                            {formatDateIDShort(l.dueDate)}
+   640→   640→                          </p>
+   641→   641→                        </td>
+   642→   642→                        <td className="px-3 py-3">
+   643→   643→                          <LoanStatusBadge loan={l} />
+   644→   644→                        </td>
+   645→   645→                        <td className="px-5 py-3 text-right">
+   646→   646→                          <div className="flex items-center justify-end gap-1">
+   647→   647→                            {l.status === 'dipinjam' && (
+   648→   648→                              <button
+   649→   649→                                onClick={() => handleReturn(l)}
+   650→   650→                                disabled={returningId === l.id}
+   651→   651→                                title="Tandai buku sudah kembali"
+   652→   652→                                className="flex h-8 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:pointer-events-none disabled:opacity-60"
+   653→   653→                              >
+   654→   654→                                {returningId === l.id ? (
+   655→   655→                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+   656→   656→                                ) : (
+   657→   657→                                  <BookOpenCheck className="h-3.5 w-3.5" />
+   658→   658→                                )}
+   659→   659→                                <span className="hidden lg:inline">Kembalikan</span>
+   660→   660→                              </button>
+   661→   661→                            )}
+   662→   662→                            <button
+   663→   663→                              onClick={() => setConfirmDelete({ kind: 'loan', item: l })}
+   664→   664→                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   665→   665→                              title="Hapus"
+   666→   666→                            >
+   667→   667→                              <Trash2 className="h-4 w-4" />
+   668→   668→                            </button>
+   669→   669→                          </div>
+   670→   670→                        </td>
+   671→   671→                      </motion.tr>
+   672→   672→                    ))}
+   673→   673→                  </tbody>
+   674→   674→                </table>
+   675→   675→              </div>
+   676→   676→
+   677→   677→              {/* Mobile cards */}
+   678→   678→              <div className="space-y-2.5 md:hidden">
+   679→   679→                {loans.map((l, i) => (
+   680→   680→                  <motion.div
+   681→   681→                    key={l.id}
+   682→   682→                    variants={rowVariants}
+   683→   683→                    initial="hidden"
+   684→   684→                    animate="show"
+   685→   685→                    transition={{ delay: i * 0.03 }}
+   686→   686→                    className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
+   687→   687→                  >
+   688→   688→                    <div className="flex items-center gap-3">
+   689→   689→                      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white', avatarColor(l.studentName))}>
+   690→   690→                        {getInitials(l.studentName)}
+   691→   691→                      </span>
+   692→   692→                      <div className="min-w-0 flex-1">
+   693→   693→                        <p className="truncate font-semibold text-slate-800">{l.studentName}</p>
+   694→   694→                        <p className="text-xs text-muted-foreground">Kelas {l.className} · {l.studentNis}</p>
+   695→   695→                      </div>
+   696→   696→                      <LoanStatusBadge loan={l} />
+   697→   697→                    </div>
+   698→   698→                    <div className="mt-2.5 rounded-xl bg-muted/50 p-2.5">
+   699→   699→                      <p className="truncate text-sm font-medium text-slate-800">{l.bookTitle}</p>
+   700→   700→                      <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{l.bookCode}</p>
+   701→   701→                    </div>
+   702→   702→                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
+   703→   703→                      <span>Pinjam {formatDateIDShort(l.borrowDate)}</span>
+   704→   704→                      <span className={cn(l.overdue && l.status === 'dipinjam' && 'font-semibold text-rose-600')}>
+   705→   705→                        Jatuh tempo {formatDateIDShort(l.dueDate)}
+   706→   706→                      </span>
+   707→   707→                    </div>
+   708→   708→                    <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+   709→   709→                      {l.status === 'dipinjam' ? (
+   710→   710→                        <Button
+   711→   711→                          size="sm"
+   712→   712→                          onClick={() => handleReturn(l)}
+   713→   713→                          disabled={returningId === l.id}
+   714→   714→                          className="h-10 flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-700"
+   715→   715→                        >
+   716→   716→                          {returningId === l.id ? (
+   717→   717→                            <Loader2 className="h-4 w-4 animate-spin" />
+   718→   718→                          ) : (
+   719→   719→                            <BookOpenCheck className="h-4 w-4" />
+   720→   720→                          )}
+   721→   721→                          Kembalikan
+   722→   722→                        </Button>
+   723→   723→                      ) : (
+   724→   724→                        <p className="flex-1 text-xs text-muted-foreground">
+   725→   725→                          Dikembalikan {l.returnDate ? formatDateIDShort(l.returnDate) : '-'}
+   726→   726→                        </p>
+   727→   727→                      )}
+   728→   728→                      <button
+   729→   729→                        onClick={() => setConfirmDelete({ kind: 'loan', item: l })}
+   730→   730→                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   731→   731→                        aria-label="Hapus peminjaman"
+   732→   732→                      >
+   733→   733→                        <Trash2 className="h-4 w-4" />
+   734→   734→                      </button>
+   735→   735→                    </div>
+   736→   736→                  </motion.div>
+   737→   737→                ))}
+   738→   738→              </div>
+   739→   739→            </>
+   740→   740→          )}
+   741→   741→        </TabsContent>
+   742→   742→      </Tabs>
+   743→   743→
+   744→   744→      {/* Add/Edit book dialog */}
+   745→   745→      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+   746→   746→        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl">
+   747→   747→          <DialogHeader className="text-left">
+   748→   748→            <DialogTitle className="flex items-center gap-2 text-lg">
+   749→   749→              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+   750→   750→                <BookOpen className="h-4.5 w-4.5" />
+   751→   751→              </span>
+   752→   752→              {editing ? 'Edit Data Buku' : 'Tambah Buku Baru'}
+   753→   753→            </DialogTitle>
+   754→   754→          </DialogHeader>
+   755→   755→          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   756→   756→            <Field label="Judul Buku *" className="sm:col-span-2">
+   757→   757→              <Input
+   758→   758→                value={form.title}
+   759→   759→                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+   760→   760→                placeholder="cth. Laskar Pelangi"
+   761→   761→                className="h-10 rounded-xl"
+   762→   762→              />
+   763→   763→            </Field>
+   764→   764→            <Field label="Pengarang *">
+   765→   765→              <Input
+   766→   766→                value={form.author}
+   767→   767→                onChange={(e) => setForm((f) => ({ ...f, author: e.target.value }))}
+   768→   768→                placeholder="cth. Andrea Hirata"
+   769→   769→                className="h-10 rounded-xl"
+   770→   770→              />
+   771→   771→            </Field>
+   772→   772→            <Field label="Kategori">
+   773→   773→              <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
+   774→   774→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   775→   775→                <SelectContent>
+   776→   776→                  {BOOK_CATEGORIES.map((c) => (
+   777→   777→                    <SelectItem key={c} value={c}>{c}</SelectItem>
+   778→   778→                  ))}
+   779→   779→                </SelectContent>
+   780→   780→              </Select>
+   781→   781→            </Field>
+   782→   782→            <Field label="ISBN">
+   783→   783→              <Input
+   784→   784→                value={form.isbn}
+   785→   785→                onChange={(e) => setForm((f) => ({ ...f, isbn: e.target.value }))}
+   786→   786→                placeholder="cth. 978-979-3062-79-2"
+   787→   787→                className="h-10 rounded-xl"
+   788→   788→              />
+   789→   789→            </Field>
+   790→   790→            <Field label="Jumlah Eksemplar">
+   791→   791→              <Input
+   792→   792→                type="number"
+   793→   793→                min={1}
+   794→   794→                value={form.copies}
+   795→   795→                onChange={(e) => setForm((f) => ({ ...f, copies: e.target.value }))}
+   796→   796→                className="h-10 rounded-xl"
+   797→   797→              />
+   798→   798→            </Field>
+   799→   799→            <p className="text-xs text-muted-foreground sm:col-span-2">
+   800→   800→              Kode buku dibuat otomatis oleh sistem (cth. <span className="font-mono">BK-013</span>).
+   801→   801→            </p>
+   802→   802→          </div>
+   803→   803→          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+   804→   804→            <Button variant="outline" onClick={() => setFormOpen(false)} className="h-10 rounded-xl">
+   805→   805→              Batal
+   806→   806→            </Button>
+   807→   807→            <Button onClick={handleSave} disabled={saving} className="h-10 gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700">
+   808→   808→              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+   809→   809→              {editing ? 'Simpan Perubahan' : 'Tambah Buku'}
+   810→   810→            </Button>
+   811→   811→          </div>
+   812→   812→        </DialogContent>
+   813→   813→      </Dialog>
+   814→   814→
+   815→   815→      {/* Borrow dialog */}
+   816→   816→      <Dialog open={!!borrowFor} onOpenChange={(v) => !v && setBorrowFor(null)}>
+   817→   817→        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto rounded-2xl">
+   818→   818→          <DialogHeader className="text-left">
+   819→   819→            <DialogTitle className="flex items-center gap-2 text-lg">
+   820→   820→              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+   821→   821→                <BookUser className="h-4.5 w-4.5" />
+   822→   822→              </span>
+   823→   823→              Pinjamkan Buku
+   824→   824→            </DialogTitle>
+   825→   825→            {borrowFor && (
+   826→   826→              <div className="mt-1 flex flex-wrap items-center gap-2 rounded-xl bg-indigo-50/70 p-3">
+   827→   827→                <Badge className="rounded-lg bg-indigo-600 text-white hover:bg-indigo-600">{borrowFor.code}</Badge>
+   828→   828→                <div className="min-w-0 flex-1">
+   829→   829→                  <p className="truncate text-sm font-semibold text-slate-800">{borrowFor.title}</p>
+   830→   830→                  <p className="text-xs text-muted-foreground">{borrowFor.author}</p>
+   831→   831→                </div>
+   832→   832→                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+   833→   833→                  {borrowFor.available} tersedia
+   834→   834→                </span>
+   835→   835→              </div>
+   836→   836→            )}
+   837→   837→          </DialogHeader>
+   838→   838→
+   839→   839→          <div className="space-y-4">
+   840→   840→            <Field label="Cari Siswa Peminjam">
+   841→   841→              <div className="relative">
+   842→   842→                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   843→   843→                <Input
+   844→   844→                  value={studentSearch}
+   845→   845→                  onChange={(e) => setStudentSearch(e.target.value)}
+   846→   846→                  placeholder="Ketik nama siswa atau NIS…"
+   847→   847→                  className="h-10 rounded-xl border-border bg-background pl-10"
+   848→   848→                />
+   849→   849→              </div>
+   850→   850→            </Field>
+   851→   851→
+   852→   852→            <div>
+   853→   853→              <div className="mb-1.5 flex items-center justify-between">
+   854→   854→                <Label className="text-xs font-medium text-slate-600">Pilih Siswa *</Label>
+   855→   855→                <HandwrittenText className="text-sm text-indigo-400 -rotate-1">pilih salah satu ya~</HandwrittenText>
+   856→   856→              </div>
+   857→   857→              <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-border/70 bg-background p-1.5">
+   858→   858→                {studentsQ.isLoading ? (
+   859→   859→                  <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+   860→   860→                    <Loader2 className="h-4 w-4 animate-spin" /> Memuat daftar siswa…
+   861→   861→                  </p>
+   862→   862→                ) : students.length === 0 ? (
+   863→   863→                  <p className="py-8 text-center text-sm text-muted-foreground">
+   864→   864→                    Tidak ada siswa yang cocok dengan pencarian.
+   865→   865→                  </p>
+   866→   866→                ) : (
+   867→   867→                  students.map((s) => {
+   868→   868→                    const active = String(s.id) === studentId
+   869→   869→                    return (
+   870→   870→                      <button
+   871→   871→                        key={s.id}
+   872→   872→                        type="button"
+   873→   873→                        onClick={() => setStudentId(String(s.id))}
+   874→   874→                        className={cn(
+   875→   875→                          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors',
+   876→   876→                          active ? 'bg-indigo-50' : 'hover:bg-muted/70'
+   877→   877→                        )}
+   878→   878→                      >
+   879→   879→                        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white', avatarColor(s.name))}>
+   880→   880→                          {getInitials(s.name)}
+   881→   881→                        </span>
+   882→   882→                        <span className="min-w-0 flex-1">
+   883→   883→                          <span className="block truncate text-sm font-semibold text-slate-800">{s.name}</span>
+   884→   884→                          <span className="block text-xs text-muted-foreground">
+   885→   885→                            {s.nis} · Kelas {s.classroom?.name ?? '-'}
+   886→   886→                          </span>
+   887→   887→                        </span>
+   888→   888→                        {active ? (
+   889→   889→                          <CheckCircle2 className="h-5 w-5 shrink-0 text-indigo-600" />
+   890→   890→                        ) : (
+   891→   891→                          <Circle className="h-5 w-5 shrink-0 text-slate-300" />
+   892→   892→                        )}
+   893→   893→                      </button>
+   894→   894→                    )
+   895→   895→                  })
+   896→   896→                )}
+   897→   897→              </div>
+   898→   898→            </div>
+   899→   899→
+   900→   900→            <Field label="Durasi Peminjaman">
+   901→   901→              <Select value={borrowDays} onValueChange={setBorrowDays}>
+   902→   902→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   903→   903→                <SelectContent>
+   904→   904→                  <SelectItem value="7">7 hari</SelectItem>
+   905→   905→                  <SelectItem value="14">14 hari</SelectItem>
+   906→   906→                  <SelectItem value="30">30 hari</SelectItem>
+   907→   907→                </SelectContent>
+   908→   908→              </Select>
+   909→   909→            </Field>
+   910→   910→          </div>
+   911→   911→
+   912→   912→          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+   913→   913→            <Button variant="outline" onClick={() => setBorrowFor(null)} className="h-10 rounded-xl">
+   914→   914→              Batal
+   915→   915→            </Button>
+   916→   916→            <Button
+   917→   917→              onClick={handleBorrow}
+   918→   918→              disabled={borrowing || !studentId}
+   919→   919→              className="h-10 gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700"
+   920→   920→            >
+   921→   921→              {borrowing && <Loader2 className="h-4 w-4 animate-spin" />}
+   922→   922→              Pinjamkan Buku
+   923→   923→            </Button>
+   924→   924→          </div>
+   925→   925→        </DialogContent>
+   926→   926→      </Dialog>
+   927→   927→
+   928→   928→      <ConfirmDialog
+   929→   929→        open={!!confirmDelete}
+   930→   930→        onOpenChange={(v) => !v && setConfirmDelete(null)}
+   931→   931→        title={confirmDelete?.kind === 'book' ? 'Hapus buku ini?' : 'Hapus data peminjaman?'}
+   932→   932→        desc={confirmDeleteDesc(confirmDelete)}
+   933→   933→        loading={deleting}
+   934→   934→        onConfirm={handleDelete}
+   935→   935→      />
+   936→   936→    </div>
+   937→   937→  )
+   938→   938→}
+   939→   939→
+   940→   940→/* ---------------- small local components ---------------- */
+   941→   941→
+   942→   942→function LoanStatusBadge({ loan }: { loan: Loan }) {
+   943→   943→  if (loan.status === 'kembali') {
+   944→   944→    return (
+   945→   945→      <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+   946→   946→        Kembali
+   947→   947→      </span>
+   948→   948→    )
+   949→   949→  }
+   950→   950→  if (loan.overdue) {
+   951→   951→    return (
+   952→   952→      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
+   953→   953→        <AlarmClock className="h-3 w-3" /> Terlambat
+   954→   954→      </span>
+   955→   955→    )
+   956→   956→  }
+   957→   957→  return (
+   958→   958→    <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+   959→   959→      Dipinjam
+   960→   960→    </span>
+   961→   961→  )
+   962→   962→}
+   963→   963→
+   964→   964→function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+   965→   965→  return (
+   966→   966→    <div className={cn('space-y-1.5', className)}>
+   967→   967→      <Label className="text-xs font-medium text-slate-600">{label}</Label>
+   968→   968→      {children}
+   969→   969→    </div>
+   970→   970→  )
+   971→   971→}
+   972→   972→

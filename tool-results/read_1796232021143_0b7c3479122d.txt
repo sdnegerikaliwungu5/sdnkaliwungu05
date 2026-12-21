@@ -1,0 +1,1483 @@
+     1→'use client'
+     2→
+     3→import { useMemo, useRef, useState } from 'react'
+     4→import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+     5→import { motion } from 'framer-motion'
+     6→import {
+     7→  AlertTriangle,
+     8→  BookOpenCheck,
+     9→  ChevronRight,
+    10→  Download,
+    11→  FileSpreadsheet,
+    12→  Info,
+    13→  ListPlus,
+    14→  Loader2,
+    15→  Pencil,
+    16→  Plus,
+    17→  Save,
+    18→  Star,
+    19→  Table2,
+    20→  TrendingUp,
+    21→  Trash2,
+    22→  Upload,
+    23→  Users,
+    24→  X,
+    25→  Zap,
+    26→} from 'lucide-react'
+    27→import { toast } from 'sonner'
+    28→import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+    29→import { finalGrade, tpAverage, fmtScore } from '@/lib/grade-math'
+    30→import { PageHeader } from '@/components/shared/page-header'
+    31→import { QuickInputView } from '@/components/grades/input-quick'
+    32→import { StatRow } from '@/components/shared/stat-card'
+    33→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    34→import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+    35→import { Button } from '@/components/ui/button'
+    36→import { Badge } from '@/components/ui/badge'
+    37→import { HandwrittenText } from '@/components/ui/doodles'
+    38→import {
+    39→  Dialog,
+    40→  DialogContent,
+    41→  DialogDescription,
+    42→  DialogFooter,
+    43→  DialogHeader,
+    44→  DialogTitle,
+    45→} from '@/components/ui/dialog'
+    46→import { Input } from '@/components/ui/input'
+    47→import { Textarea } from '@/components/ui/textarea'
+    48→import {
+    49→  Select,
+    50→  SelectContent,
+    51→  SelectItem,
+    52→  SelectTrigger,
+    53→  SelectValue,
+    54→} from '@/components/ui/select'
+    55→import { cn } from '@/lib/utils'
+    56→
+    57→/* ---------------- types & api ---------------- */
+    58→
+    59→interface SubjectItem {
+    60→  id: number
+    61→  name: string
+    62→  order: number
+    63→  tpCount: number
+    64→}
+    65→
+    66→interface TpItem {
+    67→  id: number
+    68→  title: string
+    69→  order: number
+    70→}
+    71→
+    72→interface GradeRow {
+    73→  studentId: number
+    74→  nis: string
+    75→  name: string
+    76→  tpScores: Record<string, number | null>
+    77→  sts: number | null
+    78→  sas: number | null
+    79→  recorded: boolean
+    80→}
+    81→
+    82→interface GradesResponse {
+    83→  subject: { id: number; name: string }
+    84→  semester: string
+    85→  academicYear: string
+    86→  tps: TpItem[]
+    87→  rows: GradeRow[]
+    88→}
+    89→
+    90→interface ClassItem {
+    91→  id: number
+    92→  name: string
+    93→  level: number
+    94→  studentCount: number
+    95→}
+    96→
+    97→interface SchoolSettings {
+    98→  semester: string
+    99→  academicYear: string
+   100→}
+   101→
+   102→/** draf per siswa: string agar sel kosong & desimal terasa natural saat mengetik */
+   103→interface Draft {
+   104→  tp: Record<string, string>
+   105→  sts: string
+   106→  sas: string
+   107→}
+   108→
+   109→const rowVariants = {
+   110→  hidden: { opacity: 0, y: 6 },
+   111→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   112→}
+   113→
+   114→function draftFromRow(r: GradeRow, o?: Draft): Draft {
+   115→  return {
+   116→    tp: Object.fromEntries(
+   117→      Object.entries(r.tpScores).map(([k, v]) => [k, o?.tp[k] ?? (v === null ? '' : String(v))])
+   118→    ),
+   119→    sts: o?.sts ?? (r.sts === null ? '' : String(r.sts)),
+   120→    sas: o?.sas ?? (r.sas === null ? '' : String(r.sas)),
+   121→  }
+   122→}
+   123→
+   124→/** parse "87,5" / "87.5" → 87.5 ; "" → null */
+   125→function parseDraftValue(v: string): number | null {
+   126→  const t = v.trim().replace(',', '.')
+   127→  if (t === '') return null
+   128→  const n = Number(t)
+   129→  if (!Number.isFinite(n)) return null
+   130→  return Math.min(100, Math.max(0, n))
+   131→}
+   132→
+   133→function draftFinal(d: Draft): number | null {
+   134→  return finalGrade({
+   135→    tpValues: Object.values(d.tp).map(parseDraftValue),
+   136→    sts: parseDraftValue(d.sts),
+   137→    sas: parseDraftValue(d.sas),
+   138→  })
+   139→}
+   140→
+   141→function computeStats(rows: GradeRow[], tps: TpItem[], overrides: Record<number, Draft>) {
+   142→  const drafts = rows.map((r) => draftFromRow(r, overrides[r.studentId]))
+   143→  const finals = drafts.map(draftFinal)
+   144→  const withFinal = finals.filter((v): v is number => v !== null)
+   145→  const avg = withFinal.length ? withFinal.reduce((a, b) => a + b, 0) / withFinal.length : null
+   146→  const expectedCells = tps.length + 2 // TP + STS + SAS
+   147→  const incomplete = drafts.filter((d) => {
+   148→    const cells = [...Object.values(d.tp), d.sts, d.sas]
+   149→    return cells.some((c) => c === '')
+   150→  }).length
+   151→  return {
+   152→    total: rows.length,
+   153→    avg,
+   154→    incomplete,
+   155→    expectedCells,
+   156→    excellent: withFinal.filter((v) => v >= 90).length,
+   157→  }
+   158→}
+   159→
+   160→function computeChangedRows(rows: GradeRow[], overrides: Record<number, Draft>): GradeRow[] {
+   161→  const same = (client: string, server: number | null) => client === (server === null ? '' : String(server))
+   162→  return rows.filter((r) => {
+   163→    const d = draftFromRow(r, overrides[r.studentId])
+   164→    return (
+   165→      Object.entries(r.tpScores).some(([tpId, server]) => !same(d.tp[tpId] ?? '', server)) ||
+   166→      !same(d.sts, r.sts) ||
+   167→      !same(d.sas, r.sas)
+   168→    )
+   169→  })
+   170→}
+   171→
+   172→function gradeBadgeClass(v: number | null): string {
+   173→  if (v === null) return 'bg-slate-100 text-slate-400'
+   174→  if (v >= 85) return 'bg-green-100 text-green-700'
+   175→  if (v >= 70) return 'bg-sky-100 text-sky-700'
+   176→  if (v >= 60) return 'bg-amber-100 text-amber-700'
+   177→  return 'bg-red-100 text-red-700'
+   178→}
+   179→
+   180→/* ---------------- workspace ---------------- */
+   181→
+   182→export function GradesWorkspace() {
+   183→  const queryClient = useQueryClient()
+   184→
+   185→  const [classId, setClassId] = useState('')
+   186→  const [subjectId, setSubjectId] = useState('')
+   187→  const [editMode, setEditMode] = useState(false)
+   188→  /** mode tampilan: 'tabel' (spreadsheet TP) | 'input' (input cepat fokus satu kolom) */
+   189→  const [mode, setMode] = useState<'tabel' | 'input'>('tabel')
+   190→  /** diisi QuickInputView — dipakai untuk mem-flush autosave sebelum keluar mode input */
+   191→  const quickFlushRef = useRef<(() => Promise<boolean>) | null>(null)
+   192→  /** draf nilai: override per kelas+mapel+semester agar tidak perlu efek sinkronisasi */
+   193→  const [draftOverrides, setDraftOverrides] = useState<{
+   194→    key: string
+   195→    values: Record<number, Draft>
+   196→  }>({ key: '', values: {} })
+   197→
+   198→  /** dialog: kelola mapel */
+   199→  const [manageOpen, setManageOpen] = useState(false)
+   200→  /** dialog: tambah/edit TP */
+   201→  const [tpDialog, setTpDialog] = useState<{ mode: 'add' | 'edit'; tp?: TpItem } | null>(null)
+   202→  /** dialog: hapus TP / mapel */
+   203→  const [deleteDialog, setDeleteDialog] = useState<
+   204→    { kind: 'tp'; tp: TpItem; nilai: number } | { kind: 'subject'; subject: SubjectItem; tp: number; nilai: number } | null
+   205→  >(null)
+   206→  /** dialog: buang perubahan saat keluar mode edit */
+   207→  const [discardDialog, setDiscardDialog] = useState(false)
+   208→
+   209→  const importInputRef = useRef<HTMLInputElement>(null)
+   210→  const [importing, setImporting] = useState(false)
+   211→
+   212→  /* fokus sel seperti excel — input desktop & mobile mendaftar ref dengan key sama;
+   213→     simpan daftar lalu fokuskan elemen yang benar-benar terlihat */
+   214→  const cellRefs = useRef(new Map<string, HTMLInputElement[]>())
+   215→
+   216→  function registerCellRef(studentId: number, col: string, el: HTMLInputElement | null) {
+   217→    const key = `${studentId}:${col}`
+   218→    if (el) {
+   219→      const list = cellRefs.current.get(key) ?? []
+   220→      if (!list.includes(el)) cellRefs.current.set(key, [...list, el])
+   221→    } else {
+   222→      // seluruh input key ini unmount bersamaan (toggle mode edit) — aman dihapus
+   223→      cellRefs.current.delete(key)
+   224→    }
+   225→  }
+   226→
+   227→  const classesQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<ClassItem[]>('/classes') })
+   228→  const settingsQ = useQuery({
+   229→    queryKey: ['school'],
+   230→    queryFn: () => apiGet<SchoolSettings>('/settings'),
+   231→  })
+   232→  const subjectsQ = useQuery({ queryKey: ['subjects'], queryFn: () => apiGet<SubjectItem[]>('/subjects') })
+   233→
+   234→  const semester = settingsQ.data?.semester ?? '1'
+   235→  const academicYear = settingsQ.data?.academicYear ?? '2025/2026'
+   236→
+   237→  const effectiveClassId = classId || (classesQ.data?.length ? String(classesQ.data[0].id) : '')
+   238→  const effectiveSubjectId =
+   239→    subjectId && subjectsQ.data?.some((s) => String(s.id) === subjectId)
+   240→      ? subjectId
+   241→      : subjectsQ.data?.length
+   242→        ? String(subjectsQ.data[0].id)
+   243→        : ''
+   244→
+   245→  const gradesQ = useQuery({
+   246→    queryKey: ['grades', effectiveClassId, effectiveSubjectId, semester, academicYear],
+   247→    queryFn: () =>
+   248→      apiGet<GradesResponse>(
+   249→        `/grades${qs({ classId: effectiveClassId, subjectId: effectiveSubjectId, semester, year: academicYear })}`
+   250→      ),
+   251→    enabled: !!effectiveClassId && !!effectiveSubjectId,
+   252→  })
+   253→
+   254→  const rows = gradesQ.data?.rows ?? []
+   255→  const tps = gradesQ.data?.tps ?? []
+   256→  const activeClass = classesQ.data?.find((c) => String(c.id) === effectiveClassId)
+   257→  const activeSubject = subjectsQ.data?.find((s) => String(s.id) === effectiveSubjectId)
+   258→
+   259→  const sheetKey = `${effectiveClassId}|${effectiveSubjectId}|${semester}|${academicYear}`
+   260→  const overrides = draftOverrides.key === sheetKey ? draftOverrides.values : {}
+   261→
+   262→  function updateDraft(studentId: number, key: string, value: string) {
+   263→    // key: `tp:<tpId>` | `sts` | `sas`
+   264→    setDraftOverrides((prev) => {
+   265→      const base = prev.key === sheetKey ? prev.values : {}
+   266→      const row = rows.find((r) => r.studentId === studentId)
+   267→      const current = draftFromRow(row ?? ({ tpScores: {} } as GradeRow), base[studentId])
+   268→      if (key.startsWith('tp:')) current.tp[key.slice(3)] = value
+   269→      else if (key === 'sts') current.sts = value
+   270→      else current.sas = value
+   271→      return { key: sheetKey, values: { ...base, [studentId]: current } }
+   272→    })
+   273→  }
+   274→
+   275→  /* ---- stats & perubahan ---- */
+   276→
+   277→  const stats = useMemo(() => computeStats(rows, tps, overrides), [rows, tps, overrides])
+   278→  const changedRows = useMemo(() => computeChangedRows(rows, overrides), [rows, overrides])
+   279→  const hasDraftChanges = editMode && changedRows.length > 0
+   280→
+   281→  /* ---- navigasi sel ala excel ---- */
+   282→
+   283→  const cellOrder = useMemo(() => {
+   284→    const cols = [...tps.map((t) => `tp:${t.id}`), 'sts', 'sas']
+   285→    return rows.flatMap((r) => cols.map((c) => ({ studentId: r.studentId, col: c })))
+   286→  }, [rows, tps])
+   287→
+   288→  function focusCell(studentId: number, col: string) {
+   289→    const list = cellRefs.current.get(`${studentId}:${col}`) ?? []
+   290→    const el = list.find((x) => x.offsetParent !== null) ?? list[0]
+   291→    if (el) {
+   292→      el.focus()
+   293→      el.select()
+   294→      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+   295→    }
+   296→  }
+   297→
+   298→  function handleCellKeyDown(e: React.KeyboardEvent<HTMLInputElement>, studentId: number, col: string) {
+   299→    const idx = cellOrder.findIndex((c) => c.studentId === studentId && c.col === col)
+   300→    if (idx === -1) return
+   301→    if (e.key === 'Enter' && !e.shiftKey) {
+   302→      e.preventDefault()
+   303→      const next = cellOrder[idx + 1]
+   304→      if (next) focusCell(next.studentId, next.col)
+   305→    } else if (e.key === 'Enter' && e.shiftKey) {
+   306→      e.preventDefault()
+   307→      const prev = cellOrder[idx - 1]
+   308→      if (prev) focusCell(prev.studentId, prev.col)
+   309→    } else if (e.key === 'ArrowDown') {
+   310→      e.preventDefault()
+   311→      const next = cellOrder.find((c, i) => i > idx && c.col === col)
+   312→      if (next) focusCell(next.studentId, next.col)
+   313→    } else if (e.key === 'ArrowUp') {
+   314→      e.preventDefault()
+   315→      const candidates = cellOrder.filter((c, i) => i < idx && c.col === col)
+   316→      const prev = candidates[candidates.length - 1]
+   317→      if (prev) focusCell(prev.studentId, prev.col)
+   318→    }
+   319→  }
+   320→
+   321→  /* ---- simpan ---- */
+   322→
+   323→  const saveMutation = useMutation({
+   324→    mutationFn: (records: {
+   325→      studentId: number
+   326→      tpScores: Record<string, number | null>
+   327→      sts: number | null
+   328→      sas: number | null
+   329→    }[]) =>
+   330→      apiPost<{ success: boolean; saved: number }>('/grades', {
+   331→        subjectId: Number(effectiveSubjectId),
+   332→        semester,
+   333→        academicYear,
+   334→        records,
+   335→      }),
+   336→    onSuccess: (res) => {
+   337→      toast.success(`Nilai ${activeSubject?.name ?? ''} kelas ${activeClass?.name ?? ''} tersimpan`, {
+   338→        description: `Semester ${semester} · TA ${academicYear} · ${res.saved} siswa`,
+   339→      })
+   340→      setDraftOverrides({ key: '', values: {} })
+   341→      setEditMode(false)
+   342→      queryClient.invalidateQueries({ queryKey: ['grades'] })
+   343→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   344→      queryClient.invalidateQueries({ queryKey: ['report-cards'] })
+   345→    },
+   346→    onError: (e) => {
+   347→      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan nilai')
+   348→    },
+   349→  })
+   350→
+   351→  function handleSave() {
+   352→    if (!rows.length) {
+   353→      toast.info('Tidak ada data nilai')
+   354→      return
+   355→    }
+   356→    if (!changedRows.length) {
+   357→      toast.info('Belum ada perubahan nilai untuk disimpan')
+   358→      return
+   359→    }
+   360→    saveMutation.mutate(
+   361→      changedRows.map((r) => {
+   362→        const d = draftFromRow(r, overrides[r.studentId])
+   363→        return {
+   364→          studentId: r.studentId,
+   365→          tpScores: Object.fromEntries(Object.entries(d.tp).map(([k, v]) => [k, parseDraftValue(v)])),
+   366→          sts: parseDraftValue(d.sts),
+   367→          sas: parseDraftValue(d.sas),
+   368→        }
+   369→      })
+   370→    )
+   371→  }
+   372→
+   373→  function requestExitEdit() {
+   374→    if (changedRows.length > 0) setDiscardDialog(true)
+   375→    else {
+   376→      setDraftOverrides({ key: '', values: {} })
+   377→      setEditMode(false)
+   378→    }
+   379→  }
+   380→
+   381→  function enterEditForStudent(studentId: number) {
+   382→    setEditMode(true)
+   383→    // fokus ke sel kosong pertama pada baris siswa tsb (atau sel pertama)
+   384→    const student = rows.find((r) => r.studentId === studentId)
+   385→    const d = draftFromRow(student ?? ({ tpScores: {} } as GradeRow), overrides[studentId])
+   386→    setTimeout(() => {
+   387→      const cols = [...tps.map((t) => `tp:${t.id}`), 'sts', 'sas']
+   388→      const firstEmpty = cols.find((c) => {
+   389→        if (c.startsWith('tp:')) return d.tp[c.slice(3)] === ''
+   390→        if (c === 'sts') return d.sts === ''
+   391→        return d.sas === ''
+   392→      })
+   393→      focusCell(studentId, firstEmpty ?? cols[0])
+   394→    }, 60)
+   395→  }
+   396→
+   397→  /** masuk mode tabel + langsung edit — flush dulu autosave mode input cepat */
+   398→  async function handleEnterTableEdit() {
+   399→    const flushQuick = quickFlushRef.current
+   400→    if (flushQuick) {
+   401→      const ok = await flushQuick()
+   402→      if (!ok) return // autosave gagal — tetap di mode input agar nilai tidak hilang
+   403→    }
+   404→    setMode('tabel')
+   405→    setEditMode(true)
+   406→  }
+   407→
+   408→  /* ---- ekspor / import excel ---- */
+   409→
+   410→  async function handleExport() {
+   411→    if (!rows.length) {
+   412→      toast.info('Tidak ada data untuk diekspor')
+   413→      return
+   414→    }
+   415→    try {
+   416→      const res = await fetch(
+   417→        `/api/grades/export${qs({ classId: effectiveClassId, subjectId: effectiveSubjectId, semester, year: academicYear })}`
+   418→      )
+   419→      if (!res.ok) {
+   420→        const body = await res.json().catch(() => ({}))
+   421→        throw new Error((body as { error?: string })?.error || 'Gagal mengekspor nilai')
+   422→      }
+   423→      const blob = await res.blob()
+   424→      const disposition = res.headers.get('Content-Disposition') ?? ''
+   425→      const m = disposition.match(/filename="(.+)"/)
+   426→      const url = URL.createObjectURL(blob)
+   427→      const a = document.createElement('a')
+   428→      a.href = url
+   429→      a.download = m?.[1] ?? 'nilai.xlsx'
+   430→      document.body.appendChild(a)
+   431→      a.click()
+   432→      a.remove()
+   433→      URL.revokeObjectURL(url)
+   434→      toast.success('File Excel berhasil diunduh', {
+   435→        description: 'File ini juga bisa diedit lalu di-import kembali.',
+   436→      })
+   437→    } catch (e) {
+   438→      toast.error(e instanceof Error ? e.message : 'Gagal mengekspor nilai')
+   439→    }
+   440→  }
+   441→
+   442→  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+   443→    const file = e.target.files?.[0]
+   444→    e.target.value = '' // agar file yang sama bisa dipilih ulang
+   445→    if (!file) return
+   446→    setImporting(true)
+   447→    try {
+   448→      const fd = new FormData()
+   449→      fd.append('classId', effectiveClassId)
+   450→      fd.append('subjectId', effectiveSubjectId)
+   451→      fd.append('semester', semester)
+   452→      fd.append('year', academicYear)
+   453→      fd.append('file', file)
+   454→      const res = await fetch('/api/grades/import', { method: 'POST', body: fd })
+   455→      const body = (await res.json().catch(() => ({}))) as {
+   456→        error?: string
+   457→        matched?: number
+   458→        cells?: number
+   459→        unmatched?: string[]
+   460→        unmatchedCount?: number
+   461→      }
+   462→      if (!res.ok) throw new Error(body.error || 'Gagal mengimpor nilai')
+   463→      toast.success(`Import berhasil — ${body.matched} siswa diperbarui (${body.cells} nilai)`)
+   464→      if (body.unmatchedCount) {
+   465→        toast.warning(`${body.unmatchedCount} baris tidak dikenali`, {
+   466→          description: `NIS tidak ada di kelas ini: ${body.unmatched?.slice(0, 5).join(', ')}${body.unmatchedCount > 5 ? '…' : ''}`,
+   467→        })
+   468→      }
+   469→      setDraftOverrides({ key: '', values: {} })
+   470→      setEditMode(false)
+   471→      queryClient.invalidateQueries({ queryKey: ['grades'] })
+   472→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   473→      queryClient.invalidateQueries({ queryKey: ['report-cards'] })
+   474→    } catch (e) {
+   475→      toast.error(e instanceof Error ? e.message : 'Gagal mengimpor nilai')
+   476→    } finally {
+   477→      setImporting(false)
+   478→    }
+   479→  }
+   480→
+   481→  /* ---- mutasi TP & mapel ---- */
+   482→
+   483→  const invalidateAll = () => {
+   484→    queryClient.invalidateQueries({ queryKey: ['subjects'] })
+   485→    queryClient.invalidateQueries({ queryKey: ['grades'] })
+   486→    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   487→    queryClient.invalidateQueries({ queryKey: ['report-cards'] })
+   488→  }
+   489→
+   490→  const saveTpMutation = useMutation({
+   491→    mutationFn: (payload: { title: string; tpId?: number }) =>
+   492→      payload.tpId
+   493→        ? apiPatch<TpItem>(`/tps/${payload.tpId}`, { title: payload.title })
+   494→        : apiPost<TpItem>('/tps', { subjectId: Number(effectiveSubjectId), title: payload.title }),
+   495→    onSuccess: (tp, vars) => {
+   496→      toast.success(
+   497→        vars.tpId ? `TP ${tp.order + 1} diperbarui` : `TP ${tp.order + 1} ditambahkan — kolom nilai baru siap diisi`
+   498→      )
+   499→      setTpDialog(null)
+   500→      invalidateAll()
+   501→    },
+   502→    onError: (e) => toast.error(e instanceof Error ? e.message : 'Gagal menyimpan TP'),
+   503→  })
+   504→
+   505→  const deleteTpMutation = useMutation({
+   506→    mutationFn: (tpId: number) => apiDelete<{ deleted: { nilai: number } }>(`/tps/${tpId}`),
+   507→    onSuccess: () => {
+   508→      toast.success('TP dan nilai sumatifnya dihapus')
+   509→      setDeleteDialog(null)
+   510→      invalidateAll()
+   511→    },
+   512→    onError: (e) => toast.error(e instanceof Error ? e.message : 'Gagal menghapus TP'),
+   513→  })
+   514→
+   515→  const deleteSubjectMutation = useMutation({
+   516→    mutationFn: (subjectIdToDelete: number) =>
+   517→      apiDelete<{ deleted: { tp: number; nilai: number } }>(`/subjects/${subjectIdToDelete}`),
+   518→    onSuccess: (_res, subjectIdToDelete) => {
+   519→      toast.success('Mata pelajaran dihapus')
+   520→      setDeleteDialog(null)
+   521→      if (String(subjectIdToDelete) === effectiveSubjectId) setSubjectId('')
+   522→      invalidateAll()
+   523→    },
+   524→    onError: (e) => toast.error(e instanceof Error ? e.message : 'Gagal menghapus mata pelajaran'),
+   525→  })
+   526→
+   527→  /* ---------------- render ---------------- */
+   528→
+   529→  const saveDisabled = saveMutation.isPending || !rows.length
+   530→  const controlsLocked = editMode
+   531→
+   532→  const gradesEmpty = !gradesQ.isPending && (!rows.length || !tps.length)
+   533→
+   534→  return (
+   535→    <div className={cn(editMode ? 'pb-48' : 'pb-24')}>
+   536→      <PageHeader moduleKey="grades" subtitle="Kelola mata pelajaran, TP, dan nilai sumatif siswa">
+   537→        <input
+   538→          ref={importInputRef}
+   539→          type="file"
+   540→          accept=".xlsx,.xls"
+   541→          className="hidden"
+   542→          onChange={handleImportFile}
+   543→          aria-label="Pilih file Excel untuk diimpor"
+   544→        />
+   545→        <Button
+   546→          variant="outline"
+   547→          size="sm"
+   548→          onClick={() => importInputRef.current?.click()}
+   549→          disabled={controlsLocked || importing || mode === 'input' || !rows.length || !tps.length}
+   550→          title={mode === 'input' ? 'Keluar dari mode input cepat dulu untuk mengimpor Excel' : undefined}
+   551→          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   552→        >
+   553→          {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+   554→          <span className="hidden sm:inline">Import Excel</span>
+   555→        </Button>
+   556→        <Button
+   557→          variant="outline"
+   558→          size="sm"
+   559→          onClick={handleExport}
+   560→          disabled={controlsLocked || !rows.length || !tps.length}
+   561→          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   562→        >
+   563→          <Download className="h-4 w-4" />
+   564→          <span className="hidden sm:inline">Ekspor Excel</span>
+   565→        </Button>
+   566→        {editMode ? (
+   567→          <>
+   568→            <Button
+   569→              variant="outline"
+   570→              size="sm"
+   571→              onClick={requestExitEdit}
+   572→              className="h-9 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   573→            >
+   574→              <X className="h-4 w-4" />
+   575→              <span className="hidden sm:inline">Batal</span>
+   576→            </Button>
+   577→            <Button
+   578→              size="sm"
+   579→              onClick={handleSave}
+   580→              disabled={saveDisabled}
+   581→              className="h-9 gap-1.5 rounded-xl bg-green-600 text-white shadow-lg shadow-green-600/20 transition-all hover:-translate-y-0.5 hover:bg-green-700 hover:shadow-xl hover:shadow-green-600/30"
+   582→            >
+   583→              {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+   584→              Simpan Nilai
+   585→            </Button>
+   586→          </>
+   587→        ) : mode === 'input' ? (
+   588→          <Button
+   589→            variant="outline"
+   590→            size="sm"
+   591→            onClick={handleEnterTableEdit}
+   592→            className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   593→            title="Edit semua kolom sekaligus dalam tabel"
+   594→          >
+   595→            <Pencil className="h-4 w-4" />
+   596→            <span className="hidden sm:inline">Edit Tabel</span>
+   597→          </Button>
+   598→        ) : (
+   599→          <>
+   600→            <Button
+   601→              variant="outline"
+   602→              size="sm"
+   603→              onClick={() => setEditMode(true)}
+   604→              disabled={!rows.length || !tps.length}
+   605→              className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   606→              title="Edit semua kolom sekaligus dalam tabel"
+   607→            >
+   608→              <Table2 className="h-4 w-4" />
+   609→              <span className="hidden sm:inline">Edit Tabel</span>
+   610→            </Button>
+   611→            <Button
+   612→              size="sm"
+   613→              onClick={() => setMode('input')}
+   614→              className="h-9 gap-1.5 rounded-xl bg-green-600 text-white shadow-lg shadow-green-600/20 transition-all hover:-translate-y-0.5 hover:bg-green-700 hover:shadow-xl hover:shadow-green-600/30"
+   615→              title="Mode input fokus satu kolom — cocok saat mengajar"
+   616→            >
+   617→              <Zap className="h-4 w-4" />
+   618→              Input Nilai
+   619→            </Button>
+   620→          </>
+   621→        )}
+   622→      </PageHeader>
+   623→
+   624→      {/* Stats — hanya mode tabel */}
+   625→      {mode === 'tabel' && (
+   626→        <StatRow
+   627→          items={[
+   628→            {
+   629→              label: 'Jumlah Siswa',
+   630→              value: stats.total,
+   631→              sub: `kelas ${activeClass?.name ?? '…'} · ${activeSubject?.name ?? '…'}`,
+   632→              icon: Users,
+   633→              chip: 'bg-green-100 text-green-700',
+   634→            },
+   635→            {
+   636→              label: 'Rata-rata Kelas',
+   637→              value: fmtScore(stats.avg),
+   638→              sub: 'dari nilai akhir yang terisi',
+   639→              icon: TrendingUp,
+   640→              chip: 'bg-sky-100 text-sky-700',
+   641→            },
+   642→            {
+   643→              label: 'Nilai Belum Lengkap',
+   644→              value: stats.incomplete,
+   645→              sub: `siswa · ${tps.length} TP + STS + SAS`,
+   646→              icon: AlertTriangle,
+   647→              chip: 'bg-amber-100 text-amber-700',
+   648→            },
+   649→            {
+   650→              label: 'Nilai ≥ 90',
+   651→              value: stats.excellent,
+   652→              sub: 'siswa berprestasi',
+   653→              icon: Star,
+   654→              chip: 'bg-violet-100 text-violet-700',
+   655→            },
+   656→          ]}
+   657→        />
+   658→      )}
+   659→
+   660→      {/* Filter bar — hanya mode tabel (mode input punya pemilih kelas/mapel sendiri) */}
+   661→      {mode === 'tabel' && (
+   662→        <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   663→        <Select value={effectiveClassId} onValueChange={setClassId} disabled={controlsLocked}>
+   664→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[150px]" aria-label="Pilih kelas">
+   665→            <SelectValue placeholder="Pilih Kelas" />
+   666→          </SelectTrigger>
+   667→          <SelectContent>
+   668→            {classesQ.data?.map((c) => (
+   669→              <SelectItem key={c.id} value={String(c.id)}>
+   670→                Kelas {c.name} ({c.studentCount})
+   671→              </SelectItem>
+   672→            ))}
+   673→          </SelectContent>
+   674→        </Select>
+   675→        <Select value={effectiveSubjectId} onValueChange={setSubjectId} disabled={controlsLocked}>
+   676→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[210px]" aria-label="Pilih mata pelajaran">
+   677→            <SelectValue placeholder="Mata Pelajaran" />
+   678→          </SelectTrigger>
+   679→          <SelectContent>
+   680→            {subjectsQ.data?.map((s) => (
+   681→              <SelectItem key={s.id} value={String(s.id)}>
+   682→                {s.name} · {s.tpCount} TP
+   683→              </SelectItem>
+   684→            ))}
+   685→          </SelectContent>
+   686→        </Select>
+   687→        <Button
+   688→          variant="outline"
+   689→          size="sm"
+   690→          onClick={() => setManageOpen(true)}
+   691→          disabled={controlsLocked}
+   692→          className="h-10 gap-1.5 rounded-xl border-dashed border-green-300 bg-green-50/50 text-green-700 hover:bg-green-50"
+   693→        >
+   694→          <BookOpenCheck className="h-4 w-4" />
+   695→          Kelola Mapel
+   696→        </Button>
+   697→        <div className="flex flex-1 items-center justify-end">
+   698→          <Badge className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700">
+   699→            Semester {semester} ({semester === '1' ? 'Ganjil' : 'Genap'}) · TA {academicYear}
+   700→          </Badge>
+   701→        </div>
+   702→        </div>
+   703→      )}
+   704→
+   705→      {/* Konten */}
+   706→      {subjectsQ.isPending || gradesQ.isPending ? (
+   707→        <TableSkeleton rows={6} />
+   708→      ) : !subjectsQ.data?.length ? (
+   709→        <EmptyState
+   710→          icon={BookOpenCheck}
+   711→          title="Belum ada mata pelajaran"
+   712→          desc="Tambahkan mata pelajaran terlebih dahulu — setelah itu Anda bisa menambahkan TP dan mengisi nilai."
+   713→          action={
+   714→            <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => setManageOpen(true)}>
+   715→              <Plus className="h-4 w-4" /> Tambah Mata Pelajaran
+   716→            </Button>
+   717→          }
+   718→        />
+   719→      ) : mode === 'input' ? (
+   720→        <QuickInputView
+   721→          key={sheetKey}
+   722→          classes={classesQ.data ?? []}
+   723→          subjects={subjectsQ.data ?? []}
+   724→          rows={rows}
+   725→          tps={tps}
+   726→          classId={effectiveClassId}
+   727→          subjectId={effectiveSubjectId}
+   728→          semester={semester}
+   729→          academicYear={academicYear}
+   730→          queryKey={['grades', effectiveClassId, effectiveSubjectId, semester, academicYear]}
+   731→          onClassChange={setClassId}
+   732→          onSubjectChange={setSubjectId}
+   733→          onExit={() => setMode('tabel')}
+   734→          onAddTp={() => setTpDialog({ mode: 'add' })}
+   735→          onManageSubjects={() => setManageOpen(true)}
+   736→          flushRef={quickFlushRef}
+   737→        />
+   738→      ) : !tps.length ? (
+   739→        <EmptyState
+   740→          icon={ListPlus}
+   741→          title={`Belum ada TP untuk ${activeSubject?.name ?? 'mapel ini'}`}
+   742→          desc="TP (Tujuan Pembelajaran) menjadi kolom nilai sumatif. Tambahkan TP pertama untuk mulai mengisi nilai."
+   743→          action={
+   744→            <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => setTpDialog({ mode: 'add' })}>
+   745→              <Plus className="h-4 w-4" /> Tambah TP
+   746→            </Button>
+   747→          }
+   748→        />
+   749→      ) : gradesEmpty ? (
+   750→        <EmptyState
+   751→          icon={FileSpreadsheet}
+   752→          title="Belum ada siswa di kelas ini"
+   753→          desc="Pilih kelas lain atau tambahkan siswa terlebih dahulu lewat menu Data Siswa."
+   754→        />
+   755→      ) : (
+   756→        <>
+   757→          {/* TP bar */}
+   758→          <TpBar
+   759→            tps={tps}
+   760→            locked={controlsLocked}
+   761→            onAdd={() => setTpDialog({ mode: 'add' })}
+   762→            onEdit={(tp) => setTpDialog({ mode: 'edit', tp })}
+   763→            onDelete={(tp) =>
+   764→              setDeleteDialog({
+   765→                kind: 'tp',
+   766→                tp,
+   767→                nilai: rows.filter((r) => r.tpScores[String(tp.id)] !== null && r.tpScores[String(tp.id)] !== undefined).length,
+   768→              })
+   769→            }
+   770→          />
+   771→
+   772→          {/* Daftar nilai */}
+   773→          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+   774→            <p className="text-sm font-medium text-slate-600">
+   775→              Daftar Nilai <span className="font-semibold text-green-700">{activeSubject?.name}</span> — Kelas{' '}
+   776→              {activeClass?.name ?? '-'}
+   777→            </p>
+   778→            <p className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Nilai akhir = rata-rata dari rata-rata TP, STS, dan SAS yang sudah terisi">
+   779→              <Info className="h-3.5 w-3.5" />
+   780→              Nilai akhir = rata-rata (Rata TP · STS · SAS)
+   781→            </p>
+   782→          </div>
+   783→          {stats.incomplete === 0 && !editMode ? (
+   784→            <div className="mb-3 px-1">
+   785→              <HandwrittenText className="text-sm text-green-600">semua nilai lengkap, mantap! ✓</HandwrittenText>
+   786→            </div>
+   787→          ) : null}
+   788→
+   789→          {/* Desktop table */}
+   790→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   791→            <div className="overflow-x-auto">
+   792→              <table className="w-full text-sm">
+   793→                <thead>
+   794→                  <tr className="border-b border-border bg-muted/50 text-left">
+   795→                    <th className="sticky left-0 z-10 bg-muted/50 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+   796→                      Siswa
+   797→                    </th>
+   798→                    {tps.map((tp, i) => (
+   799→                      <th
+   800→                        key={tp.id}
+   801→                        title={tp.title}
+   802→                        className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500"
+   803→                      >
+   804→                        TP {i + 1}
+   805→                      </th>
+   806→                    ))}
+   807→                    <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">STS</th>
+   808→                    <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">SAS</th>
+   809→                    <th className="w-[92px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
+   810→                      Rata TP
+   811→                    </th>
+   812→                    <th className="w-[104px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
+   813→                      Nilai Akhir
+   814→                    </th>
+   815→                    {!editMode && <th className="w-[64px] px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>}
+   816→                  </tr>
+   817→                </thead>
+   818→                <tbody className="divide-y divide-border/60">
+   819→                  {rows.map((r, i) => {
+   820→                    const d = draftFromRow(r, overrides[r.studentId])
+   821→                    const tpVals = tps.map((t) => parseDraftValue(d.tp[String(t.id)]))
+   822→                    const rata = tpAverage(tpVals)
+   823→                    const fin = draftFinal(d)
+   824→                    return (
+   825→                      <motion.tr
+   826→                        key={r.studentId}
+   827→                        variants={rowVariants}
+   828→                        initial="hidden"
+   829→                        animate="show"
+   830→                        transition={{ delay: Math.min(i * 0.02, 0.3) }}
+   831→                        className="transition-colors hover:bg-green-50/40"
+   832→                      >
+   833→                        <td className="sticky left-0 z-10 bg-card px-5 py-3">
+   834→                          <div className="flex items-center gap-2">
+   835→                            <span
+   836→                              className={cn(
+   837→                                'inline-block h-2 w-2 shrink-0 rounded-full',
+   838→                                r.recorded ? 'bg-green-500' : 'bg-slate-200'
+   839→                              )}
+   840→                              title={r.recorded ? 'Nilai sudah tersimpan' : 'Belum tersimpan'}
+   841→                            />
+   842→                            <div className="min-w-0 max-w-[220px]">
+   843→                              <p className="truncate font-semibold text-slate-800">{r.name}</p>
+   844→                              <p className="font-mono text-xs text-muted-foreground">{r.nis}</p>
+   845→                            </div>
+   846→                          </div>
+   847→                        </td>
+   848→                        {tps.map((t) => (
+   849→                          <td key={t.id} className="px-2 py-3 text-center">
+   850→                            {editMode ? (
+   851→                              <ScoreInput
+   852→                                value={d.tp[String(t.id)]}
+   853→                                onChange={(v) => updateDraft(r.studentId, `tp:${t.id}`, v)}
+   854→                                onKeyDown={(e) => handleCellKeyDown(e, r.studentId, `tp:${t.id}`)}
+   855→                                registerRef={(el) => registerCellRef(r.studentId, `tp:${t.id}`, el)}
+   856→                                aria-label={`Nilai TP ${t.order + 1} ${r.name}`}
+   857→                              />
+   858→                            ) : (
+   859→                              <span className="text-sm font-medium tabular-nums text-slate-700">
+   860→                                {d.tp[String(t.id)] === '' ? <span className="text-slate-300">–</span> : d.tp[String(t.id)].replace('.', ',')}
+   861→                              </span>
+   862→                            )}
+   863→                          </td>
+   864→                        ))}
+   865→                        {(['sts', 'sas'] as const).map((k) => (
+   866→                          <td key={k} className="px-2 py-3 text-center">
+   867→                            {editMode ? (
+   868→                              <ScoreInput
+   869→                                value={d[k]}
+   870→                                onChange={(v) => updateDraft(r.studentId, k, v)}
+   871→                                onKeyDown={(e) => handleCellKeyDown(e, r.studentId, k)}
+   872→                                registerRef={(el) => registerCellRef(r.studentId, k, el)}
+   873→                                aria-label={`Nilai ${k.toUpperCase()} ${r.name}`}
+   874→                              />
+   875→                            ) : (
+   876→                              <span className="text-sm font-medium tabular-nums text-slate-700">
+   877→                                {d[k] === '' ? <span className="text-slate-300">–</span> : d[k].replace('.', ',')}
+   878→                              </span>
+   879→                            )}
+   880→                          </td>
+   881→                        ))}
+   882→                        <td className="px-2 py-3 text-center">
+   883→                          <span className="text-sm font-semibold tabular-nums text-slate-600">
+   884→                            {rata === null ? <span className="font-normal text-slate-300">–</span> : fmtScore(rata)}
+   885→                          </span>
+   886→                        </td>
+   887→                        <td className="px-2 py-3 text-center">
+   888→                          <span
+   889→                            className={cn(
+   890→                              'inline-flex min-w-[52px] justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
+   891→                              gradeBadgeClass(fin)
+   892→                            )}
+   893→                          >
+   894→                            {fin ?? '–'}
+   895→                          </span>
+   896→                        </td>
+   897→                        {!editMode && (
+   898→                          <td className="px-3 py-3 text-center">
+   899→                            <button
+   900→                              type="button"
+   901→                              onClick={() => enterEditForStudent(r.studentId)}
+   902→                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-green-100 hover:text-green-700"
+   903→                              title={`Edit nilai ${r.name}`}
+   904→                              aria-label={`Edit nilai ${r.name}`}
+   905→                            >
+   906→                              <Pencil className="h-4 w-4" />
+   907→                            </button>
+   908→                          </td>
+   909→                        )}
+   910→                      </motion.tr>
+   911→                    )
+   912→                  })}
+   913→                </tbody>
+   914→              </table>
+   915→            </div>
+   916→          </div>
+   917→
+   918→          {/* Mobile cards */}
+   919→          <div className="space-y-2.5 md:hidden">
+   920→            {rows.map((r, i) => {
+   921→              const d = draftFromRow(r, overrides[r.studentId])
+   922→              const fin = draftFinal(d)
+   923→              return (
+   924→                <motion.div
+   925→                  key={r.studentId}
+   926→                  variants={rowVariants}
+   927→                  initial="hidden"
+   928→                  animate="show"
+   929→                  transition={{ delay: Math.min(i * 0.03, 0.4) }}
+   930→                  className="rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm"
+   931→                >
+   932→                  <div className="flex items-center justify-between gap-2">
+   933→                    <div className="flex min-w-0 items-center gap-2">
+   934→                      <span
+   935→                        className={cn(
+   936→                          'inline-block h-2 w-2 shrink-0 rounded-full',
+   937→                          r.recorded ? 'bg-green-500' : 'bg-slate-200'
+   938→                        )}
+   939→                        title={r.recorded ? 'Nilai sudah tersimpan' : 'Belum tersimpan'}
+   940→                      />
+   941→                      <div className="min-w-0">
+   942→                        <p className="truncate font-semibold text-slate-800">{r.name}</p>
+   943→                        <p className="font-mono text-xs text-muted-foreground">{r.nis}</p>
+   944→                      </div>
+   945→                    </div>
+   946→                    <div className="flex shrink-0 items-center gap-1.5">
+   947→                      <span
+   948→                        className={cn(
+   949→                          'inline-flex min-w-[48px] justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
+   950→                          gradeBadgeClass(fin)
+   951→                        )}
+   952→                      >
+   953→                        {fin ?? '–'}
+   954→                      </span>
+   955→                      {!editMode && (
+   956→                        <button
+   957→                          type="button"
+   958→                          onClick={() => enterEditForStudent(r.studentId)}
+   959→                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-green-100 hover:text-green-700"
+   960→                          title={`Edit nilai ${r.name}`}
+   961→                          aria-label={`Edit nilai ${r.name}`}
+   962→                        >
+   963→                          <Pencil className="h-4 w-4" />
+   964→                        </button>
+   965→                      )}
+   966→                    </div>
+   967→                  </div>
+   968→                  <div className={cn('mt-3 grid grid-cols-3 gap-2', editMode && 'grid-cols-2')}>
+   969→                    {tps.map((t) => (
+   970→                      <div key={t.id}>
+   971→                        <p className="mb-1 truncate text-[10px] font-semibold uppercase tracking-wide text-slate-400" title={t.title}>
+   972→                          TP {t.order + 1}
+   973→                        </p>
+   974→                        {editMode ? (
+   975→                          <ScoreInput
+   976→                            className="w-full"
+   977→                            value={d.tp[String(t.id)]}
+   978→                            onChange={(v) => updateDraft(r.studentId, `tp:${t.id}`, v)}
+   979→                            onKeyDown={(e) => handleCellKeyDown(e, r.studentId, `tp:${t.id}`)}
+   980→                            registerRef={(el) => registerCellRef(r.studentId, `tp:${t.id}`, el)}
+   981→                            aria-label={`Nilai TP ${t.order + 1} ${r.name}`}
+   982→                          />
+   983→                        ) : (
+   984→                          <ValueChip value={d.tp[String(t.id)]} />
+   985→                        )}
+   986→                      </div>
+   987→                    ))}
+   988→                    {(['sts', 'sas'] as const).map((k) => (
+   989→                      <div key={k}>
+   990→                        <p className="mb-1 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+   991→                          {k.toUpperCase()}
+   992→                        </p>
+   993→                        {editMode ? (
+   994→                          <ScoreInput
+   995→                            className="w-full"
+   996→                            value={d[k]}
+   997→                            onChange={(v) => updateDraft(r.studentId, k, v)}
+   998→                            onKeyDown={(e) => handleCellKeyDown(e, r.studentId, k)}
+   999→                            registerRef={(el) => registerCellRef(r.studentId, k, el)}
+  1000→                            aria-label={`Nilai ${k.toUpperCase()} ${r.name}`}
+  1001→                          />
+  1002→                        ) : (
+  1003→                          <ValueChip value={d[k]} />
+  1004→                        )}
+  1005→                      </div>
+  1006→                    ))}
+  1007→                  </div>
+  1008→                </motion.div>
+  1009→              )
+  1010→            })}
+  1011→          </div>
+  1012→        </>
+  1013→      )}
+  1014→
+  1015→      {/* Sticky edit bar — mobile: di atas bottom nav; desktop: mengambang */}
+  1016→      {editMode && (
+  1017→        <div className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-40 border-t border-green-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(22,163,74,0.08)] backdrop-blur lg:inset-x-4 lg:bottom-4 lg:rounded-2xl lg:border">
+  1018→          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+  1019→            <p className="flex items-center gap-2 text-sm text-slate-600">
+  1020→              <span className="hidden h-2 w-2 animate-pulse rounded-full bg-green-500 sm:inline-block" />
+  1021→              {changedRows.length > 0 ? (
+  1022→                <>
+  1023→                  <strong className="text-green-700">{changedRows.length}</strong> perubahan belum disimpan
+  1024→                </>
+  1025→              ) : (
+  1026→                <>
+  1027→                  Tekan <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold">Enter</kbd> untuk
+  1028→                  pindah ke kolom berikutnya
+  1029→                </>
+  1030→              )}
+  1031→            </p>
+  1032→            <div className="flex items-center gap-2">
+  1033→              <Button variant="outline" size="sm" onClick={requestExitEdit} className="h-9 rounded-xl">
+  1034→                Batal
+  1035→              </Button>
+  1036→              <Button
+  1037→                size="sm"
+  1038→                onClick={handleSave}
+  1039→                disabled={saveDisabled}
+  1040→                className="h-9 gap-1.5 rounded-xl bg-green-600 text-white shadow-lg shadow-green-600/20 hover:bg-green-700"
+  1041→              >
+  1042→                {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+  1043→                Simpan Nilai
+  1044→              </Button>
+  1045→            </div>
+  1046→          </div>
+  1047→        </div>
+  1048→      )}
+  1049→
+  1050→      {/* Dialogs */}
+  1051→      <ManageSubjectsDialog
+  1052→        open={manageOpen}
+  1053→        onOpenChange={setManageOpen}
+  1054→        subjects={subjectsQ.data ?? []}
+  1055→        locked={controlsLocked}
+  1056→        onSelect={(id) => setSubjectId(String(id))}
+  1057→        activeSubjectId={Number(effectiveSubjectId)}
+  1058→        onRequestDelete={(subject, tp, nilai) => setDeleteDialog({ kind: 'subject', subject, tp, nilai })}
+  1059→      />
+  1060→
+  1061→      <TpDialog
+  1062→        key={tpDialog ? `${tpDialog.mode}:${tpDialog.tp?.id ?? 'new'}` : 'closed'}
+  1063→        state={tpDialog}
+  1064→        subjectName={activeSubject?.name ?? ''}
+  1065→        nextOrder={tps.length + 1}
+  1066→        onClose={() => setTpDialog(null)}
+  1067→        onSave={(title, tpId) => saveTpMutation.mutate({ title, tpId })}
+  1068→        saving={saveTpMutation.isPending}
+  1069→      />
+  1070→
+  1071→      <ConfirmDialog
+  1072→        open={!!deleteDialog}
+  1073→        onOpenChange={(v) => !v && setDeleteDialog(null)}
+  1074→        title={deleteDialog?.kind === 'tp' ? `Hapus TP ${deleteDialog.tp.order + 1}?` : `Hapus mapel ${deleteDialog?.kind === 'subject' ? deleteDialog.subject.name : ''}?`}
+  1075→        desc={
+  1076→          deleteDialog?.kind === 'tp'
+  1077→            ? `"${deleteDialog.tp.title}" — ${deleteDialog.nilai} nilai sumatif pada kolom ini juga akan terhapus. Tindakan tidak bisa dibatalkan.`
+  1078→            : deleteDialog?.kind === 'subject'
+  1079→              ? `Menghapus ${deleteDialog.subject.name} juga menghapus ${deleteDialog.tp} TP dan seluruh nilainya (STS/SAS & sumatif). Tindakan tidak bisa dibatalkan.`
+  1080→              : ''
+  1081→        }
+  1082→        confirmLabel="Ya, hapus"
+  1083→        loading={deleteTpMutation.isPending || deleteSubjectMutation.isPending}
+  1084→        onConfirm={() => {
+  1085→          if (!deleteDialog) return
+  1086→          if (deleteDialog.kind === 'tp') deleteTpMutation.mutate(deleteDialog.tp.id)
+  1087→          else deleteSubjectMutation.mutate(deleteDialog.subject.id)
+  1088→        }}
+  1089→      />
+  1090→
+  1091→      <ConfirmDialog
+  1092→        open={discardDialog}
+  1093→        onOpenChange={setDiscardDialog}
+  1094→        title="Buang perubahan nilai?"
+  1095→        desc={`${changedRows.length} siswa memiliki perubahan yang belum disimpan. Jika dilanjutkan, perubahan tersebut hilang.`}
+  1096→        confirmLabel="Ya, buang"
+  1097→        onConfirm={() => {
+  1098→          setDraftOverrides({ key: '', values: {} })
+  1099→          setEditMode(false)
+  1100→          setDiscardDialog(false)
+  1101→        }}
+  1102→      />
+  1103→    </div>
+  1104→  )
+  1105→}
+  1106→
+  1107→/* ---------------- sub components ---------------- */
+  1108→
+  1109→/** Baris daftar TP — tiap TP = satu kolom sumatif di daftar nilai */
+  1110→function TpBar({
+  1111→  tps,
+  1112→  locked,
+  1113→  onAdd,
+  1114→  onEdit,
+  1115→  onDelete,
+  1116→}: {
+  1117→  tps: TpItem[]
+  1118→  locked: boolean
+  1119→  onAdd: () => void
+  1120→  onEdit: (tp: TpItem) => void
+  1121→  onDelete: (tp: TpItem) => void
+  1122→}) {
+  1123→  return (
+  1124→    <div className="mb-4 rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm">
+  1125→      <div className="mb-2.5 flex items-center justify-between gap-2">
+  1126→        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+  1127→          <ListPlus className="h-3.5 w-3.5 text-green-600" />
+  1128→          Tujuan Pembelajaran ({tps.length})
+  1129→        </p>
+  1130→        <p className="text-[11px] text-muted-foreground">kolom sumatif di daftar nilai mengikuti daftar TP ini</p>
+  1131→      </div>
+  1132→      <div className="flex flex-wrap gap-2">
+  1133→        {tps.map((tp, i) => (
+  1134→          <div
+  1135→            key={tp.id}
+  1136→            className="group flex min-w-0 max-w-full items-center gap-2 rounded-xl border border-border/80 bg-green-50/40 py-2 pl-3 pr-2 transition-colors hover:border-green-300"
+  1137→            title={tp.title}
+  1138→          >
+  1139→            <span className="shrink-0 text-[11px] font-bold text-green-700">TP {i + 1}</span>
+  1140→            <ChevronRight className="h-3 w-3 shrink-0 text-slate-300" />
+  1141→            <button
+  1142→              type="button"
+  1143→              onClick={() => !locked && onEdit(tp)}
+  1144→              className="min-w-0 flex-1 truncate text-left text-xs text-slate-600 hover:text-green-700"
+  1145→              disabled={locked}
+  1146→              title={locked ? 'Selesaikan input nilai dulu' : 'Klik untuk edit TP'}
+  1147→            >
+  1148→              {tp.title}
+  1149→            </button>
+  1150→            <button
+  1151→              type="button"
+  1152→              onClick={() => !locked && onDelete(tp)}
+  1153→              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-300 transition-colors hover:bg-red-100 hover:text-red-600"
+  1154→              disabled={locked}
+  1155→              title="Hapus TP"
+  1156→              aria-label={`Hapus TP ${i + 1}`}
+  1157→            >
+  1158→              <Trash2 className="h-3.5 w-3.5" />
+  1159→            </button>
+  1160→          </div>
+  1161→        ))}
+  1162→        <button
+  1163→          type="button"
+  1164→          onClick={() => !locked && onAdd()}
+  1165→          disabled={locked}
+  1166→          className="flex items-center gap-1.5 rounded-xl border border-dashed border-green-400/70 px-3.5 py-2 text-xs font-semibold text-green-700 transition-colors hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+  1167→          title={locked ? 'Selesaikan input nilai dulu' : 'Tambah TP — kolom nilai baru akan muncul'}
+  1168→        >
+  1169→          <Plus className="h-3.5 w-3.5" />
+  1170→          Tambah TP
+  1171→        </button>
+  1172→      </div>
+  1173→    </div>
+  1174→  )
+  1175→}
+  1176→
+  1177→function ValueChip({ value }: { value: string }) {
+  1178→  if (value === '') return <span className="block text-center text-sm text-slate-300">–</span>
+  1179→  return (
+  1180→    <span className="block text-center text-sm font-medium tabular-nums text-slate-700">{value.replace('.', ',')}</span>
+  1181→  )
+  1182→}
+  1183→
+  1184→function ScoreInput({
+  1185→  value,
+  1186→  onChange,
+  1187→  onKeyDown,
+  1188→  registerRef,
+  1189→  className,
+  1190→  ...props
+  1191→}: {
+  1192→  value: string
+  1193→  onChange: (v: string) => void
+  1194→  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
+  1195→  registerRef?: (el: HTMLInputElement | null) => void
+  1196→  className?: string
+  1197→} & Omit<React.HTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'onKeyDown'>) {
+  1198→  return (
+  1199→    <input
+  1200→      type="text"
+  1201→      inputMode="decimal"
+  1202→      value={value}
+  1203→      onChange={(e) => {
+  1204→        // hanya angka + maksimal satu pemisah desimal (koma/titik), maks 5 karakter
+  1205→        let v = e.target.value.replace(/[^\d.,]/g, '')
+  1206→        const sepCount = (v.match(/[.,]/g) ?? []).length
+  1207→        if (sepCount > 1) {
+  1208→          const first = v.search(/[.,]/)
+  1209→          v = v.slice(0, first + 1) + v.slice(first + 1).replace(/[.,]/g, '')
+  1210→        }
+  1211→        v = v.slice(0, 5)
+  1212→        // clamp 0–100 saat nilainya penuh 3 digit
+  1213→        if (v.length >= 3 && /^\d{3,}$/.test(v)) v = String(Math.min(Number(v), 100))
+  1214→        onChange(v)
+  1215→      }}
+  1216→      onKeyDown={onKeyDown}
+  1217→      ref={registerRef}
+  1218→      placeholder="–"
+  1219→      className={cn(
+  1220→        'h-9 w-16 rounded-lg border border-green-200 bg-white text-center text-sm font-medium tabular-nums text-slate-800 transition-all placeholder:text-slate-300 focus:border-green-400 focus:outline-none focus:ring-2 focus:ring-green-100',
+  1221→        className
+  1222→      )}
+  1223→      {...props}
+  1224→    />
+  1225→  )
+  1226→}
+  1227→
+  1228→/** Dialog kelola mata pelajaran (tambah / ganti nama / hapus) */
+  1229→function ManageSubjectsDialog({
+  1230→  open,
+  1231→  onOpenChange,
+  1232→  subjects,
+  1233→  locked,
+  1234→  onSelect,
+  1235→  activeSubjectId,
+  1236→  onRequestDelete,
+  1237→}: {
+  1238→  open: boolean
+  1239→  onOpenChange: (v: boolean) => void
+  1240→  subjects: SubjectItem[]
+  1241→  locked: boolean
+  1242→  onSelect: (id: number) => void
+  1243→  activeSubjectId: number
+  1244→  onRequestDelete: (subject: SubjectItem, tp: number, nilai: number) => void
+  1245→}) {
+  1246→  const queryClient = useQueryClient()
+  1247→  const [newName, setNewName] = useState('')
+  1248→  const [renaming, setRenaming] = useState<SubjectItem | null>(null)
+  1249→  const [renameValue, setRenameValue] = useState('')
+  1250→  const [busy, setBusy] = useState(false)
+  1251→
+  1252→  /** segarkan daftar mapel & data turunannya (nilai, rapor, dashboard) */
+  1253→  async function refreshSubjects() {
+  1254→    await queryClient.invalidateQueries({ queryKey: ['subjects'] })
+  1255→    queryClient.invalidateQueries({ queryKey: ['grades'] })
+  1256→    queryClient.invalidateQueries({ queryKey: ['report-cards'] })
+  1257→    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+  1258→  }
+  1259→
+  1260→  async function handleAdd() {
+  1261→    const name = newName.trim()
+  1262→    if (!name) {
+  1263→      toast.info('Tulis nama mata pelajarannya dulu')
+  1264→      return
+  1265→    }
+  1266→    setBusy(true)
+  1267→    try {
+  1268→      const created = await apiPost<SubjectItem>('/subjects', { name })
+  1269→      toast.success(`Mapel "${created.name}" ditambahkan`)
+  1270→      setNewName('')
+  1271→      // tunggu daftar mapel ter-refresh agar mapel baru langsung terpilih tanpa fallback ke mapel pertama
+  1272→      await refreshSubjects()
+  1273→      onSelect(created.id)
+  1274→      onOpenChange(false)
+  1275→    } catch (e) {
+  1276→      toast.error(e instanceof Error ? e.message : 'Gagal menambah mapel')
+  1277→    } finally {
+  1278→      setBusy(false)
+  1279→    }
+  1280→  }
+  1281→
+  1282→  async function handleRename() {
+  1283→    if (!renaming) return
+  1284→    const name = renameValue.trim()
+  1285→    if (!name) {
+  1286→      toast.info('Nama tidak boleh kosong')
+  1287→      return
+  1288→    }
+  1289→    setBusy(true)
+  1290→    try {
+  1291→      await apiPatch(`/subjects/${renaming.id}`, { name })
+  1292→      toast.success('Nama mapel diperbarui')
+  1293→      setRenaming(null)
+  1294→      await refreshSubjects()
+  1295→    } catch (e) {
+  1296→      toast.error(e instanceof Error ? e.message : 'Gagal mengubah nama')
+  1297→    } finally {
+  1298→      setBusy(false)
+  1299→    }
+  1300→  }
+  1301→
+  1302→  return (
+  1303→    <Dialog open={open} onOpenChange={(v) => !locked && onOpenChange(v)}>
+  1304→      <DialogContent className="max-w-md rounded-2xl">
+  1305→        <DialogHeader className="text-left">
+  1306→          <DialogTitle className="text-base">Kelola Mata Pelajaran</DialogTitle>
+  1307→          <DialogDescription>
+  1308→            Mata pelajaran dipakai di modul Nilai dan Rapor. Menghapus mapel juga menghapus semua TP dan nilainya.
+  1309→          </DialogDescription>
+  1310→        </DialogHeader>
+  1311→
+  1312→        <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+  1313→          {subjects.length === 0 && (
+  1314→            <p className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+  1315→              Belum ada mata pelajaran — tambahkan di bawah.
+  1316→            </p>
+  1317→          )}
+  1318→          {subjects.map((s) => (
+  1319→            <div
+  1320→              key={s.id}
+  1321→              className={cn(
+  1322→                'flex items-center gap-2 rounded-xl border p-2.5 transition-colors',
+  1323→                s.id === activeSubjectId ? 'border-green-300 bg-green-50/50' : 'border-border/80 bg-card hover:bg-muted/40'
+  1324→              )}
+  1325→            >
+  1326→              {renaming?.id === s.id ? (
+  1327→                <>
+  1328→                  <Input
+  1329→                    autoFocus
+  1330→                    value={renameValue}
+  1331→                    onChange={(e) => setRenameValue(e.target.value)}
+  1332→                    onKeyDown={(e) => e.key === 'Enter' && handleRename()}
+  1333→                    className="h-9 rounded-lg text-sm"
+  1334→                    maxLength={80}
+  1335→                  />
+  1336→                  <Button size="sm" className="h-9 shrink-0 rounded-lg bg-green-600 hover:bg-green-700" onClick={handleRename} disabled={busy}>
+  1337→                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+  1338→                  </Button>
+  1339→                  <Button
+  1340→                    size="sm"
+  1341→                    variant="outline"
+  1342→                    className="h-9 shrink-0 rounded-lg"
+  1343→                    onClick={() => setRenaming(null)}
+  1344→                    disabled={busy}
+  1345→                  >
+  1346→                    <X className="h-4 w-4" />
+  1347→                  </Button>
+  1348→                </>
+  1349→              ) : (
+  1350→                <>
+  1351→                  <BookOpenCheck className="h-4 w-4 shrink-0 text-green-600" />
+  1352→                  <button
+  1353→                    type="button"
+  1354→                    className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-700"
+  1355→                    onClick={() => {
+  1356→                      onSelect(s.id)
+  1357→                      onOpenChange(false)
+  1358→                    }}
+  1359→                    title="Pilih mapel ini"
+  1360→                  >
+  1361→                    {s.name}
+  1362→                    <span className="ml-2 text-[11px] text-slate-400">{s.tpCount} TP</span>
+  1363→                  </button>
+  1364→                  <button
+  1365→                    type="button"
+  1366→                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-green-100 hover:text-green-700"
+  1367→                    onClick={() => {
+  1368→                      setRenaming(s)
+  1369→                      setRenameValue(s.name)
+  1370→                    }}
+  1371→                    title="Ganti nama"
+  1372→                    aria-label={`Ganti nama ${s.name}`}
+  1373→                  >
+  1374→                    <Pencil className="h-4 w-4" />
+  1375→                  </button>
+  1376→                  <button
+  1377→                    type="button"
+  1378→                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-100 hover:text-red-600"
+  1379→                    onClick={() => onRequestDelete(s, s.tpCount, 0)}
+  1380→                    title="Hapus mapel"
+  1381→                    aria-label={`Hapus ${s.name}`}
+  1382→                  >
+  1383→                    <Trash2 className="h-4 w-4" />
+  1384→                  </button>
+  1385→                </>
+  1386→              )}
+  1387→            </div>
+  1388→          ))}
+  1389→        </div>
+  1390→
+  1391→        <div className="flex items-center gap-2 border-t border-border pt-3">
+  1392→          <Input
+  1393→            value={newName}
+  1394→            onChange={(e) => setNewName(e.target.value)}
+  1395→            onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+  1396→            placeholder="Nama mapel baru, mis. Seni Budaya"
+  1397→            className="h-10 rounded-xl text-sm"
+  1398→            maxLength={80}
+  1399→          />
+  1400→          <Button className="h-10 gap-1.5 rounded-xl bg-green-600 hover:bg-green-700" onClick={handleAdd} disabled={busy}>
+  1401→            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+  1402→            Tambah
+  1403→          </Button>
+  1404→        </div>
+  1405→      </DialogContent>
+  1406→    </Dialog>
+  1407→  )
+  1408→}
+  1409→
+  1410→/** Dialog tambah / edit TP */
+  1411→function TpDialog({
+  1412→  state,
+  1413→  subjectName,
+  1414→  nextOrder,
+  1415→  onClose,
+  1416→  onSave,
+  1417→  saving,
+  1418→}: {
+  1419→  state: { mode: 'add' | 'edit'; tp?: TpItem } | null
+  1420→  subjectName: string
+  1421→  nextOrder: number
+  1422→  onClose: () => void
+  1423→  onSave: (title: string, tpId?: number) => void
+  1424→  saving: boolean
+  1425→}) {
+  1426→  const [title, setTitle] = useState(() => (state?.mode === 'edit' ? state.tp?.title ?? '' : ''))
+  1427→  const isEdit = state?.mode === 'edit'
+  1428→  const order = isEdit ? (state?.tp?.order ?? 0) + 1 : nextOrder
+  1429→
+  1430→  return (
+  1431→    <Dialog open={!!state} onOpenChange={(v) => !v && onClose()}>
+  1432→      <DialogContent className="max-w-md rounded-2xl">
+  1433→        <DialogHeader className="text-left">
+  1434→          <DialogTitle className="flex items-center gap-2 text-base">
+  1435→            <span className="rounded-lg bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700">TP {order}</span>
+  1436→            {isEdit ? 'Edit Tujuan Pembelajaran' : 'Tambah Tujuan Pembelajaran'}
+  1437→          </DialogTitle>
+  1438→          <DialogDescription>
+  1439→            {isEdit
+  1440→              ? `Untuk mapel ${subjectName}. Perubahan deskripsi tidak memengaruhi nilai yang sudah tersimpan.`
+  1441→              : `Untuk mapel ${subjectName}. Setelah disimpan, kolom "TP ${order}" otomatis muncul di daftar nilai.`}
+  1442→          </DialogDescription>
+  1443→        </DialogHeader>
+  1444→        <div>
+  1445→          <label htmlFor="tp-title" className="mb-1.5 block text-xs font-semibold text-slate-600">
+  1446→            Deskripsi TP
+  1447→          </label>
+  1448→          <Textarea
+  1449→            id="tp-title"
+  1450→            value={title}
+  1451→            onChange={(e) => setTitle(e.target.value)}
+  1452→            placeholder="mis. Menyelesaikan masalah sehari-hari yang melibatkan pecahan"
+  1453→            className="min-h-[88px] rounded-xl text-sm"
+  1454→            maxLength={200}
+  1455→            autoFocus
+  1456→          />
+  1457→          <p className="mt-1.5 text-right text-[11px] text-muted-foreground">{title.length}/200</p>
+  1458→        </div>
+  1459→        <DialogFooter className="gap-2 sm:gap-0">
+  1460→          <Button variant="outline" className="rounded-xl" onClick={onClose}>
+  1461→            Batal
+  1462→          </Button>
+  1463→          <Button
+  1464→            className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700"
+  1465→            onClick={() => {
+  1466→              const t = title.trim()
+  1467→              if (!t) {
+  1468→                toast.info('Tulis deskripsi TP-nya dulu')
+  1469→                return
+  1470→              }
+  1471→              onSave(t, isEdit ? state?.tp?.id : undefined)
+  1472→            }}
+  1473→            disabled={saving}
+  1474→          >
+  1475→            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+  1476→            {isEdit ? 'Simpan Perubahan' : 'Tambah TP'}
+  1477→          </Button>
+  1478→        </DialogFooter>
+  1479→      </DialogContent>
+  1480→    </Dialog>
+  1481→  )
+  1482→}
+  1483→

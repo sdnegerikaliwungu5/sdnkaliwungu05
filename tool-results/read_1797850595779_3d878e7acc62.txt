@@ -1,0 +1,1294 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useMemo, useState } from 'react'
+     4→import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+     5→import { motion } from 'framer-motion'
+     6→import {
+     7→  Award,
+     8→  BadgeCheck,
+     9→  CheckCircle2,
+    10→  Eye,
+    11→  Loader2,
+    12→  Printer,
+    13→  Save,
+    14→  Scale,
+    15→  TrendingUp,
+    16→  Users,
+    17→} from 'lucide-react'
+    18→import { toast } from 'sonner'
+    19→import { apiGet, apiPatch, apiPost, qs } from '@/lib/api'
+    20→import { avatarColor, formatDateIDLong, getInitials } from '@/lib/format'
+    21→import { DEFAULT_WEIGHTS, type RaporPeriod, type RaporWeights, faseOfLevel } from '@/lib/grade-math'
+    22→import { PageHeader } from '@/components/shared/page-header'
+    23→import { StatRow } from '@/components/shared/stat-card'
+    24→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    25→import { Button } from '@/components/ui/button'
+    26→import { Badge } from '@/components/ui/badge'
+    27→import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+    28→import {
+    29→  Dialog,
+    30→  DialogContent,
+    31→  DialogDescription,
+    32→  DialogHeader,
+    33→  DialogTitle,
+    34→} from '@/components/ui/dialog'
+    35→import { Input } from '@/components/ui/input'
+    36→import { Label } from '@/components/ui/label'
+    37→import { Textarea } from '@/components/ui/textarea'
+    38→import {
+    39→  Select,
+    40→  SelectContent,
+    41→  SelectItem,
+    42→  SelectTrigger,
+    43→  SelectValue,
+    44→} from '@/components/ui/select'
+    45→import { HandwrittenText } from '@/components/ui/doodles'
+    46→import { cn } from '@/lib/utils'
+    47→
+    48→/* ---------------- types & api ---------------- */
+    49→
+    50→interface RaporSubject {
+    51→  subject: string
+    52→  category: string
+    53→  tpCount: number
+    54→  tpFilled: number
+    55→  rataTp: number | null
+    56→  sts: number | null
+    57→  sas: number | null
+    58→  final: number | null
+    59→  uraian: string
+    60→}
+    61→
+    62→interface RaporStudent {
+    63→  id: number
+    64→  nis: string
+    65→  nisn: string | null
+    66→  name: string
+    67→  gender: string
+    68→  birthPlace: string | null
+    69→  birthDate: string | null
+    70→  subjects: RaporSubject[]
+    71→  average: number | null
+    72→  attendance: { sakit: number; izin: number; alpha: number }
+    73→  waliNote: string
+    74→  decision: { result: string | null; decisionDate: string }
+    75→}
+    76→
+    77→interface RaporSchool {
+    78→  name: string
+    79→  address: string | null
+    80→  district: string | null
+    81→  city: string | null
+    82→  province: string | null
+    83→  phone: string | null
+    84→  principal: string | null
+    85→  principalNip: string | null
+    86→  npsn: string | null
+    87→}
+    88→
+    89→interface ReportResponse {
+    90→  school: RaporSchool | null
+    91→  classroom: { name: string; level: number; homeroomTeacher: string; homeroomNip: string | null }
+    92→  semester: string
+    93→  academicYear: string
+    94→  period: RaporPeriod
+    95→  weights: RaporWeights
+    96→  students: RaporStudent[]
+    97→}
+    98→
+    99→interface ClassItem {
+   100→  id: number
+   101→  name: string
+   102→  level: number
+   103→  studentCount: number
+   104→}
+   105→
+   106→interface SchoolSettings {
+   107→  semester: string
+   108→  academicYear: string
+   109→}
+   110→
+   111→const rowVariants = {
+   112→  hidden: { opacity: 0, y: 6 },
+   113→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   114→}
+   115→
+   116→const DECISION_LABEL: Record<string, string> = {
+   117→  naik: 'Naik Kelas',
+   118→  tinggal: 'Tinggal Kelas',
+   119→  lulus: 'Lulus',
+   120→  'tidak-lulus': 'Tidak Lulus',
+   121→}
+   122→
+   123→function decisionBadgeClass(result: string): string {
+   124→  if (result === 'naik') return 'bg-green-100 text-green-700'
+   125→  if (result === 'lulus') return 'bg-emerald-100 text-emerald-700'
+   126→  if (result === 'tinggal') return 'bg-amber-100 text-amber-700'
+   127→  return 'bg-red-100 text-red-700'
+   128→}
+   129→
+   130→function gradeBadgeClass(v: number | null): string {
+   131→  if (v === null) return 'bg-slate-100 text-slate-400'
+   132→  if (v >= 85) return 'bg-green-100 text-green-700'
+   133→  if (v >= 70) return 'bg-blue-100 text-blue-700'
+   134→  if (v >= 60) return 'bg-amber-100 text-amber-700'
+   135→  return 'bg-red-100 text-red-700'
+   136→}
+   137→
+   138→/* ---------------- workspace ---------------- */
+   139→
+   140→export function ReportCardsWorkspace() {
+   141→  const [classId, setClassId] = useState('')
+   142→  const [period, setPeriod] = useState<RaporPeriod>('akhir')
+   143→  const [selected, setSelected] = useState<RaporStudent | null>(null)
+   144→  const [printStudent, setPrintStudent] = useState<RaporStudent | null>(null)
+   145→  const [weightsOpen, setWeightsOpen] = useState(false)
+   146→  const [decisionOpen, setDecisionOpen] = useState(false)
+   147→
+   148→  const classesQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<ClassItem[]>('/classes') })
+   149→  const settingsQ = useQuery({
+   150→    queryKey: ['school'],
+   151→    queryFn: () => apiGet<SchoolSettings>('/settings'),
+   152→  })
+   153→
+   154→  const semester = settingsQ.data?.semester ?? '1'
+   155→  const academicYear = settingsQ.data?.academicYear ?? '2025/2026'
+   156→
+   157→  // default ke kelas pertama saat belum memilih (turunan render, tanpa efek)
+   158→  const effectiveClassId =
+   159→    classId || (classesQ.data?.length ? String(classesQ.data[0].id) : '')
+   160→
+   161→  const reportQ = useQuery({
+   162→    queryKey: ['report-cards', effectiveClassId, semester, academicYear, period],
+   163→    queryFn: () =>
+   164→      apiGet<ReportResponse>(
+   165→        `/report-cards${qs({ classId: effectiveClassId, semester, year: academicYear, period })}`
+   166→      ),
+   167→    enabled: !!effectiveClassId,
+   168→  })
+   169→
+   170→  const data = reportQ.data
+   171→  const students = data?.students ?? []
+   172→  const activeClass = classesQ.data?.find((c) => String(c.id) === effectiveClassId)
+   173→
+   174→  /** jumlah mapel yang harus terisi (dari siswa dengan nilai terbanyak) */
+   175→  const totalSubjects = useMemo(
+   176→    () => students.reduce((max, s) => Math.max(max, s.subjects.length), 0),
+   177→    [students]
+   178→  )
+   179→
+   180→  const stats = useMemo(() => {
+   181→    const averages = students.map((s) => s.average).filter((v): v is number => v !== null)
+   182→    const avg = averages.length ? Math.round(averages.reduce((a, b) => a + b, 0) / averages.length) : null
+   183→    const complete = students.filter(
+   184→      (s) => totalSubjects > 0 && s.subjects.length > 0 && s.subjects.every((x) => x.final !== null)
+   185→    ).length
+   186→    const best = averages.length ? Math.max(...averages) : null
+   187→    const decided = students.filter((s) => s.decision.result).length
+   188→    return { total: students.length, avg, complete, best, decided }
+   189→  }, [students, totalSubjects])
+   190→
+   191→  /* ---- print: overlay khusus agar hasil cetak bersih ---- */
+   192→
+   193→  function handlePrint(student: RaporStudent) {
+   194→    setPrintStudent(student)
+   195→  }
+   196→
+   197→  useEffect(() => {
+   198→    if (!printStudent) return
+   199→    const style = document.createElement('style')
+   200→    style.textContent = [
+   201→      '@media print {',
+   202→      '  @page { size: A4; margin: 11mm 12mm 16mm 12mm; }',
+   203→      '  html, body { overflow: visible !important; height: auto !important; background: #fff !important; }',
+   204→      '  body * { visibility: hidden !important; }',
+   205→      '  #rapor-print, #rapor-print * { visibility: visible !important; }',
+   206→      '  #rapor-print {',
+   207→      '    position: absolute !important;',
+   208→      '    left: 0 !important; top: 0 !important;',
+   209→      '    width: 100% !important;',
+   210→      '    max-width: 100% !important;',
+   211→      '    overflow: visible !important;',
+   212→      '    background: #fff !important;',
+   213→      '  }',
+   214→      '  #rapor-print .rapor-sheet { box-shadow: none !important; border-radius: 0 !important; border: none !important; padding: 0 !important; }',
+   215→      '  #rapor-print tr, #rapor-print .avoid-break { break-inside: avoid; page-break-inside: avoid; }',
+   216→      '  #rapor-print .rapor-print-footer { display: block !important; position: fixed; left: 0; right: 0; bottom: 3mm; border-top: 1px solid #cbd5e1; padding-top: 1.2mm; margin: 0; }',
+   217→      '}',
+   218→    ].join('\n')
+   219→    document.head.appendChild(style)
+   220→    const t = setTimeout(() => {
+   221→      try {
+   222→        window.print()
+   223→      } catch {
+   224→        // beberapa lingkungan headless tidak mendukung print — abaikan
+   225→      }
+   226→      setPrintStudent(null)
+   227→    }, 250)
+   228→    return () => {
+   229→      clearTimeout(t)
+   230→      style.remove()
+   231→    }
+   232→  }, [printStudent])
+   233→
+   234→  const semesterLabel = `${semester} (${semester === '1' ? 'Ganjil' : 'Genap'})`
+   235→  const isLevel6 = activeClass?.level === 6
+   236→
+   237→  return (
+   238→    <div>
+   239→      <PageHeader moduleKey="report-cards" subtitle="Cetak rapor tengah & akhir semester">
+   240→        <Button
+   241→          size="sm"
+   242→          onClick={() => selected && handlePrint(selected)}
+   243→          disabled={!selected}
+   244→          className="h-9 gap-1.5 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 transition-all hover:-translate-y-0.5 hover:bg-violet-700 hover:shadow-xl hover:shadow-violet-600/30"
+   245→        >
+   246→          <Printer className="h-4 w-4" />
+   247→          Cetak
+   248→        </Button>
+   249→      </PageHeader>
+   250→
+   251→      {/* Stats */}
+   252→      <StatRow
+   253→        items={[
+   254→          {
+   255→            label: 'Jumlah Siswa',
+   256→            value: stats.total,
+   257→            sub: `kelas ${activeClass?.name ?? '…'} · semester ${semester}`,
+   258→            icon: Users,
+   259→            chip: 'bg-violet-100 text-violet-700',
+   260→          },
+   261→          {
+   262→            label: 'Rata-rata Kelas',
+   263→            value: stats.avg ?? '–',
+   264→            sub: `bobot LM ${data?.weights.lm ?? DEFAULT_WEIGHTS.lm} · ASTS ${data?.weights.asts ?? DEFAULT_WEIGHTS.asts} · ASAS ${data?.weights.asas ?? DEFAULT_WEIGHTS.asas}`,
+   265→            icon: TrendingUp,
+   266→            chip: 'bg-green-100 text-green-700',
+   267→          },
+   268→          {
+   269→            label: 'Rapor Lengkap',
+   270→            value: `${stats.complete}/${stats.total}`,
+   271→            sub: `${totalSubjects} mata pelajaran`,
+   272→            icon: Award,
+   273→            chip: 'bg-blue-100 text-blue-700',
+   274→          },
+   275→          semester === '2'
+   276→            ? {
+   277→                label: 'Keputusan Tercatat',
+   278→                value: `${stats.decided}/${stats.total}`,
+   279→                sub: isLevel6 ? 'lulus / tidak lulus' : 'naik / tinggal kelas',
+   280→                icon: BadgeCheck,
+   281→                chip: 'bg-emerald-100 text-emerald-700',
+   282→              }
+   283→            : {
+   284→                label: 'Nilai Tertinggi',
+   285→                value: stats.best ?? '–',
+   286→                sub: 'rata-rata rapor tertinggi',
+   287→                icon: CheckCircle2,
+   288→                chip: 'bg-emerald-100 text-emerald-700',
+   289→              },
+   290→        ]}
+   291→      />
+   292→
+   293→      {/* Filter bar + periode */}
+   294→      <div className="mb-4 space-y-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm">
+   295→        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+   296→          <Select value={effectiveClassId || undefined} onValueChange={setClassId}>
+   297→            <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[170px]">
+   298→              <SelectValue placeholder="Pilih Kelas" />
+   299→            </SelectTrigger>
+   300→            <SelectContent>
+   301→              {classesQ.data?.map((c) => (
+   302→                <SelectItem key={c.id} value={String(c.id)}>
+   303→                  Kelas {c.name} ({c.studentCount})
+   304→                </SelectItem>
+   305→              ))}
+   306→            </SelectContent>
+   307→          </Select>
+   308→
+   309→          {/* Toggle periode: tengah / akhir semester */}
+   310→          <div className="flex flex-1 flex-wrap items-center gap-2">
+   311→            <div
+   312→              className="flex rounded-xl border border-violet-200 bg-violet-50/50 p-0.5"
+   313→              role="group"
+   314→              aria-label="Pilih periode rapor"
+   315→            >
+   316→              {(
+   317→                [
+   318→                  { key: 'tengah', label: 'Tengah Semester' },
+   319→                  { key: 'akhir', label: 'Akhir Semester' },
+   320→                ] as const
+   321→              ).map((p) => (
+   322→                <button
+   323→                  key={p.key}
+   324→                  onClick={() => setPeriod(p.key)}
+   325→                  aria-pressed={period === p.key}
+   326→                  className={cn(
+   327→                    'h-9 rounded-[10px] px-3.5 text-xs font-semibold transition-all',
+   328→                    period === p.key
+   329→                      ? 'bg-violet-600 text-white shadow-md shadow-violet-600/25'
+   330→                      : 'text-violet-700 hover:bg-violet-100'
+   331→                  )}
+   332→                >
+   333→                  {p.label}
+   334→                </button>
+   335→              ))}
+   336→            </div>
+   337→            <p className="hidden text-[11px] leading-snug text-muted-foreground lg:block">
+   338→              {period === 'tengah'
+   339→                ? 'Nilai akhir = Lingkup Materi (semua TP) + ASTS'
+   340→                : 'Nilai akhir = Lingkup Materi (semua TP) + ASTS + ASAS'}
+   341→            </p>
+   342→
+   343→            <div className="ml-auto flex items-center gap-2">
+   344→              {semester === '2' && (
+   345→                <Button
+   346→                  variant="outline"
+   347→                  size="sm"
+   348→                  onClick={() => setDecisionOpen(true)}
+   349→                  className={cn(
+   350→                    'h-9 gap-1.5 rounded-xl border-emerald-200 bg-emerald-50 font-semibold text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800',
+   351→                    stats.decided > 0 && 'border-emerald-400 ring-1 ring-emerald-300'
+   352→                  )}
+   353→                >
+   354→                  <BadgeCheck className="h-4 w-4" />
+   355→                  Keputusan {isLevel6 ? 'Kelulusan' : 'Kenaikan'}
+   356→                  {stats.total > 0 && (
+   357→                    <span className="rounded-md bg-emerald-100 px-1.5 text-[10px]">
+   358→                      {stats.decided}/{stats.total}
+   359→                    </span>
+   360→                  )}
+   361→                </Button>
+   362→              )}
+   363→              <Button
+   364→                variant="outline"
+   365→                size="sm"
+   366→                onClick={() => setWeightsOpen(true)}
+   367→                className="h-9 gap-1.5 rounded-xl border-violet-200 bg-violet-50/60 font-semibold text-violet-700 hover:bg-violet-100 hover:text-violet-800"
+   368→              >
+   369→                <Scale className="h-4 w-4" />
+   370→                Bobot Nilai
+   371→              </Button>
+   372→            </div>
+   373→          </div>
+   374→        </div>
+   375→
+   376→        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
+   377→          <Badge className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700">
+   378→            Semester {semesterLabel} · TA {academicYear}
+   379→          </Badge>
+   380→          <Badge className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
+   381→            {period === 'tengah' ? 'Rapor Tengah Semester' : 'Rapor Akhir Semester'}
+   382→          </Badge>
+   383→          {data && (
+   384→            <Badge className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
+   385→              Bobot LM {data.weights.lm}% · ASTS {data.weights.asts}% · ASAS {data.weights.asas}%
+   386→            </Badge>
+   387→          )}
+   388→        </div>
+   389→      </div>
+   390→
+   391→      {/* Daftar siswa */}
+   392→      {reportQ.isPending ? (
+   393→        <TableSkeleton rows={6} />
+   394→      ) : students.length === 0 ? (
+   395→        <EmptyState
+   396→          icon={Award}
+   397→          title="Belum ada siswa di kelas ini"
+   398→          desc="Pilih kelas lain atau tambahkan siswa terlebih dahulu lewat menu Data Siswa."
+   399→        />
+   400→      ) : (
+   401→        <>
+   402→          {/* Desktop table */}
+   403→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   404→            <table className="w-full text-sm">
+   405→              <thead>
+   406→                <tr className="border-b border-border bg-muted/50 text-left">
+   407→                  <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Siswa</th>
+   408→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Kelas</th>
+   409→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Rata-rata</th>
+   410→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Mapel</th>
+   411→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Ketidakhadiran</th>
+   412→                  {semester === '2' && (
+   413→                    <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Keputusan</th>
+   414→                  )}
+   415→                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   416→                </tr>
+   417→              </thead>
+   418→              <tbody className="divide-y divide-border/60">
+   419→                {students.map((s, i) => {
+   420→                  const filled = s.subjects.filter((x) => x.final !== null).length
+   421→                  return (
+   422→                    <motion.tr
+   423→                      key={s.id}
+   424→                      variants={rowVariants}
+   425→                      initial="hidden"
+   426→                      animate="show"
+   427→                      transition={{ delay: i * 0.02 }}
+   428→                      className="cursor-pointer transition-colors hover:bg-violet-50/40"
+   429→                      onClick={() => setSelected(s)}
+   430→                    >
+   431→                      <td className="px-5 py-3">
+   432→                        <div className="flex items-center gap-3">
+   433→                          <span
+   434→                            className={cn(
+   435→                              'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white',
+   436→                              avatarColor(s.name)
+   437→                            )}
+   438→                          >
+   439→                            {getInitials(s.name)}
+   440→                          </span>
+   441→                          <div className="min-w-0">
+   442→                            <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   443→                            <p className="font-mono text-xs text-muted-foreground">{s.nis}</p>
+   444→                          </div>
+   445→                        </div>
+   446→                      </td>
+   447→                      <td className="px-3 py-3">
+   448→                        <Badge variant="secondary" className="rounded-lg bg-violet-50 font-medium text-violet-700">
+   449→                          {data?.classroom.name ?? '-'}
+   450→                        </Badge>
+   451→                      </td>
+   452→                      <td className="px-3 py-3">
+   453→                        <span
+   454→                          className={cn(
+   455→                            'inline-flex min-w-[48px] justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
+   456→                            gradeBadgeClass(s.average)
+   457→                          )}
+   458→                        >
+   459→                          {s.average ?? '–'}
+   460→                        </span>
+   461→                      </td>
+   462→                      <td className="px-3 py-3 text-sm text-slate-700">
+   463→                        {totalSubjects > 0 ? `${filled}/${totalSubjects} mapel` : 'belum ada nilai'}
+   464→                      </td>
+   465→                      <td className="px-3 py-3">
+   466→                        <AttendanceChip attendance={s.attendance} />
+   467→                      </td>
+   468→                      {semester === '2' && (
+   469→                        <td className="px-3 py-3">
+   470→                          {s.decision.result ? (
+   471→                            <span
+   472→                              className={cn(
+   473→                                'inline-flex rounded-lg px-2.5 py-1 text-[11px] font-bold',
+   474→                                decisionBadgeClass(s.decision.result)
+   475→                              )}
+   476→                            >
+   477→                              {DECISION_LABEL[s.decision.result]}
+   478→                            </span>
+   479→                          ) : (
+   480→                            <span className="text-xs text-slate-400">belum ditetapkan</span>
+   481→                          )}
+   482→                        </td>
+   483→                      )}
+   484→                      <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+   485→                        <Button
+   486→                          variant="outline"
+   487→                          size="sm"
+   488→                          onClick={() => setSelected(s)}
+   489→                          className="h-8 gap-1.5 rounded-lg border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 hover:text-violet-800"
+   490→                        >
+   491→                          <Eye className="h-3.5 w-3.5" />
+   492→                          Lihat Rapor
+   493→                        </Button>
+   494→                      </td>
+   495→                    </motion.tr>
+   496→                  )
+   497→                })}
+   498→              </tbody>
+   499→            </table>
+   500→          </div>
+   501→
+   502→          {/* Mobile cards */}
+   503→          <div className="space-y-2.5 md:hidden">
+   504→            {students.map((s, i) => {
+   505→              const filled = s.subjects.filter((x) => x.final !== null).length
+   506→              return (
+   507→                <motion.button
+   508→                  key={s.id}
+   509→                  variants={rowVariants}
+   510→                  initial="hidden"
+   511→                  animate="show"
+   512→                  transition={{ delay: i * 0.03 }}
+   513→                  onClick={() => setSelected(s)}
+   514→                  className="w-full rounded-2xl border border-border/70 bg-card p-4 text-left shadow-sm transition-colors hover:bg-violet-50/40"
+   515→                >
+   516→                  <div className="flex items-center gap-3">
+   517→                    <span
+   518→                      className={cn(
+   519→                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white',
+   520→                        avatarColor(s.name)
+   521→                      )}
+   522→                    >
+   523→                      {getInitials(s.name)}
+   524→                    </span>
+   525→                    <div className="min-w-0 flex-1">
+   526→                      <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   527→                      <p className="font-mono text-xs text-muted-foreground">
+   528→                        {s.nis} · Kelas {data?.classroom.name ?? '-'}
+   529→                      </p>
+   530→                    </div>
+   531→                    <span
+   532→                      className={cn(
+   533→                        'inline-flex min-w-[48px] shrink-0 justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
+   534→                        gradeBadgeClass(s.average)
+   535→                      )}
+   536→                    >
+   537→                      {s.average ?? '–'}
+   538→                    </span>
+   539→                  </div>
+   540→                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
+   541→                    <span className="text-xs text-slate-600">
+   542→                      {totalSubjects > 0 ? `${filled}/${totalSubjects} mapel` : 'belum ada nilai'}
+   543→                    </span>
+   544→                    <AttendanceChip attendance={s.attendance} />
+   545→                    {semester === '2' && s.decision.result && (
+   546→                      <span
+   547→                        className={cn(
+   548→                          'inline-flex rounded-lg px-2 py-0.5 text-[10px] font-bold',
+   549→                          decisionBadgeClass(s.decision.result)
+   550→                        )}
+   551→                      >
+   552→                        {DECISION_LABEL[s.decision.result]}
+   553→                      </span>
+   554→                    )}
+   555→                    <span className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-violet-700">
+   556→                      <Eye className="h-3.5 w-3.5" /> Lihat Rapor
+   557→                    </span>
+   558→                  </div>
+   559→                </motion.button>
+   560→              )
+   561→            })}
+   562→          </div>
+   563→        </>
+   564→      )}
+   565→
+   566→      {/* Sheet rapor */}
+   567→      <Sheet open={!!selected} onOpenChange={(v) => !v && setSelected(null)}>
+   568→        <SheetContent aria-describedby={undefined} className="w-full overflow-y-auto p-0 sm:max-w-2xl">
+   569→          <SheetHeader className="sr-only">
+   570→            <SheetTitle>Rapor siswa</SheetTitle>
+   571→          </SheetHeader>
+   572→          {selected && data && (
+   573→            <RaporSheetContent
+   574→              key={`${selected.id}-${data.period}`}
+   575→              student={selected}
+   576→              data={data}
+   577→              onPrint={handlePrint}
+   578→            />
+   579→          )}
+   580→        </SheetContent>
+   581→      </Sheet>
+   582→
+   583→      {/* Overlay khusus cetak — hanya tampil sekejap sebelum dialog cetak terbuka */}
+   584→      {printStudent && data && (
+   585→        <div id="rapor-print" className="fixed inset-0 z-[100] overflow-auto bg-white">
+   586→          <div className="no-print flex items-center justify-center gap-2 bg-violet-50 py-2.5 text-sm font-medium text-violet-700">
+   587→            <Loader2 className="h-4 w-4 animate-spin" />
+   588→            Menyiapkan dokumen untuk dicetak…
+   589→          </div>
+   590→          <div className="p-4 sm:p-8">
+   591→            <div className="mx-auto max-w-2xl">
+   592→              <RaporDocument student={printStudent} data={data} />
+   593→            </div>
+   594→          </div>
+   595→        </div>
+   596→      )}
+   597→
+   598→      {/* Dialog bobot nilai */}
+   599→      <WeightsDialog open={weightsOpen} onOpenChange={setWeightsOpen} />
+   600→
+   601→      {/* Dialog keputusan naik kelas / lulus */}
+   602→      {data && (
+   603→        <DecisionDialog
+   604→          open={decisionOpen}
+   605→          onOpenChange={setDecisionOpen}
+   606→          data={data}
+   607→          classId={Number(effectiveClassId)}
+   608→          classLevel={data.classroom.level}
+   609→        />
+   610→      )}
+   611→    </div>
+   612→  )
+   613→}
+   614→
+   615→/* ---------------- isi sheet rapor + editor catatan wali ---------------- */
+   616→
+   617→function RaporSheetContent({
+   618→  student,
+   619→  data,
+   620→  onPrint,
+   621→}: {
+   622→  student: RaporStudent
+   623→  data: ReportResponse
+   624→  onPrint: (s: RaporStudent) => void
+   625→}) {
+   626→  const queryClient = useQueryClient()
+   627→  const [note, setNote] = useState(student.waliNote)
+   628→
+   629→  const saveNote = useMutation({
+   630→    mutationFn: () =>
+   631→      apiPost('/report-cards/note', {
+   632→        studentId: student.id,
+   633→        semester: data.semester,
+   634→        academicYear: data.academicYear,
+   635→        waliNote: note,
+   636→      }),
+   637→    onSuccess: () => {
+   638→      toast.success('Catatan wali kelas tersimpan')
+   639→      queryClient.invalidateQueries({ queryKey: ['report-cards'] })
+   640→    },
+   641→    onError: (e: Error) => toast.error(e.message),
+   642→  })
+   643→
+   644→  const mergedStudent = { ...student, waliNote: note }
+   645→
+   646→  return (
+   647→    <div className="flex h-full flex-col">
+   648→      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-card/95 px-5 py-3 pr-14 backdrop-blur">
+   649→        <div className="min-w-0">
+   650→          <p className="truncate text-sm font-bold text-slate-800">{student.name}</p>
+   651→          <p className="text-xs text-muted-foreground">
+   652→            NIS {student.nis} · Kelas {data.classroom.name} · Semester {data.semester} (
+   653→            {data.semester === '1' ? 'Ganjil' : 'Genap'})
+   654→          </p>
+   655→        </div>
+   656→        <Button
+   657→          onClick={() => onPrint(mergedStudent)}
+   658→          className="h-9 shrink-0 gap-1.5 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 hover:bg-violet-700"
+   659→        >
+   660→          <Printer className="h-4 w-4" />
+   661→          <span className="hidden sm:inline">Cetak Rapor</span>
+   662→          <span className="sm:hidden">Cetak</span>
+   663→        </Button>
+   664→      </div>
+   665→      <div className="flex-1 space-y-4 bg-muted/40 p-4 sm:p-6">
+   666→        <RaporDocument student={mergedStudent} data={data} />
+   667→
+   668→        {/* Editor catatan wali kelas — hanya di layar */}
+   669→        <div className="avoid-break rounded-2xl border border-violet-200 bg-card p-4 shadow-sm">
+   670→          <Label htmlFor="wali-note" className="text-sm font-semibold text-slate-800">
+   671→            Catatan Wali Kelas
+   672→          </Label>
+   673→          <p className="mt-0.5 text-[11px] text-muted-foreground">
+   674→            Catatan ini tercetak pada bagian bawah rapor. Tuliskan pesan personal untuk anak & orang
+   675→            tuanya.
+   676→          </p>
+   677→          <Textarea
+   678→            id="wali-note"
+   679→            value={note}
+   680→            onChange={(e) => setNote(e.target.value)}
+   681→            rows={4}
+   682→            maxLength={2000}
+   683→            placeholder="Contoh: Jihan, kamu anak yang berani di kelas. Terus belajar ya!"
+   684→            className="mt-2.5 rounded-xl text-sm"
+   685→          />
+   686→          <div className="mt-2.5 flex items-center justify-between gap-2">
+   687→            <span className="text-[11px] text-muted-foreground">{note.length}/2000 karakter</span>
+   688→            <Button
+   689→              size="sm"
+   690→              onClick={() => saveNote.mutate()}
+   691→              disabled={saveNote.isPending || note === student.waliNote}
+   692→              className="h-8 gap-1.5 rounded-lg bg-violet-600 text-white hover:bg-violet-700"
+   693→            >
+   694→              {saveNote.isPending ? (
+   695→                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+   696→              ) : (
+   697→                <Save className="h-3.5 w-3.5" />
+   698→              )}
+   699→              Simpan Catatan
+   700→            </Button>
+   701→          </div>
+   702→        </div>
+   703→      </div>
+   704→    </div>
+   705→  )
+   706→}
+   707→
+   708→/* ---------------- rapor document (screen & print) ---------------- */
+   709→
+   710→function RaporDocument({ student, data }: { student: RaporStudent; data: ReportResponse }) {
+   711→  const school = data.school
+   712→  const classroom = data.classroom
+   713→  const schoolName = school?.name ?? 'Sekolah'
+   714→  const city = (school?.city ?? '').replace(/^Kota\s+/, '')
+   715→  const level = classroom.level
+   716→
+   717→  const wajib = student.subjects.filter((s) => s.category !== 'mulok')
+   718→  const mulok = student.subjects.filter((s) => s.category === 'mulok')
+   719→  const finals = student.subjects.map((s) => s.final).filter((v): v is number => v !== null)
+   720→  const avg = finals.length ? Math.round(finals.reduce((a, b) => a + b, 0) / finals.length) : null
+   721→
+   722→  const periodLabel = data.period === 'tengah' ? 'TENGAH SEMESTER' : 'AKHIR SEMESTER'
+   723→  const semText = data.semester === '1' ? 'Ganjil' : 'Genap'
+   724→  const address = [school?.address, school?.district, school?.city, school?.province]
+   725→    .filter(Boolean)
+   726→    .join(', ')
+   727→
+   728→  const decision = student.decision.result
+   729→  const decisionText = decision
+   730→    ? decision === 'naik'
+   731→      ? `Berdasarkan hasil belajar pada semester ${semText}, Ananda ${student.name} dinyatakan NAIK ke Kelas ${level + 1}.`
+   732→      : decision === 'tinggal'
+   733→        ? `Berdasarkan hasil belajar pada semester ${semText}, Ananda ${student.name} dinyatakan TINGGAL di Kelas ${level}.`
+   734→        : decision === 'lulus'
+   735→          ? `Berdasarkan hasil belajar yang dicapai selama mengikuti pendidikan, Ananda ${student.name} dinyatakan LULUS dari ${schoolName}.`
+   736→          : `Berdasarkan hasil belajar yang dicapai, Ananda ${student.name} dinyatakan TIDAK LULUS.`
+   737→    : null
+   738→
+   739→  return (
+   740→    <article className="rapor-sheet rounded-2xl bg-white p-6 text-slate-800 shadow-sm sm:p-8 print:rounded-none print:shadow-none print:text-black">
+   741→      {/* Judul */}
+   742→      <div className="text-center">
+   743→        <h3 className="text-base font-bold uppercase tracking-[0.2em] text-slate-900">
+   744→          Laporan Hasil Belajar
+   745→        </h3>
+   746→        <p className="mt-0.5 text-sm font-bold uppercase tracking-[0.3em] text-slate-900">(Rapor)</p>
+   747→        <p className="mt-1.5 text-xs font-semibold uppercase tracking-wide text-violet-700">
+   748→          {periodLabel} — Semester {semText}
+   749→        </p>
+   750→      </div>
+   751→
+   752→      {/* Identitas siswa */}
+   753→      <div className="mt-4 grid grid-cols-1 gap-x-10 gap-y-1 text-[12px] sm:grid-cols-2">
+   754→        <IdentityRow label="Nama Murid" value={student.name} />
+   755→        <IdentityRow label="Kelas" value={`Kelas ${classroom.name}`} />
+   756→        <IdentityRow label="NIS / NISN" value={`${student.nis} / ${student.nisn || '-'}`} />
+   757→        <IdentityRow label="Fase" value={`Fase ${faseOfLevel(level)}`} />
+   758→        <IdentityRow label="Sekolah" value={schoolName} />
+   759→        <IdentityRow label="Semester" value={`${semText} (${data.semester})`} />
+   760→        {address && <IdentityRow label="Alamat" value={address} />}
+   761→        <IdentityRow label="Tahun Ajaran" value={data.academicYear} />
+   762→      </div>
+   763→
+   764→      {/* Tabel nilai + uraian capaian */}
+   765→      <table className="mt-4 w-full border-collapse text-[11px]">
+   766→        <thead>
+   767→          <tr className="bg-slate-100 uppercase tracking-wide text-slate-600">
+   768→            <th className="w-8 border border-slate-300 px-1 py-1.5 text-center font-semibold">No</th>
+   769→            <th className="border border-slate-300 px-2 py-1.5 text-left font-semibold">Mata Pelajaran</th>
+   770→            <th className="w-14 border border-slate-300 px-1 py-1.5 text-center font-semibold">Nilai Akhir</th>
+   771→            <th className="border border-slate-300 px-2 py-1.5 text-left font-semibold">
+   772→              Capaian Kompetensi
+   773→            </th>
+   774→          </tr>
+   775→        </thead>
+   776→        <tbody>
+   777→          {wajib.length > 0 && (
+   778→            <tr className="bg-slate-50">
+   779→              <td colSpan={4} className="border border-slate-300 px-2 py-1 font-semibold text-slate-700">
+   780→                A. Mata Pelajaran Wajib
+   781→              </td>
+   782→            </tr>
+   783→          )}
+   784→          {wajib.map((s, i) => (
+   785→            <SubjectRow key={s.subject} no={i + 1} s={s} />
+   786→          ))}
+   787→          {mulok.length > 0 && (
+   788→            <tr className="bg-slate-50">
+   789→              <td colSpan={4} className="border border-slate-300 px-2 py-1 font-semibold text-slate-700">
+   790→                B. Muatan Lokal
+   791→              </td>
+   792→            </tr>
+   793→          )}
+   794→          {mulok.map((s, i) => (
+   795→            <SubjectRow key={s.subject} no={i + 1} s={s} />
+   796→          ))}
+   797→          {student.subjects.length === 0 && (
+   798→            <tr>
+   799→              <td colSpan={4} className="border border-slate-300 px-3 py-4 text-center text-[11px] text-slate-400">
+   800→                Belum ada nilai yang diinput untuk semester ini
+   801→              </td>
+   802→            </tr>
+   803→          )}
+   804→          <tr className="font-bold">
+   805→            <td colSpan={2} className="border border-slate-300 px-2 py-1.5">
+   806→              Rata-rata
+   807→            </td>
+   808→            <td className="border border-slate-300 px-1 py-1.5 text-center tabular-nums">{avg ?? '–'}</td>
+   809→            <td className="border border-slate-300" />
+   810→          </tr>
+   811→        </tbody>
+   812→      </table>
+   813→
+   814→      {/* Ketidakhadiran */}
+   815→      <div className="avoid-break mt-4 rounded-lg border border-slate-300 p-3">
+   816→        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+   817→          Ketidakhadiran
+   818→        </p>
+   819→        <div className="mt-1.5 grid grid-cols-3 gap-2 text-center">
+   820→          <div>
+   821→            <p className="text-[11px] text-slate-500">Sakit</p>
+   822→            <p className="text-sm font-bold text-amber-700">{student.attendance.sakit} Hari</p>
+   823→          </div>
+   824→          <div>
+   825→            <p className="text-[11px] text-slate-500">Izin</p>
+   826→            <p className="text-sm font-bold text-sky-700">{student.attendance.izin} Hari</p>
+   827→          </div>
+   828→          <div>
+   829→            <p className="text-[11px] text-slate-500">Tanpa Keterangan</p>
+   830→            <p className="text-sm font-bold text-rose-700">{student.attendance.alpha} Hari</p>
+   831→          </div>
+   832→        </div>
+   833→      </div>
+   834→
+   835→      {/* Keputusan naik kelas / lulus */}
+   836→      {decisionText && (
+   837→        <div className="avoid-break mt-3 rounded-lg border border-emerald-300 bg-emerald-50/70 p-3">
+   838→          <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+   839→            Keputusan {level >= 6 ? 'Kelulusan' : 'Kenaikan Kelas'}
+   840→          </p>
+   841→          <p className="mt-1 text-[12px] leading-relaxed text-slate-800">
+   842→            {decisionText}
+   843→            {student.decision.decisionDate && (
+   844→              <span className="ml-1 text-slate-500">
+   845→                ({formatDateIDLong(student.decision.decisionDate)})
+   846→              </span>
+   847→            )}
+   848→          </p>
+   849→        </div>
+   850→      )}
+   851→
+   852→      {/* Catatan wali kelas */}
+   853→      <div className="avoid-break mt-3 rounded-lg border border-slate-300 p-3">
+   854→        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+   855→          Catatan Wali Kelas
+   856→        </p>
+   857→        <p className="mt-1.5 min-h-[3.5rem] whitespace-pre-wrap text-[12px] leading-relaxed text-slate-800">
+   858→          {student.waliNote || <span className="italic text-slate-400">Belum ada catatan.</span>}
+   859→        </p>
+   860→      </div>
+   861→
+   862→      {/* Tanggapan orang tua */}
+   863→      <div className="avoid-break mt-3 rounded-lg border border-slate-300 p-3">
+   864→        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+   865→          Tanggapan Orang Tua / Wali
+   866→        </p>
+   867→        <div className="mt-2 space-y-3">
+   868→          <div className="border-b border-dotted border-slate-400" />
+   869→          <div className="border-b border-dotted border-slate-400" />
+   870→        </div>
+   871→      </div>
+   872→
+   873→      {/* Sentuhan manusiawi — hanya di layar */}
+   874→      <div className="no-print mt-4 text-center">
+   875→        <HandwrittenText className="text-base text-violet-500">
+   876→          terus semangat belajarnya ya!
+   877→        </HandwrittenText>
+   878→      </div>
+   879→
+   880→      {/* Tanda tangan */}
+   881→      <div className="avoid-break mt-6 text-[12px] text-slate-800">
+   882→        <div className="grid grid-cols-3 gap-4 text-center">
+   883→          <div>
+   884→            <p>&nbsp;</p>
+   885→            <p>Orang Tua / Wali</p>
+   886→            <div className="h-16" />
+   887→            <p className="font-semibold underline underline-offset-4">
+   888→              {student.name.split(' ')[0]}
+   889→            </p>
+   890→          </div>
+   891→          <div>
+   892→            <p>&nbsp;</p>
+   893→            <p>Wali Kelas</p>
+   894→            <div className="h-16" />
+   895→            <p className="font-semibold underline underline-offset-4">
+   896→              {classroom.homeroomTeacher}
+   897→            </p>
+   898→            <p className="text-[10px] text-slate-500">
+   899→              NIP {classroom.homeroomNip || '-'}
+   900→            </p>
+   901→          </div>
+   902→          <div>
+   903→            <p>
+   904→              {city}, {formatDateIDLong(new Date())}
+   905→            </p>
+   906→            <p>Kepala Sekolah</p>
+   907→            <div className="h-16" />
+   908→            <p className="font-semibold underline underline-offset-4">
+   909→              {school?.principal ?? '-'}
+   910→            </p>
+   911→            <p className="text-[10px] text-slate-500">
+   912→              NIP {school?.principalNip || '-'}
+   913→            </p>
+   914→          </div>
+   915→        </div>
+   916→      </div>
+   917→
+   918→      {/* Footer identitas — tampil saat dicetak (tiap halaman) */}
+   919→      <div className="rapor-print-footer hidden text-center text-[8px] text-slate-500">
+   920→        Kelas {classroom.name} | {student.name.toUpperCase()} | NIS {student.nis}
+   921→      </div>
+   922→    </article>
+   923→  )
+   924→}
+   925→
+   926→function SubjectRow({ no, s }: { no: number; s: RaporSubject }) {
+   927→  return (
+   928→    <tr>
+   929→      <td className="border border-slate-300 px-1 py-1.5 text-center tabular-nums">{no}</td>
+   930→      <td className="border border-slate-300 px-2 py-1.5">
+   931→        <p className="font-semibold leading-snug">{s.subject}</p>
+   932→        <p className="mt-0.5 text-[9px] text-slate-500">
+   933→          LM {s.rataTp ?? '–'} ({s.tpFilled}/{s.tpCount} TP)
+   934→          {s.sts !== null ? ` · ASTS ${s.sts}` : ''}
+   935→          {s.sas !== null ? ` · ASAS ${s.sas}` : ''}
+   936→        </p>
+   937→      </td>
+   938→      <td className="border border-slate-300 px-1 py-1.5 text-center font-bold tabular-nums">
+   939→        {s.final ?? '–'}
+   940→      </td>
+   941→      <td className="border border-slate-300 px-2 py-1.5 text-justify align-top leading-relaxed text-slate-700">
+   942→        {s.tpFilled > 0 ? s.uraian : <span className="italic text-slate-400">Belum ada data capaian.</span>}
+   943→      </td>
+   944→    </tr>
+   945→  )
+   946→}
+   947→
+   948→/* ---------------- dialog bobot nilai ---------------- */
+   949→
+   950→function WeightsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+   951→  const queryClient = useQueryClient()
+   952→  const cfgQ = useQuery({
+   953→    queryKey: ['rapor-config'],
+   954→    queryFn: () => apiGet<RaporWeights>('/report-cards/config'),
+   955→  })
+   956→  // draf nilai bobot: null = belum diedit → turun langsung dari data server
+   957→  const [draft, setDraft] = useState<{ lm: string; asts: string; asas: string } | null>(null)
+   958→  const src = cfgQ.data ?? DEFAULT_WEIGHTS
+   959→  const lm = draft?.lm ?? String(src.lm)
+   960→  const asts = draft?.asts ?? String(src.asts)
+   961→  const asas = draft?.asas ?? String(src.asas)
+   962→
+   963→  function updateDraft(key: 'lm' | 'asts' | 'asas', value: string) {
+   964→    setDraft({ lm, asts, asas, [key]: value })
+   965→  }
+   966→
+   967→  function close(v: boolean) {
+   968→    onOpenChange(v)
+   969→    if (!v) setDraft(null)
+   970→  }
+   971→
+   972→  const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')))
+   973→  const lmV = num(lm)
+   974→  const astsV = num(asts)
+   975→  const asasV = num(asas)
+   976→  const total = lmV + astsV + asasV
+   977→  const valid =
+   978→    [lmV, astsV, asasV].every((v) => Number.isFinite(v) && v >= 0 && v <= 100) && total > 0
+   979→
+   980→  const save = useMutation({
+   981→    mutationFn: () => apiPatch<RaporWeights>('/report-cards/config', { lm: lmV, asts: astsV, asas: asasV }),
+   982→    onSuccess: () => {
+   983→      toast.success('Bobot nilai rapor tersimpan', {
+   984→        description: `LM ${lmV} · ASTS ${astsV} · ASAS ${asasV}`,
+   985→      })
+   986→      queryClient.invalidateQueries({ queryKey: ['rapor-config'] })
+   987→      queryClient.invalidateQueries({ queryKey: ['report-cards'] })
+   988→      queryClient.invalidateQueries({ queryKey: ['grades'] })
+   989→      close(false)
+   990→    },
+   991→    onError: (e: Error) => toast.error(e.message),
+   992→  })
+   993→
+   994→  const pct = (v: number) => (total > 0 ? `${Math.round((v / total) * 100)}%` : '–')
+   995→
+   996→  return (
+   997→    <Dialog open={open} onOpenChange={close}>
+   998→      <DialogContent className="max-w-md rounded-2xl">
+   999→        <DialogHeader className="text-left">
+  1000→          <DialogTitle className="text-base">Bobot Nilai Akhir Rapor</DialogTitle>
+  1001→          <DialogDescription>
+  1002→            Nilai akhir rapor dihitung tertimbang dari Lingkup Materi (rata-rata semua TP), ASTS,
+  1003→            dan ASAS. Rapor tengah semester hanya mengakumulasi LM + ASTS; rapor akhir semester
+  1004→            LM + ASTS + ASAS. Komponen yang belum terisi tidak dihitung — bobot menyesuaikan
+  1005→            otomatis.
+  1006→          </DialogDescription>
+  1007→        </DialogHeader>
+  1008→
+  1009→        <div className="space-y-3">
+  1010→          <div className="grid grid-cols-3 gap-2.5">
+  1011→            <div className="space-y-1.5">
+  1012→              <Label htmlFor="w-lm" className="text-xs font-semibold">
+  1013→                LM (%)
+  1014→              </Label>
+  1015→              <Input
+  1016→                id="w-lm"
+  1017→                type="number"
+  1018→                min={0}
+  1019→                max={100}
+  1020→                value={lm}
+  1021→                onChange={(e) => updateDraft('lm', e.target.value)}
+  1022→                className="h-10 rounded-xl"
+  1023→              />
+  1024→              <p className="text-[10px] text-muted-foreground">Rata-rata semua TP</p>
+  1025→            </div>
+  1026→            <div className="space-y-1.5">
+  1027→              <Label htmlFor="w-asts" className="text-xs font-semibold">
+  1028→                ASTS (%)
+  1029→              </Label>
+  1030→              <Input
+  1031→                id="w-asts"
+  1032→                type="number"
+  1033→                min={0}
+  1034→                max={100}
+  1035→                value={asts}
+  1036→                onChange={(e) => updateDraft('asts', e.target.value)}
+  1037→                className="h-10 rounded-xl"
+  1038→              />
+  1039→              <p className="text-[10px] text-muted-foreground">Sumatif tengah semester</p>
+  1040→            </div>
+  1041→            <div className="space-y-1.5">
+  1042→              <Label htmlFor="w-asas" className="text-xs font-semibold">
+  1043→                ASAS (%)
+  1044→              </Label>
+  1045→              <Input
+  1046→                id="w-asas"
+  1047→                type="number"
+  1048→                min={0}
+  1049→                max={100}
+  1050→                value={asas}
+  1051→                onChange={(e) => updateDraft('asas', e.target.value)}
+  1052→                className="h-10 rounded-xl"
+  1053→              />
+  1054→              <p className="text-[10px] text-muted-foreground">Sumatif akhir semester</p>
+  1055→            </div>
+  1056→          </div>
+  1057→
+  1058→          <div className="rounded-xl bg-violet-50/70 p-3 text-[11px] leading-relaxed text-violet-800">
+  1059→            <p className="font-semibold">
+  1060→              Total bobot: {total}% {total === 100 ? '(seimbang)' : '(akan dinormalisasi otomatis)'}
+  1061→            </p>
+  1062→            <p className="mt-1">
+  1063→              Porsi efektif — akhir semester: LM {pct(lmV)} · ASTS {pct(astsV)} · ASAS {pct(asasV)}
+  1064→            </p>
+  1065→            {lmV + astsV > 0 && (
+  1066→              <p>
+  1067→                Porsi efektif — tengah semester: LM{' '}
+  1068→                {Math.round((lmV / (lmV + astsV)) * 100)}% · ASTS {Math.round((astsV / (lmV + astsV)) * 100)}%
+  1069→              </p>
+  1070→            )}
+  1071→          </div>
+  1072→        </div>
+  1073→
+  1074→        <Button
+  1075→          className="h-10 w-full rounded-xl bg-violet-600 text-white hover:bg-violet-700"
+  1076→          onClick={() => save.mutate()}
+  1077→          disabled={!valid || save.isPending}
+  1078→        >
+  1079→          {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}
+  1080→          Simpan Bobot
+  1081→        </Button>
+  1082→      </DialogContent>
+  1083→    </Dialog>
+  1084→  )
+  1085→}
+  1086→
+  1087→/* ---------------- dialog keputusan naik kelas / lulus ---------------- */
+  1088→
+  1089→function DecisionDialog({
+  1090→  open,
+  1091→  onOpenChange,
+  1092→  data,
+  1093→  classId,
+  1094→  classLevel,
+  1095→}: {
+  1096→  open: boolean
+  1097→  onOpenChange: (v: boolean) => void
+  1098→  data: ReportResponse
+  1099→  classId: number
+  1100→  classLevel: number
+  1101→}) {
+  1102→  const queryClient = useQueryClient()
+  1103→  const isGrade6 = classLevel >= 6
+  1104→  const today = new Date().toISOString().slice(0, 10)
+  1105→
+  1106→  // draf keputusan: null = belum disentuh → turun langsung dari data server
+  1107→  const [draftChoices, setDraftChoices] = useState<Record<number, string> | null>(null)
+  1108→  const [draftDate, setDraftDate] = useState<string | null>(null)
+  1109→  const choices: Record<number, string> =
+  1110→    draftChoices ??
+  1111→    Object.fromEntries(
+  1112→      data.students.map((s) => [s.id, s.decision.result ?? (isGrade6 ? 'lulus' : 'naik')])
+  1113→    )
+  1114→  const date = draftDate ?? today
+  1115→
+  1116→  function close(v: boolean) {
+  1117→    onOpenChange(v)
+  1118→    if (!v) {
+  1119→      setDraftChoices(null)
+  1120→      setDraftDate(null)
+  1121→    }
+  1122→  }
+  1123→
+  1124→  const options = isGrade6
+  1125→    ? [
+  1126→        { value: 'lulus', label: 'Lulus' },
+  1127→        { value: 'tidak-lulus', label: 'Tidak Lulus' },
+  1128→      ]
+  1129→    : [
+  1130→        { value: 'naik', label: 'Naik Kelas' },
+  1131→        { value: 'tinggal', label: 'Tinggal Kelas' },
+  1132→      ]
+  1133→
+  1134→  const save = useMutation({
+  1135→    mutationFn: () =>
+  1136→      apiPost('/report-cards/decision', {
+  1137→        classId,
+  1138→        academicYear: data.academicYear,
+  1139→        date,
+  1140→        students: data.students.map((s) => ({ studentId: s.id, result: choices[s.id] })),
+  1141→      }),
+  1142→    onSuccess: (res: { updated: number }) => {
+  1143→      toast.success('Keputusan tersimpan', {
+  1144→        description: `${res.updated} siswa — tercatat di Buku Induk & rapor.`,
+  1145→      })
+  1146→      queryClient.invalidateQueries({ queryKey: ['report-cards'] })
+  1147→      queryClient.invalidateQueries({ queryKey: ['students'] })
+  1148→      close(false)
+  1149→    },
+  1150→    onError: (e: Error) => toast.error(e.message),
+  1151→  })
+  1152→
+  1153→  const undecided = Object.values(choices).filter((v) => !v).length
+  1154→
+  1155→  return (
+  1156→    <Dialog open={open} onOpenChange={close}>
+  1157→      <DialogContent className="max-w-lg rounded-2xl">
+  1158→        <DialogHeader className="text-left">
+  1159→          <DialogTitle className="text-base">
+  1160→            {isGrade6 ? 'Keputusan Kelulusan — Kelas 6' : 'Keputusan Kenaikan Kelas'}
+  1161→          </DialogTitle>
+  1162→          <DialogDescription>
+  1163→            {isGrade6
+  1164→              ? 'Tetapkan status kelulusan siswa kelas 6 — tercetak pada rapor akhir semester genap.'
+  1165→              : 'Tetapkan status naik / tinggal kelas — tercetak pada rapor akhir semester genap.'}
+  1166→          </DialogDescription>
+  1167→        </DialogHeader>
+  1168→
+  1169→        <div className="space-y-3">
+  1170→          <div className="flex flex-wrap items-end gap-2.5">
+  1171→            <div className="space-y-1.5">
+  1172→              <Label htmlFor="decision-date" className="text-xs font-semibold">
+  1173→                Tanggal Keputusan
+  1174→              </Label>
+  1175→              <Input
+  1176→                id="decision-date"
+  1177→                type="date"
+  1178→                value={date}
+  1179→                onChange={(e) => setDraftDate(e.target.value)}
+  1180→                className="h-10 w-[170px] rounded-xl"
+  1181→              />
+  1182→            </div>
+  1183→            <div className="flex flex-wrap gap-1.5">
+  1184→              <Button
+  1185→                variant="outline"
+  1186→                size="sm"
+  1187→                className="h-9 rounded-xl border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+  1188→                onClick={() =>
+  1189→                  setDraftChoices(Object.fromEntries(data.students.map((s) => [s.id, options[0].value])))
+  1190→                }
+  1191→              >
+  1192→                Semua {options[0].label}
+  1193→              </Button>
+  1194→              <Button
+  1195→                variant="outline"
+  1196→                size="sm"
+  1197→                className="h-9 rounded-xl border-amber-200 bg-amber-50 text-xs font-semibold text-amber-700 hover:bg-amber-100"
+  1198→                onClick={() =>
+  1199→                  setDraftChoices(Object.fromEntries(data.students.map((s) => [s.id, options[1].value])))
+  1200→                }
+  1201→              >
+  1202→                Semua {options[1].label}
+  1203→              </Button>
+  1204→            </div>
+  1205→          </div>
+  1206→
+  1207→          <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+  1208→            {data.students.map((s) => (
+  1209→              <div
+  1210→                key={s.id}
+  1211→                className="flex items-center gap-2.5 rounded-xl border border-border/80 bg-card p-2.5"
+  1212→              >
+  1213→                <span
+  1214→                  className={cn(
+  1215→                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white',
+  1216→                    avatarColor(s.name)
+  1217→                  )}
+  1218→                >
+  1219→                  {getInitials(s.name)}
+  1220→                </span>
+  1221→                <div className="min-w-0 flex-1">
+  1222→                  <p className="truncate text-sm font-semibold text-slate-800">{s.name}</p>
+  1223→                  <p className="font-mono text-[11px] text-muted-foreground">
+  1224→                    NIS {s.nis} · rata-rata {s.average ?? '–'}
+  1225→                  </p>
+  1226→                </div>
+  1227→                <Select
+  1228→                  value={choices[s.id] ?? ''}
+  1229→                  onValueChange={(v: string) => setDraftChoices((c) => ({ ...(c ?? choices), [s.id]: v }))}
+  1230→                >
+  1231→                  <SelectTrigger
+  1232→                    className={cn(
+  1233→                      'h-9 w-[150px] rounded-lg text-xs font-semibold',
+  1234→                      choices[s.id] === options[0].value && 'border-emerald-300 text-emerald-700',
+  1235→                      choices[s.id] === options[1].value && 'border-amber-300 text-amber-700'
+  1236→                    )}
+  1237→                  >
+  1238→                    <SelectValue />
+  1239→                  </SelectTrigger>
+  1240→                  <SelectContent>
+  1241→                    {options.map((o) => (
+  1242→                      <SelectItem key={o.value} value={o.value}>
+  1243→                        {o.label}
+  1244→                      </SelectItem>
+  1245→                    ))}
+  1246→                  </SelectContent>
+  1247→                </Select>
+  1248→              </div>
+  1249→            ))}
+  1250→          </div>
+  1251→        </div>
+  1252→
+  1253→        <Button
+  1254→          className="h-10 w-full rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+  1255→          onClick={() => save.mutate()}
+  1256→          disabled={save.isPending || undecided > 0}
+  1257→        >
+  1258→          {save.isPending ? (
+  1259→            <Loader2 className="h-4 w-4 animate-spin" />
+  1260→          ) : (
+  1261→            <BadgeCheck className="h-4 w-4" />
+  1262→          )}
+  1263→          Simpan Keputusan {data.students.length} Siswa
+  1264→        </Button>
+  1265→      </DialogContent>
+  1266→    </Dialog>
+  1267→  )
+  1268→}
+  1269→
+  1270→/* ---------------- small local components ---------------- */
+  1271→
+  1272→function IdentityRow({ label, value }: { label: string; value: string }) {
+  1273→  return (
+  1274→    <div className="flex gap-2">
+  1275→      <span className="w-24 shrink-0 text-slate-500">{label}</span>
+  1276→      <span className="min-w-0 font-medium text-slate-800">: {value}</span>
+  1277→    </div>
+  1278→  )
+  1279→}
+  1280→
+  1281→function AttendanceChip({
+  1282→  attendance,
+  1283→}: {
+  1284→  attendance: { sakit: number; izin: number; alpha: number }
+  1285→}) {
+  1286→  return (
+  1287→    <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium">
+  1288→      <span className="text-amber-600">S:{attendance.sakit}</span>
+  1289→      <span className="text-sky-600">I:{attendance.izin}</span>
+  1290→      <span className="text-rose-600">A:{attendance.alpha}</span>
+  1291→    </span>
+  1292→  )
+  1293→}
+  1294→

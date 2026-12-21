@@ -1,0 +1,653 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useMemo, useState } from 'react'
+     4→import { useQuery, useQueryClient } from '@tanstack/react-query'
+     5→import { motion } from 'framer-motion'
+     6→import {
+     7→  Plus,
+     8→  Search,
+     9→  Pencil,
+    10→  Trash2,
+    11→  Download,
+    12→  Loader2,
+    13→  UsersRound,
+    14→  UserCheck,
+    15→  CalendarOff,
+    16→  GraduationCap,
+    17→  Phone,
+    18→  Mail,
+    19→  MapPin,
+    20→  Cake,
+    21→  UserRound,
+    22→  Briefcase,
+    23→  BookOpen,
+    24→  X,
+    25→} from 'lucide-react'
+    26→import { toast } from 'sonner'
+    27→import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+    28→import { useDebounced } from '@/hooks/use-debounced'
+    29→import { avatarColor, downloadCSV, formatDateID, getInitials } from '@/lib/format'
+    30→import { PageHeader } from '@/components/shared/page-header'
+    31→import { StatRow } from '@/components/shared/stat-card'
+    32→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    33→import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+    34→import { Button } from '@/components/ui/button'
+    35→import { Input } from '@/components/ui/input'
+    36→import { Label } from '@/components/ui/label'
+    37→import { Badge } from '@/components/ui/badge'
+    38→import { Textarea } from '@/components/ui/textarea'
+    39→import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+    40→import {
+    41→  Dialog,
+    42→  DialogContent,
+    43→  DialogHeader,
+    44→  DialogTitle,
+    45→} from '@/components/ui/dialog'
+    46→import {
+    47→  Select,
+    48→  SelectContent,
+    49→  SelectItem,
+    50→  SelectTrigger,
+    51→  SelectValue,
+    52→} from '@/components/ui/select'
+    53→import { HandwrittenText } from '@/components/ui/doodles'
+    54→import { cn } from '@/lib/utils'
+    55→
+    56→/* ---------------- types & api ---------------- */
+    57→
+    58→interface Teacher {
+    59→  id: number
+    60→  nip: string
+    61→  name: string
+    62→  gender: string
+    63→  position: string | null
+    64→  subject: string | null
+    65→  status: string
+    66→  birthPlace: string | null
+    67→  birthDate: string | null
+    68→  address: string | null
+    69→  phone: string | null
+    70→  email: string | null
+    71→  joinYear: number | null
+    72→}
+    73→
+    74→interface TeachersResponse {
+    75→  data: Teacher[]
+    76→  total: number
+    77→  page: number
+    78→  perPage: number
+    79→  totalPages: number
+    80→}
+    81→
+    82→const EMPTY_FORM = {
+    83→  name: '',
+    84→  nip: '',
+    85→  gender: 'L',
+    86→  position: '',
+    87→  subject: '',
+    88→  status: 'Aktif',
+    89→  birthPlace: '',
+    90→  birthDate: '',
+    91→  phone: '',
+    92→  email: '',
+    93→  joinYear: '',
+    94→  address: '',
+    95→}
+    96→
+    97→type TeacherForm = typeof EMPTY_FORM
+    98→
+    99→const rowVariants = {
+   100→  hidden: { opacity: 0, y: 6 },
+   101→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   102→}
+   103→
+   104→/* ---------------- workspace ---------------- */
+   105→
+   106→export function TeachersWorkspace() {
+   107→  const queryClient = useQueryClient()
+   108→
+   109→  // filters
+   110→  const [q, setQ] = useState('')
+   111→  const debouncedQ = useDebounced(q)
+   112→  const [statusFilter, setStatusFilter] = useState('all')
+   113→  const [page, setPage] = useState(1)
+   114→
+   115→  // ui state
+   116→  const [formOpen, setFormOpen] = useState(false)
+   117→  const [editing, setEditing] = useState<Teacher | null>(null)
+   118→  const [form, setForm] = useState<TeacherForm>(EMPTY_FORM)
+   119→  const [saving, setSaving] = useState(false)
+   120→  const [detail, setDetail] = useState<Teacher | null>(null)
+   121→  const [confirmDelete, setConfirmDelete] = useState<Teacher | null>(null)
+   122→  const [deleting, setDeleting] = useState(false)
+   123→
+   124→  const params = qs({ q: debouncedQ, status: statusFilter, page, perPage: 10 })
+   125→  const teachersQ = useQuery({
+   126→    queryKey: ['teachers', debouncedQ, statusFilter, page],
+   127→    queryFn: () => apiGet<TeachersResponse>(`/teachers${params}`),
+   128→    placeholderData: (prev) => prev,
+   129→  })
+   130→
+   131→  const teachers = teachersQ.data?.data ?? []
+   132→
+   133→  // reset page when filters change
+   134→  useEffect(() => {
+   135→    setPage(1)
+   136→  }, [debouncedQ, statusFilter])
+   137→
+   138→  /* ---- form helpers ---- */
+   139→  function openCreate() {
+   140→    setEditing(null)
+   141→    setForm(EMPTY_FORM)
+   142→    setFormOpen(true)
+   143→  }
+   144→
+   145→  function openEdit(t: Teacher) {
+   146→    setEditing(t)
+   147→    setForm({
+   148→      name: t.name,
+   149→      nip: t.nip,
+   150→      gender: t.gender,
+   151→      position: t.position ?? '',
+   152→      subject: t.subject ?? '',
+   153→      status: t.status,
+   154→      birthPlace: t.birthPlace ?? '',
+   155→      birthDate: t.birthDate ?? '',
+   156→      phone: t.phone ?? '',
+   157→      email: t.email ?? '',
+   158→      joinYear: t.joinYear ? String(t.joinYear) : '',
+   159→      address: t.address ?? '',
+   160→    })
+   161→    setFormOpen(true)
+   162→  }
+   163→
+   164→  async function handleSave() {
+   165→    if (!form.name.trim() || !form.nip.trim()) {
+   166→      toast.error('Nama dan NIP wajib diisi')
+   167→      return
+   168→    }
+   169→    setSaving(true)
+   170→    try {
+   171→      const payload = {
+   172→        name: form.name.trim(),
+   173→        nip: form.nip.trim(),
+   174→        gender: form.gender,
+   175→        position: form.position,
+   176→        subject: form.subject,
+   177→        status: form.status,
+   178→        birthPlace: form.birthPlace,
+   179→        birthDate: form.birthDate,
+   180→        phone: form.phone,
+   181→        email: form.email,
+   182→        joinYear: form.joinYear ? Number(form.joinYear) : null,
+   183→        address: form.address,
+   184→      }
+   185→      if (editing) {
+   186→        await apiPatch(`/teachers/${editing.id}`, payload)
+   187→        toast.success('Data guru diperbarui', { description: form.name })
+   188→      } else {
+   189→        await apiPost('/teachers', payload)
+   190→        toast.success('Guru baru ditambahkan', { description: `${form.name} bergabung dengan ${form.position || 'status guru'}` })
+   191→      }
+   192→      setFormOpen(false)
+   193→      queryClient.invalidateQueries({ queryKey: ['teachers'] })
+   194→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   195→    } catch (e) {
+   196→      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
+   197→    } finally {
+   198→      setSaving(false)
+   199→    }
+   200→  }
+   201→
+   202→  async function handleDelete() {
+   203→    if (!confirmDelete) return
+   204→    setDeleting(true)
+   205→    try {
+   206→      await apiDelete(`/teachers/${confirmDelete.id}`)
+   207→      toast.success('Data guru dihapus', { description: confirmDelete.name })
+   208→      setConfirmDelete(null)
+   209→      setDetail(null)
+   210→      queryClient.invalidateQueries({ queryKey: ['teachers'] })
+   211→      queryClient.invalidateQueries({ queryKey: ['classes'] })
+   212→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   213→    } catch (e) {
+   214→      toast.error(e instanceof Error ? e.message : 'Gagal menghapus')
+   215→    } finally {
+   216→      setDeleting(false)
+   217→    }
+   218→  }
+   219→
+   220→  function handleExport() {
+   221→    if (!teachers.length) {
+   222→      toast.info('Tidak ada data untuk diekspor')
+   223→      return
+   224→    }
+   225→    downloadCSV(
+   226→      `data-guru-${new Date().toISOString().slice(0, 10)}.csv`,
+   227→      ['NIP', 'Nama', 'JK', 'Jabatan', 'Mapel', 'Status', 'Tempat Lahir', 'Tanggal Lahir', 'No. Telp', 'Email', 'Tahun Masuk', 'Alamat'],
+   228→      teachers.map((t) => [
+   229→        t.nip, t.name, t.gender, t.position ?? '', t.subject ?? '', t.status,
+   230→        t.birthPlace ?? '', t.birthDate ?? '', t.phone ?? '', t.email ?? '',
+   231→        t.joinYear ?? '', t.address ?? '',
+   232→      ])
+   233→    )
+   234→    toast.success('File CSV berhasil diunduh!')
+   235→  }
+   236→
+   237→  const stats = useMemo(() => {
+   238→    const all = teachersQ.data?.data ?? []
+   239→    return {
+   240→      total: teachersQ.data?.total ?? 0,
+   241→      aktif: all.filter((t) => t.status === 'Aktif').length,
+   242→      cuti: all.filter((t) => t.status === 'Cuti').length,
+   243→      kelas: all.filter((t) => (t.position ?? '').startsWith('Guru Kelas')).length,
+   244→    }
+   245→  }, [teachersQ.data])
+   246→
+   247→  const totalPages = teachersQ.data?.totalPages ?? 1
+   248→
+   249→  return (
+   250→    <div>
+   251→      <PageHeader moduleKey="teachers" subtitle="Kelola data guru dan tenaga pendidik sekolah">
+   252→        <Button
+   253→          variant="outline"
+   254→          size="sm"
+   255→          onClick={handleExport}
+   256→          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   257→        >
+   258→          <Download className="h-4 w-4" />
+   259→          <span className="hidden sm:inline">Ekspor CSV</span>
+   260→        </Button>
+   261→        <Button
+   262→          size="sm"
+   263→          onClick={openCreate}
+   264→          className="h-9 gap-1.5 rounded-xl bg-teal-600 text-white shadow-lg shadow-teal-600/20 transition-all hover:-translate-y-0.5 hover:bg-teal-700 hover:shadow-xl hover:shadow-teal-600/30"
+   265→        >
+   266→          <Plus className="h-4 w-4" />
+   267→          Tambah Guru
+   268→        </Button>
+   269→      </PageHeader>
+   270→
+   271→      {/* Stats */}
+   272→      <StatRow
+   273→        items={[
+   274→          { label: 'Total Guru', value: stats.total, sub: 'seluruh tenaga pendidik', icon: UsersRound, chip: 'bg-teal-100 text-teal-700' },
+   275→          { label: 'Guru Aktif', value: stats.aktif, sub: 'pada halaman ini', icon: UserCheck, chip: 'bg-emerald-100 text-emerald-700' },
+   276→          { label: 'Sedang Cuti', value: stats.cuti, sub: 'pada halaman ini', icon: CalendarOff, chip: 'bg-amber-100 text-amber-700' },
+   277→          { label: 'Guru Kelas', value: stats.kelas, sub: 'pada halaman ini', icon: GraduationCap, chip: 'bg-brand-100 text-brand-700' },
+   278→        ]}
+   279→      />
+   280→
+   281→      {/* Filter bar */}
+   282→      <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   283→        <div className="relative flex-1">
+   284→          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   285→          <Input
+   286→            value={q}
+   287→            onChange={(e) => setQ(e.target.value)}
+   288→            placeholder="Cari nama, NIP, atau mata pelajaran…"
+   289→            className="h-10 rounded-xl border-border bg-background pl-10"
+   290→          />
+   291→          {q && (
+   292→            <button
+   293→              onClick={() => setQ('')}
+   294→              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-muted p-1 text-slate-400 hover:text-slate-700"
+   295→              aria-label="Bersihkan pencarian"
+   296→            >
+   297→              <X className="h-3.5 w-3.5" />
+   298→            </button>
+   299→          )}
+   300→        </div>
+   301→        <Select value={statusFilter} onValueChange={setStatusFilter}>
+   302→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[150px]">
+   303→            <SelectValue placeholder="Semua Status" />
+   304→          </SelectTrigger>
+   305→          <SelectContent>
+   306→            <SelectItem value="all">Semua Status</SelectItem>
+   307→            <SelectItem value="Aktif">Aktif</SelectItem>
+   308→            <SelectItem value="Cuti">Cuti</SelectItem>
+   309→          </SelectContent>
+   310→        </Select>
+   311→      </div>
+   312→
+   313→      {/* Content */}
+   314→      {teachersQ.isLoading ? (
+   315→        <TableSkeleton rows={6} />
+   316→      ) : teachers.length === 0 ? (
+   317→        <EmptyState
+   318→          icon={UsersRound}
+   319→          title={debouncedQ ? `Tidak ada guru yang cocok dengan "${debouncedQ}"` : 'Belum ada data guru'}
+   320→          desc={debouncedQ ? 'Coba kata kunci lain atau ubah filter status.' : 'Mulai dengan menambahkan guru pertama Anda.'}
+   321→          action={
+   322→            !debouncedQ ? (
+   323→              <Button onClick={openCreate} className="gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700">
+   324→                <Plus className="h-4 w-4" /> Tambah Guru
+   325→              </Button>
+   326→            ) : undefined
+   327→          }
+   328→        />
+   329→      ) : (
+   330→        <>
+   331→          {/* Desktop table */}
+   332→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   333→            <table className="w-full text-sm">
+   334→              <thead>
+   335→                <tr className="border-b border-border bg-muted/50 text-left">
+   336→                  <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Guru</th>
+   337→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">JK</th>
+   338→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Jabatan</th>
+   339→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Mapel</th>
+   340→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+   341→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">No Telp</th>
+   342→                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   343→                </tr>
+   344→              </thead>
+   345→              <tbody className="divide-y divide-border/60">
+   346→                {teachers.map((t, i) => (
+   347→                  <motion.tr
+   348→                    key={t.id}
+   349→                    variants={rowVariants}
+   350→                    initial="hidden"
+   351→                    animate="show"
+   352→                    transition={{ delay: i * 0.02 }}
+   353→                    className="cursor-pointer transition-colors hover:bg-teal-50/40"
+   354→                    onClick={() => setDetail(t)}
+   355→                  >
+   356→                    <td className="px-5 py-3">
+   357→                      <div className="flex items-center gap-3">
+   358→                        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white', avatarColor(t.name))}>
+   359→                          {getInitials(t.name)}
+   360→                        </span>
+   361→                        <div className="min-w-0">
+   362→                          <p className="truncate font-semibold text-slate-800">{t.name}</p>
+   363→                          <p className="font-mono text-xs text-muted-foreground">{t.nip}</p>
+   364→                        </div>
+   365→                      </div>
+   366→                    </td>
+   367→                    <td className="px-3 py-3">
+   368→                      <span className={cn('inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold', t.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700')}>
+   369→                        {t.gender}
+   370→                      </span>
+   371→                    </td>
+   372→                    <td className="px-3 py-3">
+   373→                      <p className="max-w-[150px] truncate text-slate-700">{t.position ?? '-'}</p>
+   374→                    </td>
+   375→                    <td className="px-3 py-3">
+   376→                      <p className="max-w-[150px] truncate text-slate-700">{t.subject ?? '-'}</p>
+   377→                    </td>
+   378→                    <td className="px-3 py-3">
+   379→                      <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold', t.status === 'Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+   380→                        {t.status}
+   381→                      </span>
+   382→                    </td>
+   383→                    <td className="px-3 py-3">
+   384→                      <p className="font-mono text-xs text-slate-600">{t.phone ?? '-'}</p>
+   385→                    </td>
+   386→                    <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+   387→                      <div className="flex items-center justify-end gap-1">
+   388→                        <button
+   389→                          onClick={() => openEdit(t)}
+   390→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-teal-50 hover:text-teal-600"
+   391→                          title="Edit"
+   392→                        >
+   393→                          <Pencil className="h-4 w-4" />
+   394→                        </button>
+   395→                        <button
+   396→                          onClick={() => setConfirmDelete(t)}
+   397→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   398→                          title="Hapus"
+   399→                        >
+   400→                          <Trash2 className="h-4 w-4" />
+   401→                        </button>
+   402→                      </div>
+   403→                    </td>
+   404→                  </motion.tr>
+   405→                ))}
+   406→              </tbody>
+   407→            </table>
+   408→          </div>
+   409→
+   410→          {/* Mobile cards */}
+   411→          <div className="space-y-2.5 md:hidden">
+   412→            {teachers.map((t, i) => (
+   413→              <motion.button
+   414→                key={t.id}
+   415→                variants={rowVariants}
+   416→                initial="hidden"
+   417→                animate="show"
+   418→                transition={{ delay: i * 0.03 }}
+   419→                onClick={() => setDetail(t)}
+   420→                className="w-full rounded-2xl border border-border/70 bg-card p-4 text-left shadow-sm transition-colors hover:bg-teal-50/40"
+   421→              >
+   422→                <div className="flex items-center gap-3">
+   423→                  <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white', avatarColor(t.name))}>
+   424→                    {getInitials(t.name)}
+   425→                  </span>
+   426→                  <div className="min-w-0 flex-1">
+   427→                    <p className="truncate font-semibold text-slate-800">{t.name}</p>
+   428→                    <p className="font-mono text-xs text-muted-foreground">
+   429→                      {t.nip} · {t.position ?? '-'}
+   430→                    </p>
+   431→                  </div>
+   432→                  <span className={cn('inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold', t.status === 'Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+   433→                    {t.status}
+   434→                  </span>
+   435→                </div>
+   436→                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+   437→                  <Badge variant="secondary" className="max-w-[55%] truncate rounded-lg bg-teal-50 font-medium text-teal-700">
+   438→                    {t.subject || '—'}
+   439→                  </Badge>
+   440→                  <span className="shrink-0 font-mono text-xs text-muted-foreground">{t.phone ?? ''}</span>
+   441→                </div>
+   442→              </motion.button>
+   443→            ))}
+   444→          </div>
+   445→
+   446→          {/* Pagination */}
+   447→          {totalPages > 1 && (
+   448→            <div className="mt-4 flex items-center justify-between text-sm">
+   449→              <p className="text-muted-foreground">
+   450→                Halaman <span className="font-semibold text-slate-700">{page}</span> dari {totalPages} ·{' '}
+   451→                {teachersQ.data?.total ?? 0} guru
+   452→              </p>
+   453→              <div className="flex gap-1.5">
+   454→                <Button
+   455→                  variant="outline"
+   456→                  size="sm"
+   457→                  disabled={page <= 1}
+   458→                  onClick={() => setPage((p) => p - 1)}
+   459→                  className="h-8 rounded-lg border-border"
+   460→                >
+   461→                  Sebelumnya
+   462→                </Button>
+   463→                <Button
+   464→                  variant="outline"
+   465→                  size="sm"
+   466→                  disabled={page >= totalPages}
+   467→                  onClick={() => setPage((p) => p + 1)}
+   468→                  className="h-8 rounded-lg border-border"
+   469→                >
+   470→                  Berikutnya
+   471→                </Button>
+   472→              </div>
+   473→            </div>
+   474→          )}
+   475→        </>
+   476→      )}
+   477→
+   478→      {/* Create/Edit dialog */}
+   479→      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+   480→        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl">
+   481→          <DialogHeader className="text-left">
+   482→            <DialogTitle className="flex items-center gap-2 text-lg">
+   483→              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100 text-teal-700">
+   484→                <UserRound className="h-4.5 w-4.5" />
+   485→              </span>
+   486→              {editing ? 'Edit Data Guru' : 'Tambah Guru Baru'}
+   487→            </DialogTitle>
+   488→          </DialogHeader>
+   489→          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   490→            <Field label="Nama Lengkap *" className="sm:col-span-2">
+   491→              <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="cth. Sari Rahayu, S.Pd." className="h-10 rounded-xl" />
+   492→            </Field>
+   493→            <Field label="NIP *">
+   494→              <Input value={form.nip} onChange={(e) => setForm((f) => ({ ...f, nip: e.target.value }))} placeholder="cth. 198503152010012003" className="h-10 rounded-xl" />
+   495→            </Field>
+   496→            <Field label="Jenis Kelamin *">
+   497→              <Select value={form.gender} onValueChange={(v) => setForm((f) => ({ ...f, gender: v }))}>
+   498→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   499→                <SelectContent>
+   500→                  <SelectItem value="L">Laki-laki</SelectItem>
+   501→                  <SelectItem value="P">Perempuan</SelectItem>
+   502→                </SelectContent>
+   503→              </Select>
+   504→            </Field>
+   505→            <Field label="Jabatan">
+   506→              <Input value={form.position} onChange={(e) => setForm((f) => ({ ...f, position: e.target.value }))} placeholder="cth. Guru Kelas 6A" className="h-10 rounded-xl" />
+   507→            </Field>
+   508→            <Field label="Mata Pelajaran">
+   509→              <Input value={form.subject} onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))} placeholder="cth. Matematika" className="h-10 rounded-xl" />
+   510→            </Field>
+   511→            <Field label="Status">
+   512→              <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}>
+   513→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   514→                <SelectContent>
+   515→                  <SelectItem value="Aktif">Aktif</SelectItem>
+   516→                  <SelectItem value="Cuti">Cuti</SelectItem>
+   517→                </SelectContent>
+   518→              </Select>
+   519→            </Field>
+   520→            <Field label="Tahun Masuk">
+   521→              <Input type="number" value={form.joinYear} onChange={(e) => setForm((f) => ({ ...f, joinYear: e.target.value }))} placeholder="cth. 2015" className="h-10 rounded-xl" />
+   522→            </Field>
+   523→            <Field label="Tempat Lahir">
+   524→              <Input value={form.birthPlace} onChange={(e) => setForm((f) => ({ ...f, birthPlace: e.target.value }))} placeholder="cth. Bandung" className="h-10 rounded-xl" />
+   525→            </Field>
+   526→            <Field label="Tanggal Lahir">
+   527→              <Input type="date" value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))} className="h-10 rounded-xl" />
+   528→            </Field>
+   529→            <Field label="No. Telepon">
+   530→              <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="08xxxxxxxxxx" className="h-10 rounded-xl" />
+   531→            </Field>
+   532→            <Field label="Email">
+   533→              <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="nama@sekolah.sch.id" className="h-10 rounded-xl" />
+   534→            </Field>
+   535→            <Field label="Alamat" className="sm:col-span-2">
+   536→              <Textarea value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder="Alamat tempat tinggal" className="min-h-[72px] rounded-xl" />
+   537→            </Field>
+   538→          </div>
+   539→          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+   540→            <Button variant="outline" onClick={() => setFormOpen(false)} className="h-10 rounded-xl">
+   541→              Batal
+   542→            </Button>
+   543→            <Button onClick={handleSave} disabled={saving} className="h-10 gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700">
+   544→              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+   545→              {editing ? 'Simpan Perubahan' : 'Tambah Guru'}
+   546→            </Button>
+   547→          </div>
+   548→        </DialogContent>
+   549→      </Dialog>
+   550→
+   551→      {/* Detail sheet */}
+   552→      <Sheet open={!!detail} onOpenChange={(v) => !v && setDetail(null)}>
+   553→        <SheetContent className="w-full overflow-y-auto p-0 sm:max-w-md">
+   554→          <SheetHeader className="sr-only">
+   555→            <SheetTitle>Detail guru</SheetTitle>
+   556→          </SheetHeader>
+   557→          {detail && (
+   558→            <div className="flex h-full flex-col">
+   559→              <div className="relative bg-gradient-to-br from-teal-500 to-teal-600 p-5 pb-6 text-white">
+   560→                <HandwrittenText className="absolute right-4 top-4 hidden -rotate-2 text-sm text-white/85 sm:block">
+   561→                  guru luar biasa!
+   562→                </HandwrittenText>
+   563→                <div className="flex items-center gap-3.5">
+   564→                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold backdrop-blur-sm">
+   565→                    {getInitials(detail.name)}
+   566→                  </span>
+   567→                  <div className="min-w-0">
+   568→                    <h2 className="truncate text-lg font-bold">{detail.name}</h2>
+   569→                    <p className="font-mono text-sm text-white/80">NIP {detail.nip}</p>
+   570→                  </div>
+   571→                </div>
+   572→              </div>
+   573→              <div className="flex-1 space-y-4 p-5">
+   574→                <div className="grid grid-cols-2 gap-3">
+   575→                  <InfoTile icon={UserRound} label="Jenis Kelamin" value={detail.gender === 'L' ? 'Laki-laki' : 'Perempuan'} />
+   576→                  <InfoTile icon={UserCheck} label="Status" value={detail.status} />
+   577→                  <InfoTile icon={Cake} label="Tempat, Tgl Lahir" value={detail.birthPlace || detail.birthDate ? `${detail.birthPlace ?? '-'}${detail.birthDate ? ', ' + formatDateID(detail.birthDate) : ''}` : '-'} />
+   578→                  <InfoTile icon={Phone} label="No. Telepon" value={detail.phone ?? '-'} />
+   579→                </div>
+   580→                <div className="grid grid-cols-2 gap-3 rounded-xl border border-teal-200 bg-teal-50/60 p-3.5">
+   581→                  <InfoTile icon={Briefcase} label="Jabatan" value={detail.position ?? '-'} />
+   582→                  <InfoTile icon={BookOpen} label="Mata Pelajaran" value={detail.subject ?? '-'} />
+   583→                </div>
+   584→                <div className="grid grid-cols-2 gap-3">
+   585→                  <InfoTile icon={GraduationCap} label="Tahun Masuk" value={detail.joinYear ? String(detail.joinYear) : '-'} />
+   586→                  <InfoTile icon={Mail} label="Email" value={detail.email ?? '-'} />
+   587→                </div>
+   588→                <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   589→                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Alamat</p>
+   590→                  <p className="flex items-start gap-1.5 text-sm text-slate-700">
+   591→                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+   592→                    {detail.address ?? '-'}
+   593→                  </p>
+   594→                </div>
+   595→                <div className="flex gap-2 pt-1">
+   596→                  <Button
+   597→                    onClick={() => {
+   598→                      openEdit(detail)
+   599→                      setDetail(null)
+   600→                    }}
+   601→                    className="h-10 flex-1 gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700"
+   602→                  >
+   603→                    <Pencil className="h-4 w-4" /> Edit Data
+   604→                  </Button>
+   605→                  <Button
+   606→                    variant="outline"
+   607→                    onClick={() => setConfirmDelete(detail)}
+   608→                    className="h-10 gap-1.5 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+   609→                  >
+   610→                    <Trash2 className="h-4 w-4" />
+   611→                    <span className="hidden sm:inline">Hapus</span>
+   612→                  </Button>
+   613→                </div>
+   614→              </div>
+   615→            </div>
+   616→          )}
+   617→        </SheetContent>
+   618→      </Sheet>
+   619→
+   620→      <ConfirmDialog
+   621→        open={!!confirmDelete}
+   622→        onOpenChange={(v) => !v && setConfirmDelete(null)}
+   623→        title="Hapus data guru?"
+   624→        desc={`Data guru ${confirmDelete?.name ?? ''} akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`}
+   625→        loading={deleting}
+   626→        onConfirm={handleDelete}
+   627→      />
+   628→    </div>
+   629→  )
+   630→}
+   631→
+   632→/* ---------------- small local components ---------------- */
+   633→
+   634→function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+   635→  return (
+   636→    <div className={cn('space-y-1.5', className)}>
+   637→      <Label className="text-xs font-medium text-slate-600">{label}</Label>
+   638→      {children}
+   639→    </div>
+   640→  )
+   641→}
+   642→
+   643→function InfoTile({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
+   644→  return (
+   645→    <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   646→      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+   647→        <Icon className="h-3 w-3" /> {label}
+   648→      </p>
+   649→      <p className="break-words text-sm font-medium text-slate-800">{value}</p>
+   650→    </div>
+   651→  )
+   652→}
+   653→

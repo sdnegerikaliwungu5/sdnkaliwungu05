@@ -1,0 +1,658 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useMemo, useState } from 'react'
+     4→import { useQuery } from '@tanstack/react-query'
+     5→import { motion } from 'framer-motion'
+     6→import {
+     7→  Award,
+     8→  CheckCircle2,
+     9→  Eye,
+    10→  FileText,
+    11→  Loader2,
+    12→  Printer,
+    13→  TrendingUp,
+    14→  Users,
+    15→} from 'lucide-react'
+    16→import { apiGet, qs } from '@/lib/api'
+    17→import { avatarColor, formatDateID, formatDateIDLong, getInitials } from '@/lib/format'
+    18→import { PageHeader } from '@/components/shared/page-header'
+    19→import { StatRow } from '@/components/shared/stat-card'
+    20→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    21→import { Button } from '@/components/ui/button'
+    22→import { Badge } from '@/components/ui/badge'
+    23→import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+    24→import { HandwrittenText } from '@/components/ui/doodles'
+    25→import {
+    26→  Select,
+    27→  SelectContent,
+    28→  SelectItem,
+    29→  SelectTrigger,
+    30→  SelectValue,
+    31→} from '@/components/ui/select'
+    32→import { cn } from '@/lib/utils'
+    33→
+    34→/* ---------------- types & api ---------------- */
+    35→
+    36→interface RaporSubject {
+    37→  subject: string
+    38→  tpCount: number
+    39→  tpFilled: number
+    40→  rataTp: number | null
+    41→  sts: number | null
+    42→  sas: number | null
+    43→  final: number | null
+    44→}
+    45→
+    46→interface RaporStudent {
+    47→  id: number
+    48→  nis: string
+    49→  name: string
+    50→  gender: string
+    51→  birthPlace: string | null
+    52→  birthDate: string | null
+    53→  subjects: RaporSubject[]
+    54→  average: number | null
+    55→  attendance: { hadir: number; sakit: number; izin: number; alpha: number }
+    56→}
+    57→
+    58→interface RaporSchool {
+    59→  name: string
+    60→  address: string
+    61→  district: string
+    62→  city: string
+    63→  province?: string
+    64→  phone: string
+    65→  principal: string
+    66→  academicYear: string
+    67→}
+    68→
+    69→interface ReportResponse {
+    70→  school: RaporSchool | null
+    71→  classroom: { name: string; homeroomTeacher: string }
+    72→  semester: string
+    73→  academicYear: string
+    74→  students: RaporStudent[]
+    75→}
+    76→
+    77→interface ClassItem {
+    78→  id: number
+    79→  name: string
+    80→  level: number
+    81→  studentCount: number
+    82→}
+    83→
+    84→interface SchoolSettings {
+    85→  semester: string
+    86→  academicYear: string
+    87→}
+    88→
+    89→const rowVariants = {
+    90→  hidden: { opacity: 0, y: 6 },
+    91→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+    92→}
+    93→
+    94→function gradeBadgeClass(v: number | null): string {
+    95→  if (v === null) return 'bg-slate-100 text-slate-400'
+    96→  if (v >= 85) return 'bg-green-100 text-green-700'
+    97→  if (v >= 70) return 'bg-blue-100 text-blue-700'
+    98→  if (v >= 60) return 'bg-amber-100 text-amber-700'
+    99→  return 'bg-red-100 text-red-700'
+   100→}
+   101→
+   102→/* ---------------- workspace ---------------- */
+   103→
+   104→export function ReportCardsWorkspace() {
+   105→  const [classId, setClassId] = useState('')
+   106→  const [selected, setSelected] = useState<RaporStudent | null>(null)
+   107→  const [printStudent, setPrintStudent] = useState<RaporStudent | null>(null)
+   108→
+   109→  const classesQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<ClassItem[]>('/classes') })
+   110→  const settingsQ = useQuery({
+   111→    queryKey: ['school'],
+   112→    queryFn: () => apiGet<SchoolSettings>('/settings'),
+   113→  })
+   114→
+   115→  const semester = settingsQ.data?.semester ?? '1'
+   116→  const academicYear = settingsQ.data?.academicYear ?? '2025/2026'
+   117→
+   118→  // default ke kelas pertama saat belum memilih (turunan render, tanpa efek)
+   119→  const effectiveClassId =
+   120→    classId || (classesQ.data?.length ? String(classesQ.data[0].id) : '')
+   121→
+   122→  const reportQ = useQuery({
+   123→    queryKey: ['report-cards', effectiveClassId, semester, academicYear],
+   124→    queryFn: () =>
+   125→      apiGet<ReportResponse>(
+   126→        `/report-cards${qs({ classId: effectiveClassId, semester, year: academicYear })}`
+   127→      ),
+   128→    enabled: !!effectiveClassId,
+   129→  })
+   130→
+   131→  const data = reportQ.data
+   132→  const students = data?.students ?? []
+   133→  const activeClass = classesQ.data?.find((c) => String(c.id) === effectiveClassId)
+   134→
+   135→  /** jumlah mapel yang harus terisi (dari siswa dengan nilai terbanyak) */
+   136→  const totalSubjects = useMemo(
+   137→    () => students.reduce((max, s) => Math.max(max, s.subjects.length), 0),
+   138→    [students]
+   139→  )
+   140→
+   141→  const stats = useMemo(() => {
+   142→    const averages = students.map((s) => s.average).filter((v): v is number => v !== null)
+   143→    const avg = averages.length ? Math.round(averages.reduce((a, b) => a + b, 0) / averages.length) : null
+   144→    const complete = students.filter(
+   145→      (s) => totalSubjects > 0 && s.subjects.length > 0 && s.subjects.every((x) => x.final !== null)
+   146→    ).length
+   147→    const attTotal = students.reduce(
+   148→      (acc, s) => acc + s.attendance.hadir + s.attendance.sakit + s.attendance.izin + s.attendance.alpha,
+   149→      0
+   150→    )
+   151→    const attHadir = students.reduce((acc, s) => acc + s.attendance.hadir, 0)
+   152→    return {
+   153→      total: students.length,
+   154→      avg,
+   155→      complete,
+   156→      attRate: attTotal ? Math.round((attHadir / attTotal) * 100) : null,
+   157→    }
+   158→  }, [students, totalSubjects])
+   159→
+   160→  /* ---- print: overlay khusus agar hasil cetak bersih ---- */
+   161→
+   162→  function handlePrint(student: RaporStudent) {
+   163→    setPrintStudent(student)
+   164→  }
+   165→
+   166→  useEffect(() => {
+   167→    if (!printStudent) return
+   168→    const style = document.createElement('style')
+   169→    style.textContent = [
+   170→      '@media print {',
+   171→      '  html, body { overflow: visible !important; height: auto !important; background: #fff !important; }',
+   172→      '  body * { visibility: hidden !important; }',
+   173→      '  #rapor-print, #rapor-print * { visibility: visible !important; }',
+   174→      '  #rapor-print {',
+   175→      '    position: absolute !important;',
+   176→      '    left: 0 !important; top: 0 !important;',
+   177→      '    width: 100% !important;',
+   178→      '    max-width: 100% !important;',
+   179→      '    overflow: visible !important;',
+   180→      '    background: #fff !important;',
+   181→      '  }',
+   182→      '}',
+   183→    ].join('\n')
+   184→    document.head.appendChild(style)
+   185→    const t = setTimeout(() => {
+   186→      try {
+   187→        window.print()
+   188→      } catch {
+   189→        // beberapa lingkungan headless tidak mendukung print — abaikan
+   190→      }
+   191→      setPrintStudent(null)
+   192→    }, 250)
+   193→    return () => {
+   194→      clearTimeout(t)
+   195→      style.remove()
+   196→    }
+   197→  }, [printStudent])
+   198→
+   199→  const semesterLabel = `${semester} (${semester === '1' ? 'Ganjil' : 'Genap'})`
+   200→
+   201→  return (
+   202→    <div>
+   203→      <PageHeader moduleKey="report-cards" subtitle="Lihat dan cetak laporan hasil belajar siswa">
+   204→        <Button
+   205→          size="sm"
+   206→          onClick={() => selected && handlePrint(selected)}
+   207→          disabled={!selected}
+   208→          className="h-9 gap-1.5 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 transition-all hover:-translate-y-0.5 hover:bg-violet-700 hover:shadow-xl hover:shadow-violet-600/30"
+   209→        >
+   210→          <Printer className="h-4 w-4" />
+   211→          Cetak
+   212→        </Button>
+   213→      </PageHeader>
+   214→
+   215→      {/* Stats */}
+   216→      <StatRow
+   217→        items={[
+   218→          {
+   219→            label: 'Jumlah Siswa',
+   220→            value: stats.total,
+   221→            sub: `kelas ${activeClass?.name ?? '…'} · semester ${semester}`,
+   222→            icon: Users,
+   223→            chip: 'bg-violet-100 text-violet-700',
+   224→          },
+   225→          {
+   226→            label: 'Rata-rata Kelas',
+   227→            value: stats.avg ?? '–',
+   228→            sub: 'dari rata-rata rapor siswa',
+   229→            icon: TrendingUp,
+   230→            chip: 'bg-green-100 text-green-700',
+   231→          },
+   232→          {
+   233→            label: 'Rapor Lengkap',
+   234→            value: `${stats.complete}/${stats.total}`,
+   235→            sub: `${totalSubjects} mata pelajaran`,
+   236→            icon: Award,
+   237→            chip: 'bg-blue-100 text-blue-700',
+   238→          },
+   239→          {
+   240→            label: 'Tingkat Kehadiran',
+   241→            value: stats.attRate === null ? '–' : `${stats.attRate}%`,
+   242→            sub: 'rata-rata seluruh siswa',
+   243→            icon: CheckCircle2,
+   244→            chip: 'bg-emerald-100 text-emerald-700',
+   245→          },
+   246→        ]}
+   247→      />
+   248→
+   249→      {/* Filter bar */}
+   250→      <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   251→        <Select value={effectiveClassId || undefined} onValueChange={setClassId}>
+   252→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[170px]">
+   253→            <SelectValue placeholder="Pilih Kelas" />
+   254→          </SelectTrigger>
+   255→          <SelectContent>
+   256→            {classesQ.data?.map((c) => (
+   257→              <SelectItem key={c.id} value={String(c.id)}>
+   258→                Kelas {c.name} ({c.studentCount})
+   259→              </SelectItem>
+   260→            ))}
+   261→          </SelectContent>
+   262→        </Select>
+   263→        <div className="flex flex-1 items-center justify-end gap-2">
+   264→          <Badge className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700">
+   265→            Semester {semesterLabel} · TA {academicYear}
+   266→          </Badge>
+   267→        </div>
+   268→      </div>
+   269→
+   270→      {/* Daftar siswa */}
+   271→      {reportQ.isPending ? (
+   272→        <TableSkeleton rows={6} />
+   273→      ) : students.length === 0 ? (
+   274→        <EmptyState
+   275→          icon={Award}
+   276→          title="Belum ada siswa di kelas ini"
+   277→          desc="Pilih kelas lain atau tambahkan siswa terlebih dahulu lewat menu Data Siswa."
+   278→        />
+   279→      ) : (
+   280→        <>
+   281→          {/* Desktop table */}
+   282→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   283→            <table className="w-full text-sm">
+   284→              <thead>
+   285→                <tr className="border-b border-border bg-muted/50 text-left">
+   286→                  <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Siswa</th>
+   287→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Kelas</th>
+   288→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Rata-rata</th>
+   289→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Mapel</th>
+   290→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Kehadiran</th>
+   291→                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   292→                </tr>
+   293→              </thead>
+   294→              <tbody className="divide-y divide-border/60">
+   295→                {students.map((s, i) => {
+   296→                  const filled = s.subjects.filter((x) => x.final !== null).length
+   297→                  return (
+   298→                    <motion.tr
+   299→                      key={s.id}
+   300→                      variants={rowVariants}
+   301→                      initial="hidden"
+   302→                      animate="show"
+   303→                      transition={{ delay: i * 0.02 }}
+   304→                      className="cursor-pointer transition-colors hover:bg-violet-50/40"
+   305→                      onClick={() => setSelected(s)}
+   306→                    >
+   307→                      <td className="px-5 py-3">
+   308→                        <div className="flex items-center gap-3">
+   309→                          <span
+   310→                            className={cn(
+   311→                              'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white',
+   312→                              avatarColor(s.name)
+   313→                            )}
+   314→                          >
+   315→                            {getInitials(s.name)}
+   316→                          </span>
+   317→                          <div className="min-w-0">
+   318→                            <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   319→                            <p className="font-mono text-xs text-muted-foreground">{s.nis}</p>
+   320→                          </div>
+   321→                        </div>
+   322→                      </td>
+   323→                      <td className="px-3 py-3">
+   324→                        <Badge variant="secondary" className="rounded-lg bg-violet-50 font-medium text-violet-700">
+   325→                          {data?.classroom.name ?? '-'}
+   326→                        </Badge>
+   327→                      </td>
+   328→                      <td className="px-3 py-3">
+   329→                        <span
+   330→                          className={cn(
+   331→                            'inline-flex min-w-[48px] justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
+   332→                            gradeBadgeClass(s.average)
+   333→                          )}
+   334→                        >
+   335→                          {s.average ?? '–'}
+   336→                        </span>
+   337→                      </td>
+   338→                      <td className="px-3 py-3 text-sm text-slate-700">
+   339→                        {totalSubjects > 0 ? `${filled}/${totalSubjects} mapel` : 'belum ada nilai'}
+   340→                      </td>
+   341→                      <td className="px-3 py-3">
+   342→                        <AttendanceChip attendance={s.attendance} />
+   343→                      </td>
+   344→                      <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+   345→                        <Button
+   346→                          variant="outline"
+   347→                          size="sm"
+   348→                          onClick={() => setSelected(s)}
+   349→                          className="h-8 gap-1.5 rounded-lg border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 hover:text-violet-800"
+   350→                        >
+   351→                          <Eye className="h-3.5 w-3.5" />
+   352→                          Lihat Rapor
+   353→                        </Button>
+   354→                      </td>
+   355→                    </motion.tr>
+   356→                  )
+   357→                })}
+   358→              </tbody>
+   359→            </table>
+   360→          </div>
+   361→
+   362→          {/* Mobile cards */}
+   363→          <div className="space-y-2.5 md:hidden">
+   364→            {students.map((s, i) => {
+   365→              const filled = s.subjects.filter((x) => x.final !== null).length
+   366→              return (
+   367→                <motion.button
+   368→                  key={s.id}
+   369→                  variants={rowVariants}
+   370→                  initial="hidden"
+   371→                  animate="show"
+   372→                  transition={{ delay: i * 0.03 }}
+   373→                  onClick={() => setSelected(s)}
+   374→                  className="w-full rounded-2xl border border-border/70 bg-card p-4 text-left shadow-sm transition-colors hover:bg-violet-50/40"
+   375→                >
+   376→                  <div className="flex items-center gap-3">
+   377→                    <span
+   378→                      className={cn(
+   379→                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white',
+   380→                        avatarColor(s.name)
+   381→                      )}
+   382→                    >
+   383→                      {getInitials(s.name)}
+   384→                    </span>
+   385→                    <div className="min-w-0 flex-1">
+   386→                      <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   387→                      <p className="font-mono text-xs text-muted-foreground">
+   388→                        {s.nis} · Kelas {data?.classroom.name ?? '-'}
+   389→                      </p>
+   390→                    </div>
+   391→                    <span
+   392→                      className={cn(
+   393→                        'inline-flex min-w-[48px] shrink-0 justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
+   394→                        gradeBadgeClass(s.average)
+   395→                      )}
+   396→                    >
+   397→                      {s.average ?? '–'}
+   398→                    </span>
+   399→                  </div>
+   400→                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
+   401→                    <span className="text-xs text-slate-600">
+   402→                      {totalSubjects > 0 ? `${filled}/${totalSubjects} mapel` : 'belum ada nilai'}
+   403→                    </span>
+   404→                    <AttendanceChip attendance={s.attendance} />
+   405→                    <span className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-violet-700">
+   406→                      <Eye className="h-3.5 w-3.5" /> Lihat Rapor
+   407→                    </span>
+   408→                  </div>
+   409→                </motion.button>
+   410→              )
+   411→            })}
+   412→          </div>
+   413→        </>
+   414→      )}
+   415→
+   416→      {/* Sheet rapor */}
+   417→      <Sheet open={!!selected} onOpenChange={(v) => !v && setSelected(null)}>
+   418→        <SheetContent aria-describedby={undefined} className="w-full overflow-y-auto p-0 sm:max-w-2xl">
+   419→          <SheetHeader className="sr-only">
+   420→            <SheetTitle>Rapor siswa</SheetTitle>
+   421→          </SheetHeader>
+   422→          {selected && data && (
+   423→            <div className="flex h-full flex-col">
+   424→              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-card/95 px-5 py-3 pr-14 backdrop-blur">
+   425→                <div className="min-w-0">
+   426→                  <p className="truncate text-sm font-bold text-slate-800">{selected.name}</p>
+   427→                  <p className="text-xs text-muted-foreground">
+   428→                    NIS {selected.nis} · Kelas {data.classroom.name} · Semester {semesterLabel}
+   429→                  </p>
+   430→                </div>
+   431→                <Button
+   432→                  onClick={() => handlePrint(selected)}
+   433→                  className="h-9 shrink-0 gap-1.5 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 hover:bg-violet-700"
+   434→                >
+   435→                  <Printer className="h-4 w-4" />
+   436→                  <span className="hidden sm:inline">Cetak Rapor</span>
+   437→                  <span className="sm:hidden">Cetak</span>
+   438→                </Button>
+   439→              </div>
+   440→              <div className="flex-1 bg-muted/40 p-4 sm:p-6">
+   441→                <RaporDocument
+   442→                  student={selected}
+   443→                  school={data.school}
+   444→                  classroom={data.classroom}
+   445→                  semesterLabel={semesterLabel}
+   446→                  academicYear={academicYear}
+   447→                />
+   448→              </div>
+   449→            </div>
+   450→          )}
+   451→        </SheetContent>
+   452→      </Sheet>
+   453→
+   454→      {/* Overlay khusus cetak — hanya tampil sekejap sebelum dialog cetak terbuka */}
+   455→      {printStudent && data && (
+   456→        <div id="rapor-print" className="fixed inset-0 z-[100] overflow-auto bg-white">
+   457→          <div className="no-print flex items-center justify-center gap-2 bg-violet-50 py-2.5 text-sm font-medium text-violet-700">
+   458→            <Loader2 className="h-4 w-4 animate-spin" />
+   459→            Menyiapkan dokumen untuk dicetak…
+   460→          </div>
+   461→          <div className="p-4 sm:p-8">
+   462→            <div className="mx-auto max-w-2xl">
+   463→              <RaporDocument
+   464→                student={printStudent}
+   465→                school={data.school}
+   466→                classroom={data.classroom}
+   467→                semesterLabel={semesterLabel}
+   468→                academicYear={academicYear}
+   469→              />
+   470→            </div>
+   471→          </div>
+   472→        </div>
+   473→      )}
+   474→    </div>
+   475→  )
+   476→}
+   477→
+   478→/* ---------------- rapor document (screen & print) ---------------- */
+   479→
+   480→function RaporDocument({
+   481→  student,
+   482→  school,
+   483→  classroom,
+   484→  semesterLabel,
+   485→  academicYear,
+   486→}: {
+   487→  student: RaporStudent
+   488→  school: RaporSchool | null
+   489→  classroom: { name: string; homeroomTeacher: string }
+   490→  semesterLabel: string
+   491→  academicYear: string
+   492→}) {
+   493→  const schoolName = school?.name ?? 'Sekolah'
+   494→  const city = (school?.city ?? 'Bandung').replace(/^Kota\s+/, '')
+   495→
+   496→  return (
+   497→    <div className="rounded-2xl bg-white p-6 text-slate-800 shadow-sm sm:p-8 print:rounded-none print:shadow-none">
+   498→      {/* Kop sekolah */}
+   499→      <div className="flex items-center gap-4 border-b-4 border-double border-slate-700 pb-4">
+   500→        <img src="/logo.svg" alt={`Logo ${schoolName}`} className="h-16 w-16 shrink-0 object-contain" />
+   501→        <div className="min-w-0 flex-1 text-center">
+   502→          <h2 className="text-lg font-bold uppercase leading-tight tracking-wide text-slate-900">{schoolName}</h2>
+   503→          <p className="mt-1 text-xs text-slate-600">
+   504→            {school?.address ? `${school.address}, ` : ''}
+   505→            {school?.district ? `${school.district}, ` : ''}
+   506→            {school?.city ?? ''}
+   507→          </p>
+   508→          <p className="text-xs text-slate-600">Telp. {school?.phone ?? '-'}</p>
+   509→        </div>
+   510→        <div className="w-16 shrink-0" aria-hidden />
+   511→      </div>
+   512→
+   513→      {/* Judul */}
+   514→      <div className="mt-5 text-center">
+   515→        <h3 className="text-base font-bold uppercase tracking-[0.2em] text-slate-900">Laporan Hasil Belajar</h3>
+   516→        <p className="mt-1 text-xs text-slate-500">
+   517→          Semester {semesterLabel} · Tahun Ajaran {academicYear}
+   518→        </p>
+   519→      </div>
+   520→
+   521→      {/* Identitas siswa */}
+   522→      <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-1.5 sm:grid-cols-2">
+   523→        <IdentityRow label="Nama Siswa" value={student.name} />
+   524→        <IdentityRow label="NIS" value={student.nis} />
+   525→        <IdentityRow
+   526→          label="Tempat, Tgl Lahir"
+   527→          value={
+   528→            student.birthPlace || student.birthDate
+   529→              ? `${student.birthPlace ?? '-'}, ${student.birthDate ? formatDateID(student.birthDate) : '-'}`
+   530→              : '-'
+   531→          }
+   532→        />
+   533→        <IdentityRow label="Kelas" value={classroom.name} />
+   534→        <IdentityRow label="Semester" value={semesterLabel} />
+   535→        <IdentityRow label="Tahun Ajaran" value={academicYear} />
+   536→      </div>
+   537→
+   538→      {/* Tabel nilai */}
+   539→      <table className="mt-5 w-full border-collapse text-sm">
+   540→        <thead>
+   541→          <tr className="bg-slate-100 text-[11px] uppercase tracking-wide text-slate-600">
+   542→            <th className="border border-slate-300 px-3 py-2 text-left font-semibold">Mata Pelajaran</th>
+   543→            <th className="w-24 border border-slate-300 px-2 py-2 text-center font-semibold" title="Rata-rata nilai sumatif Tujuan Pembelajaran">Sumatif TP</th>
+   544→            <th className="w-16 border border-slate-300 px-2 py-2 text-center font-semibold" title="Asesmen Sumatif Tengah Semester">ASTS</th>
+   545→            <th className="w-16 border border-slate-300 px-2 py-2 text-center font-semibold" title="Asesmen Sumatif Akhir Semester">ASAS</th>
+   546→            <th className="w-20 border border-slate-300 px-2 py-2 text-center font-semibold">Nilai Akhir</th>
+   547→          </tr>
+   548→        </thead>
+   549→        <tbody>
+   550→          {student.subjects.length === 0 ? (
+   551→            <tr>
+   552→              <td colSpan={5} className="border border-slate-300 px-3 py-4 text-center text-xs text-slate-400">
+   553→                Belum ada nilai yang diinput untuk semester ini
+   554→              </td>
+   555→            </tr>
+   556→          ) : (
+   557→            student.subjects.map((s) => (
+   558→              <tr key={s.subject}>
+   559→                <td className="border border-slate-300 px-3 py-2 font-medium text-slate-800">
+   560→                  {s.subject}
+   561→                  <span className="ml-1 text-[10px] text-slate-400">
+   562→                    ({s.tpFilled}/{s.tpCount} TP)
+   563→                  </span>
+   564→                </td>
+   565→                <td className="border border-slate-300 px-2 py-2 text-center tabular-nums">{s.rataTp === null ? '–' : String(s.rataTp).replace('.', ',')}</td>
+   566→                <td className="border border-slate-300 px-2 py-2 text-center tabular-nums">{s.sts ?? '–'}</td>
+   567→                <td className="border border-slate-300 px-2 py-2 text-center tabular-nums">{s.sas ?? '–'}</td>
+   568→                <td className="border border-slate-300 px-2 py-2 text-center font-bold tabular-nums">
+   569→                  {s.final ?? '–'}
+   570→                </td>
+   571→              </tr>
+   572→            ))
+   573→          )}
+   574→          <tr className="bg-slate-50 font-bold">
+   575→            <td className="border border-slate-300 px-3 py-2">Rata-rata</td>
+   576→            <td colSpan={3} className="border border-slate-300" />
+   577→            <td className="border border-slate-300 px-2 py-2 text-center tabular-nums">{student.average ?? '–'}</td>
+   578→          </tr>
+   579→        </tbody>
+   580→      </table>
+   581→
+   582→      {/* Ketidakhadiran */}
+   583→      <div className="mt-4 rounded-lg border border-slate-300 p-3.5">
+   584→        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">Ketidakhadiran</p>
+   585→        <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+   586→          <div>
+   587→            <p className="text-[11px] text-slate-500">Hadir</p>
+   588→            <p className="text-sm font-bold text-emerald-700">{student.attendance.hadir} hari</p>
+   589→          </div>
+   590→          <div>
+   591→            <p className="text-[11px] text-slate-500">Sakit</p>
+   592→            <p className="text-sm font-bold text-amber-700">{student.attendance.sakit} hari</p>
+   593→          </div>
+   594→          <div>
+   595→            <p className="text-[11px] text-slate-500">Izin</p>
+   596→            <p className="text-sm font-bold text-sky-700">{student.attendance.izin} hari</p>
+   597→          </div>
+   598→          <div>
+   599→            <p className="text-[11px] text-slate-500">Alpha</p>
+   600→            <p className="text-sm font-bold text-rose-700">{student.attendance.alpha} hari</p>
+   601→          </div>
+   602→        </div>
+   603→      </div>
+   604→
+   605→      {/* Sentuhan manusiawi — hanya di layar */}
+   606→      <div className="no-print mt-4 text-center">
+   607→        <HandwrittenText className="text-base text-violet-500">
+   608→          terus semangat belajarnya ya! ✦
+   609→        </HandwrittenText>
+   610→      </div>
+   611→
+   612→      {/* Tanda tangan */}
+   613→      <div className="mt-8 grid grid-cols-2 gap-6 text-center text-sm text-slate-800">
+   614→        <div>
+   615→          <p>Wali Kelas,</p>
+   616→          <div className="h-20" />
+   617→          <p className="font-semibold underline underline-offset-4">{classroom.homeroomTeacher}</p>
+   618→        </div>
+   619→        <div>
+   620→          <p>
+   621→            {city}, {formatDateIDLong(new Date())}
+   622→          </p>
+   623→          <p>Mengetahui,</p>
+   624→          <p>Kepala Sekolah,</p>
+   625→          <div className="h-20" />
+   626→          <p className="font-semibold underline underline-offset-4">{school?.principal ?? '-'}</p>
+   627→        </div>
+   628→      </div>
+   629→    </div>
+   630→  )
+   631→}
+   632→
+   633→/* ---------------- small local components ---------------- */
+   634→
+   635→function IdentityRow({ label, value }: { label: string; value: string }) {
+   636→  return (
+   637→    <div className="flex gap-2 text-sm">
+   638→      <span className="w-36 shrink-0 text-slate-500">{label}</span>
+   639→      <span className="min-w-0 font-medium text-slate-800">: {value}</span>
+   640→    </div>
+   641→  )
+   642→}
+   643→
+   644→function AttendanceChip({
+   645→  attendance,
+   646→}: {
+   647→  attendance: { hadir: number; sakit: number; izin: number; alpha: number }
+   648→}) {
+   649→  return (
+   650→    <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium">
+   651→      <span className="text-emerald-600">H:{attendance.hadir}</span>
+   652→      <span className="text-amber-600">S:{attendance.sakit}</span>
+   653→      <span className="text-sky-600">I:{attendance.izin}</span>
+   654→      <span className="text-rose-600">A:{attendance.alpha}</span>
+   655→    </span>
+   656→  )
+   657→}
+   658→

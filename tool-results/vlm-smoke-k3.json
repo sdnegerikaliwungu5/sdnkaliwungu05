@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "Based on the image:\n\n**Kelas 3 – TA 2027/2028 (mengulang)** — the second/visible table:\n- Semester 1: Rata 72,5 → S = 1, I = 1, A = 0\n- Semester 2: Rata 77,5 → S = 0, I = 2, A = 0\n\n**Kelas 3 – TA 2026/2027** — the first table: only the bottom portion (rows 1 and 2) is visible at the very top of the screenshot, and its S, I, A columns show:\n- Semester 1: S = 4, I = 1, A = 2\n- Semester 2: S = 2, I = 0, A = 3\n\nThese S, I, A values (4/1/2 and 2/0/3) belong to the first Kelas 3 table (TA 2026/2027), while the values from the second table (TA 2027/2028) are 1/1/0 and 0/2/0.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797853498,
+  "id": "202612211944545bc82cd8ad0d4771",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "202612211944545bc82cd8ad0d4771",
+  "usage": {
+    "completion_tokens": 248,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 676,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 924
+  }
+}

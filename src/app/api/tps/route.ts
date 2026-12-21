@@ -1,0 +1,32 @@
+import { db } from '@/lib/db'
+import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
+
+/**
+ * POST /api/tps — { subjectId, title } → tambah TP (tujuan pembelajaran) baru.
+ * Kolom sumatif di daftar nilai otomatis bertambah setelah TP dibuat.
+ */
+export async function POST(req: Request) {
+  try {
+    const b = await req.json()
+    const subjectId = asInt(b.subjectId)
+    const title = asString(b.title)
+    if (!subjectId) return bad('subjectId wajib diisi')
+    if (!title) return bad('Deskripsi TP wajib diisi')
+    if (title.length > 200) return bad('Deskripsi TP terlalu panjang (maks. 200 karakter)')
+
+    const subject = await db.subject.findUnique({ where: { id: subjectId } })
+    if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
+
+    const last = await db.learningObjective.findFirst({
+      where: { subjectId },
+      orderBy: { order: 'desc' },
+      select: { order: true },
+    })
+    const tp = await db.learningObjective.create({
+      data: { subjectId, title, order: (last?.order ?? -1) + 1 },
+    })
+    return ok(tp)
+  } catch (e) {
+    return handleDbError(e)
+  }
+}

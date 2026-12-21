@@ -1,0 +1,47 @@
+
+== PHASE 1: guru (sari) — real seeded state, no patch ==
+    sidebar modules for guru: ['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman', 'Pengaturan']
+[P1] PASS — login as guru OK (dashboard visible) | modules=['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman', 'Pengaturan']
+[P1] PASS — sidebar shows 'Pengaturan' for guru (seeded whitelist lacks 'settings') | sidebar=['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman', 'Pengaturan']
+[P1] PASS — whitelist still enforced for other modules (no Keuangan/Surat) | sidebar=['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman', 'Pengaturan']
+    screenshot: /home/z/my-project/tool-results/verify2/p1-guru-sidebar.png
+
+== PHASE 2: guru — open Pengaturan from sidebar ==
+    screenshot: /home/z/my-project/tool-results/verify2/p2-guru-settings-desktop.png
+    headings for guru: ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P2] PASS — settings page renders | headings=['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P2] PASS — guru: exactly 3 sections, correct order | expected ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko'], got ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P2] PASS — guru: forbidden sections absent from page text | found: []
+[P2] PASS — no HTTP request to /api/users fails (query disabled for guru) | []
+[P2] PASS — no 4xx/5xx http at all on settings page for guru | []
+    console errors [guru settings]: none
+    http >=400 [guru settings]: none
+    pageerrors [guru settings]: none
+[P2] PASS — no unexpected console/JS errors [guru settings] | js_errors=[] pageerrors=[]
+
+== PHASE 3: guru — user-menu 'Profil & Pengaturan' ==
+    screenshot: /home/z/my-project/tool-results/verify2/p3-guru-usermenu-settings.png
+[P3] PASS — user-menu 'Profil & Pengaturan' lands on Pengaturan (no bounce to Dashboard) | landed on: Pengaturan
+[P3] PASS — via user-menu: guru sees exactly 3 sections | ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+    console errors [guru user-menu]: none
+    http >=400 [guru user-menu]: none
+    pageerrors [guru user-menu]: none
+[P3] PASS — no unexpected console/JS errors [guru user-menu] | js_errors=[] pageerrors=[]
+
+== PHASE 4: admin (hendra) ==
+    sidebar modules for admin: ['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Data Guru', 'Keuangan', 'Tabungan', 'Perpustakaan', 'Inventaris', 'Surat Sekolah', 'PPDB', 'Pengumuman', 'Pengaturan']
+[P4] PASS — login as admin OK | 14 modules
+    screenshot: /home/z/my-project/tool-results/verify2/p4-admin-settings-desktop.png
+    headings for admin: ['Profil Sekolah', 'Tahun Ajaran & PPDB', 'Lanjut ke Tahun Ajaran Berikutnya KHUSUS OPERATOR', 'Akun & Hak Akses', 'Kop Surat Sekolah', 'Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P4] PASS — admin: all 8 sections in expected order | expected ['Profil Sekolah', 'Tahun Ajaran & PPDB', 'Lanjut ke Tahun Ajaran Berikutnya', 'Akun & Hak Akses', 'Kop Surat Sekolah', 'Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko'], got ['Profil Sekolah', 'Tahun Ajaran & PPDB', 'Lanjut ke Tahun Ajaran Berikutnya KHUSUS OPERATOR', 'Akun & Hak Akses', 'Kop Surat Sekolah', 'Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+    console errors [admin settings]: none
+    http >=400 [admin settings]: none
+    pageerrors [admin settings]: none
+[P4] PASS — no unexpected console/JS errors [admin settings] | js_errors=[] pageerrors=[]
+
+================ SUMMARY ================
+P1: 3/3 passed
+P2: 6/6 passed
+P3: 3/3 passed
+P4: 3/3 passed
+TOTAL: 15/15 passed, 0 failed

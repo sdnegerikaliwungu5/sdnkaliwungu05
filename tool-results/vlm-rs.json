@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "The strikethroughs are clean: both \"Perempuan\" (item 2) and \"WNA\" (item 5) have a single line through them, and the underlying text remains legible with no double lines or overlapping text.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797834718,
+  "id": "20261221143156e6e929242f0348f2",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261221143156e6e929242f0348f2",
+  "usage": {
+    "completion_tokens": 54,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 841,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 895
+  }
+}

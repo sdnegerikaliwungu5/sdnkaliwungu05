@@ -1,0 +1,446 @@
+// Lahseko — School ERP database schema
+// SQLite via Prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Auth ----------
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String // sha256 hash
+  name      String
+  role      String   @default("guru") // admin | guru | kepsek | operator
+  jabatan   String?
+  phone     String?
+  // JSON array module key; null = semua modul (akun penuh)
+  allowedModules String?
+  // JSON array id kelas (cth. "[1,3]"); null = semua kelas.
+  // Diberlakukan untuk role "guru" — guru hanya membuka kelas yang diampu.
+  allowedClasses String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- School profile (singleton, id = "school") ----------
+
+model School {
+  id            String   @id @default("school")
+  name          String
+  npsn          String?
+  address       String?
+  district      String?
+  city          String?
+  province      String?
+  phone         String?
+  email         String?
+  principal     String?
+  principalNip  String? // NIP kepala sekolah (tanda tangan rapor)
+  academicYear  String   @default("2025/2026")
+  semester      String   @default("1")
+  ppdbOpen      Boolean  @default(true)
+  ppdbAnnounce  String?
+  // Kop surat resmi (dapat disesuaikan teks & logonya)
+  kopLine1      String? // cth. PEMERINTAH KOTA BANDUNG
+  kopLine2      String? // cth. DINAS PENDIDIKAN
+  kopLine3      String? // cth. SDN 3 BANDUNG (default: nama sekolah)
+  kopAddress    String? // alamat di bawah nama sekolah
+  kopContact    String? // telp / email / website
+  kopLogo       String? // data URL logo (default: logo Lahseko)
+  updatedAt     DateTime @updatedAt
+}
+
+// ---------- Master data ----------
+
+model Teacher {
+  id         Int       @id @default(autoincrement())
+  nip        String    @unique
+  name       String
+  gender     String // L | P
+  position   String // jabatan
+  subject    String // mata pelajaran utama
+  status     String    @default("Aktif") // Aktif | Cuti
+  birthPlace String?
+  birthDate  String?
+  address    String?
+  phone      String?
+  email      String?
+  joinYear   Int?
+  createdAt  DateTime  @default(now())
+  classrooms Classroom[]
+}
+
+model Classroom {
+  id                Int      @id @default(autoincrement())
+  name              String   @unique // "6A"
+  level             Int // 1..6
+  homeroomTeacherId Int?
+  homeroomTeacher   Teacher? @relation(fields: [homeroomTeacherId], references: [id])
+  students          Student[]
+}
+
+model Student {
+  id           Int           @id @default(autoincrement())
+  nis          String        @unique
+  nisn         String?
+  name         String
+  gender       String // L | P
+  classId      Int?
+  classroom    Classroom?    @relation(fields: [classId], references: [id])
+  birthPlace   String?
+  birthDate    String?
+  address      String?
+  // Keluarga (Buku Induk)
+  fatherName   String?
+  motherName   String?
+  guardianName String?
+  parentName   String? // nama kontak utama (kompatibilitas modul lama)
+  parentPhone  String?
+  // Status: Aktif | Lulus | Mutasi
+  status       String        @default("Aktif")
+  // Data lulus
+  graduateYear  Int? // tahun lulus
+  nextSchool    String? // sekolah lanjutan
+  // Pas foto siswa (data URL, tampil di profil & PDF buku induk)
+  photo      String?
+  // Data mutasi
+  transferYear  Int? // tahun mutasi
+  transferSchool String? // sekolah tujuan
+
+  // ---------- Formulir Buku Induk (A–E) ----------
+  // A. Keterangan siswa
+  religion    String? // Agama: Islam | Kristen | Katolik | Hindu | Buddha | Konghucu
+  nationality String? // WNI | WNA
+  siblings    Int? // jumlah saudara
+  // B. Orang tua / wali
+  fatherEducation   String?
+  fatherAddress     String?
+  motherEducation   String?
+  motherAddress     String?
+  guardianRelation  String? // hubungan keluarga wali
+  guardianEducation String?
+  guardianJob       String?
+  // C. Perkembangan siswa — pendidikan sebelumnya
+  entryType          String? // 'baru' (menjadi siswa kelas I) | 'pindahan'
+  prevOrigin         String? // 'Rumah tangga' | 'TK' | 'Play Group'
+  prevSchoolName     String? // nama TK
+  prevSchoolAddress  String? // alamat TK
+  prevTransferSchool String? // pindahan masuk: nama sekolah asal
+  prevTransferClass  Int? // pindahan masuk: dari kelas
+  entryDate          String? // diterima tanggal (YYYY-MM-DD)
+  entryClass         Int? // diterima di kelas (1..6)
+  // D. Meninggalkan sekolah — pindah ke sekolah lain (selain transferYear/transferSchool)
+  transferFromClass  Int? // dari kelas di sekolah ini
+  transferAcceptDate String? // diterima tanggal di sekolah baru (YYYY-MM-DD)
+  transferAcceptClass Int? // diterima di kelas di sekolah baru
+  // E. Prestasi — nilai ijazah (mapel → skor, JSON)
+  ijazahNumber String?
+  ijazahScores String? // JSON: { "Matematika": 85.5, ... }
+  raporNotes  RaporNote[]
+
+  createdAt    DateTime      @default(now())
+  attendance   Attendance[]
+  tpScores     TpScore[]
+  subjectGrades SubjectGrade[]
+  gradeRecords GradeRecord[]
+  semAttendance SemesterAttendance[]
+  classProgress ClassProgress[]
+  savings      SavingsTransaction[]
+  loans        BookLoan[]
+}
+
+/** Hasil belajar per tingkat kelas (naik kelas / lulus) untuk Buku Induk */
+model ClassProgress {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classLevel   Int // 1..6
+  academicYear String? // tahun pelajaran kelas tsb.
+  result       String? // 'naik' | 'tinggal' | 'lulus' | 'tidak-lulus'
+  decisionDate String? // tanggal keputusan (YYYY-MM-DD)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, classLevel])
+}
+
+// ---------- Nilai ----------
+
+/** Mata pelajaran — dikelola per tahun pelajaran (dashboard Buku Induk + modul Nilai) */
+model Subject {
+  id         Int      @id @default(autoincrement())
+  name       String
+  category   String   @default("wajib") // wajib | mulok (Muatan Lokal)
+  academicYear String @default("2025/2026")
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+  objectives LearningObjective[]
+  subjectGrades SubjectGrade[]
+  gradeRecords GradeRecord[]
+
+  @@unique([name, academicYear])
+}
+
+/** TP = Tujuan Pembelajaran — bisa ditambah tanpa batas; tiap TP = 1 kolom sumatif */
+model LearningObjective {
+  id        Int      @id @default(autoincrement())
+  subjectId Int
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  title     String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  scores    TpScore[]
+}
+
+/** Nilai sumatif siswa per TP (kolom bertambah tiap TP baru) */
+model TpScore {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  tpId      Int
+  tp        LearningObjective @relation(fields: [tpId], references: [id], onDelete: Cascade)
+  value     Float?
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, tpId])
+  @@index([tpId])
+}
+
+/** ASTS (Asesmen Sumatif Tengah Semester) & ASAS (Asesmen Sumatif Akhir Semester) per siswa per mapel.
+ *  (Nama field `sts`/`sas` dipertahankan agar data lama tetap kompatibel.)
+ *  Nilai akhir = akumulasi rata-rata sumatif TP + ASTS + ASAS. */
+model SubjectGrade {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId    Int
+  subject      Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  sts          Float?
+  sas          Float?
+  semester     String   @default("1")
+  academicYear String   @default("2025/2026")
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, subjectId, semester, academicYear])
+  @@index([subjectId])
+}
+
+// ---------- Buku Induk ----------
+
+/** Pengaturan bobot nilai rapor (singleton, id = "rapor").
+ *  Nilai akhir rapor = bobot tertimbang LM (rata-rata semua TP), ASTS, dan ASAS
+ *  (rapor tengah semester hanya LM + ASTS). Komponen kosong tidak dihitung —
+ *  bobot dinormalisasi terhadap komponen yang terisi. */
+model RaporConfig {
+  id         String   @id @default("rapor")
+  lmWeight   Float    @default(40)
+  astsWeight Float    @default(30)
+  asasWeight Float    @default(30)
+  // Rentang predikat capaian kompetensi (batas bawah nilai TP):
+  // sangatBaik ≥ 90 · baik ≥ 80 · cukup ≥ 75 · di bawahnya "masih perlu bimbingan"
+  predSangatBaik Float @default(90)
+  predBaik       Float @default(80)
+  predCukup      Float @default(75)
+  updatedAt  DateTime @updatedAt
+}
+
+/** Catatan wali kelas & tanggapan orang tua per rapor siswa per semester */
+model RaporNote {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  semester     String   @default("1")
+  academicYear String   @default("2025/2026")
+  waliNote     String? // catatan wali kelas
+  parentNote   String? // tanggapan orang tua / wali
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, semester, academicYear])
+}
+
+
+/** Nilai Buku Induk per siswa + mapel + kelas(1-6) + semester + tahun pelajaran */
+model GradeRecord {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId    Int
+  subject      Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  classLevel   Int // 1..6
+  semester     Int // 1 | 2
+  academicYear String
+  score        Float?
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, subjectId, classLevel, semester, academicYear])
+  @@index([studentId, classLevel, semester])
+}
+
+/** Rekap kehadiran per semester (sakit / izin / tanpa keterangan) */
+model SemesterAttendance {
+  id           Int      @id @default(autoincrement())
+  studentId    Int
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classLevel   Int // 1..6
+  semester     Int // 1 | 2
+  academicYear String
+  sick         Int @default(0)
+  permit       Int @default(0)
+  absent       Int @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, classLevel, semester, academicYear])
+  @@index([studentId])
+}
+
+// ---------- Pembelajaran ----------
+
+model Attendance {
+  id        Int       @id @default(autoincrement())
+  studentId Int
+  student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date      String // YYYY-MM-DD
+  status    String // hadir | sakit | izin | alpha
+  note      String?
+  createdAt DateTime  @default(now())
+
+  @@unique([studentId, date])
+  @@index([date])
+}
+
+/** Pengaturan hari efektif sekolah (singleton, id = "attendance") */
+model AttendanceConfig {
+  id         String   @id @default("attendance")
+  // JSON array hari masuk (0=Minggu .. 6=Sabtu), cth. "[1,2,3,4,5]"
+  schoolDays String   @default("[1,2,3,4,5]")
+  updatedAt  DateTime @updatedAt
+}
+
+/** Hari libur (nasional / khusus) — tidak masuk hari efektif */
+model Holiday {
+  id        Int      @id @default(autoincrement())
+  date      String   // YYYY-MM-DD
+  name      String   // keterangan, cth. "Kemerdekaan RI"
+  createdAt DateTime @default(now())
+
+  @@unique([date])
+}
+
+// ---------- Administrasi ----------
+
+model FinanceTransaction {
+  id          Int      @id @default(autoincrement())
+  type        String // income | expense
+  description String
+  category    String
+  amount      Int
+  date        String // YYYY-MM-DD
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([date])
+}
+
+model SavingsTransaction {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type      String // setor | tarik
+  amount    Int
+  note      String?
+  date      String // YYYY-MM-DD
+  createdAt DateTime @default(now())
+
+  @@index([studentId])
+}
+
+model Book {
+  id        Int        @id @default(autoincrement())
+  code      String     @unique
+  title     String
+  author    String
+  category  String // Fiksi | Non-Fiksi | Pelajaran | Referensi | Ensiklopedia | Majalah
+  isbn      String?
+  copies    Int        @default(1)
+  createdAt DateTime   @default(now())
+  loans     BookLoan[]
+}
+
+model BookLoan {
+  id         Int      @id @default(autoincrement())
+  bookId     Int
+  book       Book     @relation(fields: [bookId], references: [id])
+  studentId  Int
+  student    Student  @relation(fields: [studentId], references: [id])
+  borrowDate String // YYYY-MM-DD
+  dueDate    String // YYYY-MM-DD
+  returnDate String? // YYYY-MM-DD
+  status     String   @default("dipinjam") // dipinjam | kembali
+  createdAt  DateTime @default(now())
+
+  @@index([status])
+}
+
+model InventoryItem {
+  id        Int      @id @default(autoincrement())
+  name      String
+  category  String // Elektronik | Mebeler | Alat Tulis | Olahraga | Laboratorium | Lainnya
+  condition String // Baik | Rusak Ringan | Rusak Berat
+  quantity  Int      @default(1)
+  room      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Letter {
+  id         Int      @id @default(autoincrement())
+  number     String   @unique
+  title      String
+  type       String // keterangan | izin | pemberitahuan | undangan | rekomendasi
+  recipient  String
+  content    String
+  status     String   @default("draft") // draft | siap_cetak | sudah_tandatangan
+  date       String // YYYY-MM-DD
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ---------- Lainnya ----------
+
+model Announcement {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String
+  priority  String   @default("normal") // normal | penting | info
+  author    String
+  pinned    Boolean  @default(false)
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+}
+
+model PpdbApplicant {
+  id            Int      @id @default(autoincrement())
+  regNumber     String   @unique
+  fullName      String
+  nisn          String?
+  birthPlace    String?
+  birthDate     String?
+  gender        String // L | P
+  previousSchool String?
+  address       String?
+  parentName    String?
+  parentPhone   String?
+  testScore     String?
+  notes         String?
+  status        String   @default("Menunggu") // Menunggu | Diterima | Ditolak
+  registeredAt  String // YYYY-MM-DD
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}

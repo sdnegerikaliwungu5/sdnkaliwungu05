@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "**Section headings (in order):**\n1. Pengaturan (page title with subtitle \"Kelola profil sekolah...\")\n2. Menu Bawah (Ponsel) — bottom menu module picker with preview\n3. Pengguna yang sedang masuk (user account card — partially visible heading) with Sari Rahayu profile\n4. Tentang Lahseko\n\n**Overflow/broken layout:**\n- No horizontal page overflow.\n- One cut-off: the \"Pengguna yang sedang masuk\" heading text at the top of the account card is clipped by the bottom nav bar overlapping it (icon and text partially obscured).\n- Minor: \"Pengumu...\" label is truncated by design (ellipsis); preview labels like \"Buku Induk\" wrap tightly.\n- The bottom nav bar appears fixed mid-screenshot and overlaps content behind it (the account section heading) — that's the main visual issue.\n\n**Bottom navigation bar:** Yes — fixed bar with Dashboard, Buku Induk, Absensi, Nilai, Lainnya (5 items).",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797856056,
+  "id": "20261221202731fcbfe3aca5084c63",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261221202731fcbfe3aca5084c63",
+  "usage": {
+    "completion_tokens": 220,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 1027,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 1247
+  }
+}

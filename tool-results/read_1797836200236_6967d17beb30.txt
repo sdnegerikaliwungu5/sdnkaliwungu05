@@ -1,0 +1,1287 @@
+     1→'use client'
+     2→
+     3→import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+     4→import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+     5→import { AnimatePresence, motion } from 'framer-motion'
+     6→import {
+     7→  AlertTriangle,
+     8→  CalendarDays,
+     9→  CheckCheck,
+    10→  CheckCircle2,
+    11→  ChevronDown,
+    12→  ChevronLeft,
+    13→  ChevronRight,
+    14→  ClipboardCheck,
+    15→  Download,
+    16→  FileSpreadsheet,
+    17→  Info,
+    18→  Loader2,
+    19→  Save,
+    20→  Search,
+    21→  Table2,
+    22→  Upload,
+    23→  Users,
+    24→  X,
+    25→  XCircle,
+    26→  CalendarRange,
+    27→  type LucideIcon,
+    28→} from 'lucide-react'
+    29→import { toast } from 'sonner'
+    30→import { apiGet, apiPost, qs } from '@/lib/api'
+    31→import { useFocusStore } from '@/lib/focus-store'
+    32→import { downloadCSV, formatDateID, formatDateIDLong, toISODate } from '@/lib/format'
+    33→import {
+    34→  buildAttendanceTemplate,
+    35→  downloadWorkbook,
+    36→  parseAttendanceImport,
+    37→  type ParsedAttendanceImport,
+    38→} from '@/lib/excel-io'
+    39→import { PageHeader } from '@/components/shared/page-header'
+    40→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    41→import { Button } from '@/components/ui/button'
+    42→import { Input } from '@/components/ui/input'
+    43→import { Badge } from '@/components/ui/badge'
+    44→import { HandwrittenText } from '@/components/ui/doodles'
+    45→import {
+    46→  Select,
+    47→  SelectContent,
+    48→  SelectItem,
+    49→  SelectTrigger,
+    50→  SelectValue,
+    51→} from '@/components/ui/select'
+    52→import { cn } from '@/lib/utils'
+    53→
+    54→/* ---------------- types & api ---------------- */
+    55→
+    56→type AttendanceStatus = 'hadir' | 'sakit' | 'izin' | 'alpha'
+    57→
+    58→interface AttendanceStudent {
+    59→  id: number
+    60→  nis: string
+    61→  name: string
+    62→  gender: string
+    63→  status: AttendanceStatus
+    64→  recorded: boolean
+    65→}
+    66→
+    67→interface AttendanceResponse {
+    68→  date: string
+    69→  filled: boolean
+    70→  students: AttendanceStudent[]
+    71→}
+    72→
+    73→interface ClassItem {
+    74→  id: number
+    75→  name: string
+    76→  level: number
+    77→  studentCount: number
+    78→  homeroomTeacher: { name: string } | null
+    79→}
+    80→
+    81→interface RecapStudent {
+    82→  id: number
+    83→  nis: string
+    84→  name: string
+    85→  gender: string
+    86→  hadir: number
+    87→  sakit: number
+    88→  izin: number
+    89→  alpha: number
+    90→  recorded: number
+    91→  rate: number | null
+    92→  details: { date: string; status: string }[]
+    93→}
+    94→
+    95→interface RecapResponse {
+    96→  month: string
+    97→  classId: number
+    98→  students: RecapStudent[]
+    99→  daySummary: { date: string; hadir: number; sakit: number; izin: number; alpha: number; total: number }[]
+   100→  totals: { hadir: number; sakit: number; izin: number; alpha: number; recordedDays: number; rate: number | null }
+   101→}
+   102→
+   103→const STATUS_OPTIONS: {
+   104→  key: AttendanceStatus
+   105→  label: string
+   106→  active: string
+   107→  inactive: string
+   108→}[] = [
+   109→  {
+   110→    key: 'hadir',
+   111→    label: 'Hadir',
+   112→    active: 'bg-emerald-600 text-white shadow-sm',
+   113→    inactive: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
+   114→  },
+   115→  {
+   116→    key: 'sakit',
+   117→    label: 'Sakit',
+   118→    active: 'bg-amber-500 text-white shadow-sm',
+   119→    inactive: 'bg-amber-50 text-amber-700 hover:bg-amber-100',
+   120→  },
+   121→  {
+   122→    key: 'izin',
+   123→    label: 'Izin',
+   124→    active: 'bg-sky-600 text-white shadow-sm',
+   125→    inactive: 'bg-sky-50 text-sky-700 hover:bg-sky-100',
+   126→  },
+   127→  {
+   128→    key: 'alpha',
+   129→    label: 'Alpha',
+   130→    active: 'bg-rose-600 text-white shadow-sm',
+   131→    inactive: 'bg-rose-50 text-rose-700 hover:bg-rose-100',
+   132→  },
+   133→]
+   134→
+   135→const rowVariants = {
+   136→  hidden: { opacity: 0, y: 6 },
+   137→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   138→}
+   139→
+   140→/** Shift an ISO date by N days (timezone-safe, local) */
+   141→function addDays(iso: string, days: number): string {
+   142→  const d = new Date(`${iso}T00:00:00`)
+   143→  d.setDate(d.getDate() + days)
+   144→  return toISODate(d)
+   145→}
+   146→
+   147→const MONTH_LABEL = [
+   148→  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+   149→  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+   150→]
+   151→
+   152→function monthLabel(month: string): string {
+   153→  const [y, m] = month.split('-').map(Number)
+   154→  return `${MONTH_LABEL[m - 1]} ${y}`
+   155→}
+   156→
+   157→/* ---------------- workspace ---------------- */
+   158→
+   159→type AttendanceTab = 'harian' | 'rekap' | 'import'
+   160→
+   161→const TABS: { key: AttendanceTab; label: string; icon: LucideIcon }[] = [
+   162→  { key: 'harian', label: 'Absensi Harian', icon: ClipboardCheck },
+   163→  { key: 'rekap', label: 'Rekap Bulanan', icon: CalendarRange },
+   164→  { key: 'import', label: 'Import Daftar Hadir', icon: Upload },
+   165→]
+   166→
+   167→export function AttendanceWorkspace() {
+   168→  const [tab, setTab] = useState<AttendanceTab>('harian')
+   169→
+   170→  return (
+   171→    <div>
+   172→      <PageHeader moduleKey="attendance" subtitle="Catat kehadiran harian, rekap bulanan, dan import daftar hadir" />
+   173→
+   174→      {/* Tab nav */}
+   175→      <nav aria-label="Bagian Absensi" className="mb-5 -mt-2">
+   176→        <div className="flex gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+   177→          {TABS.map((t) => {
+   178→            const Icon = t.icon
+   179→            const active = tab === t.key
+   180→            return (
+   181→              <button
+   182→                key={t.key}
+   183→                onClick={() => setTab(t.key)}
+   184→                className={cn(
+   185→                  'flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition-all',
+   186→                  active
+   187→                    ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/25'
+   188→                    : 'border border-border bg-card text-slate-600 hover:bg-muted hover:text-slate-800'
+   189→                )}
+   190→              >
+   191→                <Icon className="h-4 w-4" />
+   192→                {t.label}
+   193→              </button>
+   194→            )
+   195→          })}
+   196→        </div>
+   197→      </nav>
+   198→
+   199→      <AnimatePresence mode="wait">
+   200→        <motion.div
+   201→          key={tab}
+   202→          initial={{ opacity: 0, y: 8 }}
+   203→          animate={{ opacity: 1, y: 0 }}
+   204→          exit={{ opacity: 0, y: -6 }}
+   205→          transition={{ duration: 0.2, ease: 'easeOut' }}
+   206→        >
+   207→          {tab === 'harian' ? (
+   208→            <DailyAttendanceView />
+   209→          ) : tab === 'rekap' ? (
+   210→            <RecapBulananView />
+   211→          ) : (
+   212→            <ImportAbsensiView />
+   213→          )}
+   214→        </motion.div>
+   215→      </AnimatePresence>
+   216→    </div>
+   217→  )
+   218→}
+   219→
+   220→/* ================= ============ ================= */
+   221→/* ============ TAB 1: HARIAN (existing) ========= */
+   222→/* ================= ============ ================= */
+   223→
+   224→function DailyAttendanceView() {
+   225→  const queryClient = useQueryClient()
+   226→
+   227→  const [today] = useState(() => toISODate())
+   228→  const [date, setDate] = useState(() => toISODate())
+   229→  // kelas dari sinyal fokus antar-modul (dashboard "isi absensi") — dibaca sekali saat mount
+   230→  const [classId, setClassId] = useState(() => {
+   231→    const focused = useFocusStore.getState().classFocus['attendance']
+   232→    return focused != null ? String(focused) : ''
+   233→  })
+   234→  const [search, setSearch] = useState('')
+   235→  // draf status: override per tanggal+kelas agar tidak perlu efek sinkronisasi
+   236→  const [statusOverrides, setStatusOverrides] = useState<{
+   237→    key: string
+   238→    values: Record<number, AttendanceStatus>
+   239→  }>({ key: '', values: {} })
+   240→
+   241→  const classesQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<ClassItem[]>('/classes') })
+   242→
+   243→  // default ke kelas pertama saat belum memilih (turunan render, tanpa efek)
+   244→  const effectiveClassId =
+   245→    classId || (classesQ.data?.length ? String(classesQ.data[0].id) : '')
+   246→
+   247→  const attendanceQ = useQuery({
+   248→    queryKey: ['attendance', date, effectiveClassId],
+   249→    queryFn: () =>
+   250→      apiGet<AttendanceResponse>(`/attendance${qs({ date, classId: effectiveClassId })}`),
+   251→    enabled: !!effectiveClassId,
+   252→  })
+   253→
+   254→  const students = attendanceQ.data?.students ?? []
+   255→  const activeClass = classesQ.data?.find((c) => String(c.id) === effectiveClassId)
+   256→
+   257→  // konsumsi sinyal fokus (mutasi store eksternal, bukan state React)
+   258→  useEffect(() => {
+   259→    if (useFocusStore.getState().classFocus['attendance'] != null) {
+   260→      useFocusStore.getState().setClassFocus('attendance', null)
+   261→    }
+   262→  }, [])
+   263→
+   264→  const rosterKey = `${date}|${effectiveClassId}`
+   265→  const overrides = statusOverrides.key === rosterKey ? statusOverrides.values : {}
+   266→  const statusOf = (s: AttendanceStudent): AttendanceStatus => overrides[s.id] ?? s.status ?? 'hadir'
+   267→  const dirty = students.some((s) => (overrides[s.id] ?? 'hadir') !== (s.status ?? 'hadir'))
+   268→
+   269→  const counts = useMemo(() => {
+   270→    let hadir = 0
+   271→    let sakit = 0
+   272→    let izin = 0
+   273→    let alpha = 0
+   274→    for (const s of students) {
+   275→      const st = statusOf(s)
+   276→      if (st === 'hadir') hadir++
+   277→      else if (st === 'sakit') sakit++
+   278→      else if (st === 'izin') izin++
+   279→      else alpha++
+   280→    }
+   281→    const total = students.length
+   282→    return { total, hadir, sakit, izin, alpha, rate: total ? Math.round((hadir / total) * 100) : 0 }
+   283→  }, [students, overrides])
+   284→
+   285→  const filtered = useMemo(() => {
+   286→    const q = search.trim().toLowerCase()
+   287→    if (!q) return students
+   288→    return students.filter((s) => s.name.toLowerCase().includes(q) || s.nis.toLowerCase().includes(q))
+   289→  }, [students, search])
+   290→
+   291→  /* ---- handlers ---- */
+   292→
+   293→  function setStatus(studentId: number, status: AttendanceStatus) {
+   294→    setStatusOverrides({ key: rosterKey, values: { ...overrides, [studentId]: status } })
+   295→  }
+   296→
+   297→  function markAllPresent() {
+   298→    if (!students.length) return
+   299→    const values: Record<number, AttendanceStatus> = {}
+   300→    for (const s of students) values[s.id] = 'hadir'
+   301→    setStatusOverrides({ key: rosterKey, values })
+   302→    toast.success('Semua siswa ditandai hadir')
+   303→  }
+   304→
+   305→  const saveMutation = useMutation({
+   306→    mutationFn: () =>
+   307→      apiPost<{ success: boolean; saved: number }>('/attendance', {
+   308→        date,
+   309→        records: students.map((s) => ({ studentId: s.id, status: statusOf(s) })),
+   310→      }),
+   311→    onSuccess: (res) => {
+   312→      toast.success(`Absensi kelas ${activeClass?.name ?? ''} tersimpan`, {
+   313→        description: `${formatDateIDLong(date)} · ${res.saved} siswa`,
+   314→      })
+   315→      queryClient.invalidateQueries({ queryKey: ['attendance'] })
+   316→      queryClient.invalidateQueries({ queryKey: ['attendance-recap'] })
+   317→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   318→    },
+   319→    onError: (e) => {
+   320→      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan absensi')
+   321→    },
+   322→  })
+   323→
+   324→  function handleSave() {
+   325→    if (!students.length) {
+   326→      toast.info('Tidak ada siswa untuk diabsen')
+   327→      return
+   328→    }
+   329→    saveMutation.mutate()
+   330→  }
+   331→
+   332→  function handleExport() {
+   333→    if (!filtered.length) {
+   334→      toast.info('Tidak ada data untuk diekspor')
+   335→      return
+   336→    }
+   337→    downloadCSV(
+   338→      `absensi-kelas-${activeClass?.name ?? 'kelas'}-${date}.csv`,
+   339→      ['No', 'NIS', 'Nama Siswa', 'Status'],
+   340→      filtered.map((s, i) => [
+   341→        i + 1,
+   342→        s.nis,
+   343→        s.name,
+   344→        STATUS_OPTIONS.find((o) => o.key === statusOf(s))?.label ?? 'Hadir',
+   345→      ])
+   346→    )
+   347→    toast.success('File CSV berhasil diunduh!')
+   348→  }
+   349→
+   350→  const saveDisabled = saveMutation.isPending || !students.length
+   351→
+   352→  return (
+   353→    <div>
+   354→      {/* Filter bar: kelas + tanggal + cari + aksi */}
+   355→      <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm lg:flex-row lg:items-center">
+   356→        <Select value={effectiveClassId || undefined} onValueChange={setClassId}>
+   357→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background lg:w-[160px]">
+   358→            <SelectValue placeholder="Pilih Kelas" />
+   359→          </SelectTrigger>
+   360→          <SelectContent>
+   361→            {classesQ.data?.map((c) => (
+   362→              <SelectItem key={c.id} value={String(c.id)}>
+   363→                Kelas {c.name} ({c.studentCount})
+   364→              </SelectItem>
+   365→            ))}
+   366→          </SelectContent>
+   367→        </Select>
+   368→
+   369→        <div className="flex items-center gap-1 rounded-xl border border-border bg-background px-1.5 py-1 lg:w-auto">
+   370→          <button
+   371→            onClick={() => setDate((d) => addDays(d, -1))}
+   372→            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-cyan-600 transition-colors hover:bg-cyan-50"
+   373→            aria-label="Hari sebelumnya"
+   374→          >
+   375→            <ChevronLeft className="h-4 w-4" />
+   376→          </button>
+   377→          <span className="min-w-0 flex-1 truncate px-1 text-center text-sm font-medium text-slate-700">
+   378→            <span className="hidden sm:inline">{formatDateIDLong(date)}</span>
+   379→            <span className="sm:hidden">{formatDateID(date)}</span>
+   380→          </span>
+   381→          <button
+   382→            onClick={() => setDate((d) => addDays(d, 1))}
+   383→            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-cyan-600 transition-colors hover:bg-cyan-50"
+   384→            aria-label="Hari berikutnya"
+   385→          >
+   386→            <ChevronRight className="h-4 w-4" />
+   387→          </button>
+   388→        </div>
+   389→
+   390→        {date !== today && (
+   391→          <Button
+   392→            variant="outline"
+   393→            size="sm"
+   394→            onClick={() => setDate(today)}
+   395→            className="h-10 gap-1.5 rounded-xl border-cyan-200 bg-cyan-50 text-cyan-700 hover:bg-cyan-100 hover:text-cyan-800"
+   396→          >
+   397→            <CalendarDays className="h-4 w-4" />
+   398→            Hari Ini
+   399→          </Button>
+   400→        )}
+   401→
+   402→        <div className="relative flex-1">
+   403→          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   404→          <Input
+   405→            value={search}
+   406→            onChange={(e) => setSearch(e.target.value)}
+   407→            placeholder="Cari nama atau NIS siswa…"
+   408→            className="h-10 rounded-xl border-border bg-background pl-10"
+   409→          />
+   410→          {search && (
+   411→            <button
+   412→              onClick={() => setSearch('')}
+   413→              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-muted p-1 text-slate-400 hover:text-slate-700"
+   414→              aria-label="Bersihkan pencarian"
+   415→            >
+   416→              <X className="h-3.5 w-3.5" />
+   417→            </button>
+   418→          )}
+   419→        </div>
+   420→
+   421→        <div className="flex shrink-0 gap-2">
+   422→          <Button
+   423→            variant="outline"
+   424→            size="sm"
+   425→            onClick={handleExport}
+   426→            className="h-10 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   427→          >
+   428→            <Download className="h-4 w-4" />
+   429→            <span className="hidden sm:inline">Ekspor CSV</span>
+   430→          </Button>
+   431→          <Button
+   432→            size="sm"
+   433→            onClick={handleSave}
+   434→            disabled={saveDisabled}
+   435→            className="h-10 gap-1.5 rounded-xl bg-cyan-600 text-white shadow-lg shadow-cyan-600/20 transition-all hover:-translate-y-0.5 hover:bg-cyan-700 hover:shadow-xl hover:shadow-cyan-600/30"
+   436→          >
+   437→            {saveMutation.isPending ? (
+   438→              <Loader2 className="h-4 w-4 animate-spin" />
+   439→            ) : (
+   440→              <Save className="h-4 w-4" />
+   441→            )}
+   442→            Simpan
+   443→          </Button>
+   444→        </div>
+   445→      </div>
+   446→
+   447→      {/* Ringkasan + aksi cepat */}
+   448→      <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+   449→        <div className="flex flex-wrap items-center gap-2">
+   450→          <Badge className="gap-1.5 rounded-lg bg-cyan-100 px-3 py-1.5 text-xs font-semibold text-cyan-700">
+   451→            <Users className="h-3.5 w-3.5" />
+   452→            {counts.total} siswa
+   453→          </Badge>
+   454→          <Badge className="gap-1.5 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+   455→            <CheckCircle2 className="h-3.5 w-3.5" />
+   456→            Hadir {counts.hadir}
+   457→          </Badge>
+   458→          <Badge className="gap-1.5 rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-700">
+   459→            <AlertTriangle className="h-3.5 w-3.5" />
+   460→            Sakit {counts.sakit}
+   461→          </Badge>
+   462→          <Badge className="gap-1.5 rounded-lg bg-sky-100 px-3 py-1.5 text-xs font-semibold text-sky-700">
+   463→            <Info className="h-3.5 w-3.5" />
+   464→            Izin {counts.izin}
+   465→          </Badge>
+   466→          <Badge className="gap-1.5 rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700">
+   467→            <XCircle className="h-3.5 w-3.5" />
+   468→            Alpha {counts.alpha}
+   469→          </Badge>
+   470→          <Badge className="rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-bold text-cyan-700">
+   471→            {counts.rate}% Kehadiran
+   472→          </Badge>
+   473→          {attendanceQ.data?.filled && (
+   474→            <Badge className="gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+   475→              <CheckCircle2 className="h-3.5 w-3.5" />
+   476→              Sudah diisi ✓
+   477→            </Badge>
+   478→          )}
+   479→          {dirty && (
+   480→            <HandwrittenText className="text-sm text-cyan-600">
+   481→              ada perubahan, jangan lupa disimpan ya!
+   482→            </HandwrittenText>
+   483→          )}
+   484→        </div>
+   485→        <Button
+   486→          size="sm"
+   487→          onClick={markAllPresent}
+   488→          disabled={!students.length}
+   489→          className="h-9 shrink-0 gap-1.5 rounded-xl border border-cyan-200 bg-cyan-50 text-cyan-700 shadow-none hover:bg-cyan-100 hover:text-cyan-800"
+   490→        >
+   491→          <CheckCheck className="h-4 w-4" />
+   492→          Tandai Semua Hadir
+   493→        </Button>
+   494→      </div>
+   495→
+   496→      {/* Daftar siswa */}
+   497→      {attendanceQ.isPending ? (
+   498→        <TableSkeleton rows={6} />
+   499→      ) : students.length === 0 ? (
+   500→        <EmptyState
+   501→          icon={ClipboardCheck}
+   502→          title="Belum ada siswa di kelas ini"
+   503→          desc="Pilih kelas lain atau tambahkan siswa terlebih dahulu lewat menu Buku Induk."
+   504→        />
+   505→      ) : filtered.length === 0 ? (
+   506→        <EmptyState
+   507→          icon={Search}
+   508→          title={`Tidak ada siswa yang cocok dengan "${search}"`}
+   509→          desc="Coba kata kunci lain atau bersihkan pencarian."
+   510→        />
+   511→      ) : (
+   512→        <>
+   513→          {/* Desktop table */}
+   514→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   515→            <table className="w-full text-sm">
+   516→              <thead>
+   517→                <tr className="border-b border-border bg-muted/50 text-left">
+   518→                  <th className="w-12 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">No</th>
+   519→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Siswa</th>
+   520→                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+   521→                    Kehadiran
+   522→                  </th>
+   523→                </tr>
+   524→              </thead>
+   525→              <tbody className="divide-y divide-border/60">
+   526→                {filtered.map((s, i) => (
+   527→                  <motion.tr
+   528→                    key={s.id}
+   529→                    variants={rowVariants}
+   530→                    initial="hidden"
+   531→                    animate="show"
+   532→                    transition={{ delay: i * 0.02 }}
+   533→                    className="transition-colors hover:bg-cyan-50/40"
+   534→                  >
+   535→                    <td className="px-5 py-3 text-sm font-medium text-cyan-700">{i + 1}</td>
+   536→                    <td className="px-3 py-3">
+   537→                      <div className="flex items-center gap-2.5">
+   538→                        <span
+   539→                          className={cn(
+   540→                            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
+   541→                            s.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700'
+   542→                          )}
+   543→                        >
+   544→                          {s.gender}
+   545→                        </span>
+   546→                        <div className="min-w-0">
+   547→                          <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   548→                          <p className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+   549→                            {s.nis}
+   550→                            {s.recorded && (
+   551→                              <span
+   552→                                className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"
+   553→                                title="Sudah terekam sebelumnya"
+   554→                              />
+   555→                            )}
+   556→                          </p>
+   557→                        </div>
+   558→                      </div>
+   559→                    </td>
+   560→                    <td className="px-5 py-3">
+   561→                      <div className="flex justify-end">
+   562→                        <StatusPillGroup
+   563→                          value={statusOf(s)}
+   564→                          onChange={(st) => setStatus(s.id, st)}
+   565→                        />
+   566→                      </div>
+   567→                    </td>
+   568→                  </motion.tr>
+   569→                ))}
+   570→              </tbody>
+   571→            </table>
+   572→          </div>
+   573→
+   574→          {/* Mobile cards */}
+   575→          <div className="space-y-2.5 md:hidden">
+   576→            {filtered.map((s, i) => (
+   577→              <motion.div
+   578→                key={s.id}
+   579→                variants={rowVariants}
+   580→                initial="hidden"
+   581→                animate="show"
+   582→                transition={{ delay: i * 0.03 }}
+   583→                className="rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm"
+   584→              >
+   585→                <div className="mb-3 flex items-center gap-3">
+   586→                  <span
+   587→                    className={cn(
+   588→                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+   589→                      s.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700'
+   590→                    )}
+   591→                  >
+   592→                    {s.gender}
+   593→                  </span>
+   594→                  <div className="min-w-0 flex-1">
+   595→                    <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   596→                    <p className="font-mono text-xs text-muted-foreground">{s.nis}</p>
+   597→                  </div>
+   598→                  {s.recorded && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />}
+   599→                </div>
+   600→                <StatusPillGroup
+   601→                  compact
+   602→                  value={statusOf(s)}
+   603→                  onChange={(st) => setStatus(s.id, st)}
+   604→                />
+   605→              </motion.div>
+   606→            ))}
+   607→          </div>
+   608→        </>
+   609→      )}
+   610→    </div>
+   611→  )
+   612→}
+   613→
+   614→/* ================= =================== ================= */
+   615→/* ============ TAB 2: REKAP BULANAN ================ */
+   616→/* ================= =================== ================= */
+   617→
+   618→function RecapBulananView() {
+   619→  const [month, setMonth] = useState(() => toISODate().slice(0, 7))
+   620→  const [classId, setClassId] = useState('')
+   621→  const [expandedId, setExpandedId] = useState<number | null>(null)
+   622→  const [search, setSearch] = useState('')
+   623→
+   624→  const classesQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<ClassItem[]>('/classes') })
+   625→  const effectiveClassId = classId || (classesQ.data?.length ? String(classesQ.data[0].id) : '')
+   626→  const activeClass = classesQ.data?.find((c) => String(c.id) === effectiveClassId)
+   627→
+   628→  const recapQ = useQuery({
+   629→    queryKey: ['attendance-recap', month, effectiveClassId],
+   630→    queryFn: () => apiGet<RecapResponse>(`/attendance/recap${qs({ month, classId: effectiveClassId })}`),
+   631→    enabled: !!effectiveClassId && /^\d{4}-\d{2}$/.test(month),
+   632→  })
+   633→
+   634→  const students = recapQ.data?.students ?? []
+   635→  const totals = recapQ.data?.totals
+   636→
+   637→  const filtered = useMemo(() => {
+   638→    const q = search.trim().toLowerCase()
+   639→    if (!q) return students
+   640→    return students.filter((s) => s.name.toLowerCase().includes(q) || s.nis.toLowerCase().includes(q))
+   641→  }, [students, search])
+   642→
+   643→  function exportSiswaCsv() {
+   644→    if (!filtered.length) {
+   645→      toast.info('Tidak ada data rekap untuk diekspor')
+   646→      return
+   647→    }
+   648→    downloadCSV(
+   649→      `rekap-hadir-kelas-${activeClass?.name ?? 'kelas'}-${month}.csv`,
+   650→      ['No', 'NIS', 'Nama Siswa', 'Hadir', 'Sakit', 'Izin', 'Alpha', 'Hari Terekam', '% Kehadiran'],
+   651→      filtered.map((s, i) => [
+   652→        i + 1, s.nis, s.name, s.hadir, s.sakit, s.izin, s.alpha, s.recorded,
+   653→        s.rate != null ? `${s.rate}%` : '-',
+   654→      ])
+   655→    )
+   656→    toast.success('Rekap bulanan per siswa diunduh!')
+   657→  }
+   658→
+   659→  function exportHarianCsv() {
+   660→    const days = recapQ.data?.daySummary ?? []
+   661→    if (!days.length) {
+   662→      toast.info('Belum ada absensi tercatat pada bulan ini')
+   663→      return
+   664→    }
+   665→    downloadCSV(
+   666→      `ringkasan-harian-kelas-${activeClass?.name ?? 'kelas'}-${month}.csv`,
+   667→      ['Tanggal', 'Hadir', 'Sakit', 'Izin', 'Alpha', 'Total Terekam'],
+   668→      days.map((d) => [formatDateID(d.date), d.hadir, d.sakit, d.izin, d.alpha, d.total])
+   669→    )
+   670→    toast.success('Ringkasan harian diunduh!')
+   671→  }
+   672→
+   673→  return (
+   674→    <div>
+   675→      {/* Filter: kelas + bulan + cari + ekspor */}
+   676→      <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm lg:flex-row lg:items-center">
+   677→        <Select value={effectiveClassId || undefined} onValueChange={setClassId}>
+   678→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background lg:w-[160px]">
+   679→            <SelectValue placeholder="Pilih Kelas" />
+   680→          </SelectTrigger>
+   681→          <SelectContent>
+   682→            {classesQ.data?.map((c) => (
+   683→              <SelectItem key={c.id} value={String(c.id)}>
+   684→                Kelas {c.name} ({c.studentCount})
+   685→              </SelectItem>
+   686→            ))}
+   687→          </SelectContent>
+   688→        </Select>
+   689→
+   690→        <div className="relative lg:w-[210px]">
+   691→          <CalendarRange className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   692→          <Input
+   693→            type="month"
+   694→            value={month}
+   695→            onChange={(e) => setMonth(e.target.value)}
+   696→            className="h-10 rounded-xl border-border bg-background pl-10"
+   697→            aria-label="Pilih bulan rekap"
+   698→          />
+   699→        </div>
+   700→
+   701→        <div className="relative flex-1">
+   702→          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   703→          <Input
+   704→            value={search}
+   705→            onChange={(e) => setSearch(e.target.value)}
+   706→            placeholder="Cari nama atau NIS siswa…"
+   707→            className="h-10 rounded-xl border-border bg-background pl-10"
+   708→          />
+   709→          {search && (
+   710→            <button
+   711→              onClick={() => setSearch('')}
+   712→              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-muted p-1 text-slate-400 hover:text-slate-700"
+   713→              aria-label="Bersihkan pencarian"
+   714→            >
+   715→              <X className="h-3.5 w-3.5" />
+   716→            </button>
+   717→          )}
+   718→        </div>
+   719→
+   720→        <div className="flex shrink-0 gap-2">
+   721→          <Button
+   722→            variant="outline"
+   723→            size="sm"
+   724→            onClick={exportSiswaCsv}
+   725→            className="h-10 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   726→          >
+   727→            <Download className="h-4 w-4" />
+   728→            <span className="hidden sm:inline">Rekap Siswa</span>
+   729→          </Button>
+   730→          <Button
+   731→            variant="outline"
+   732→            size="sm"
+   733→            onClick={exportHarianCsv}
+   734→            className="h-10 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   735→          >
+   736→            <Table2 className="h-4 w-4" />
+   737→            <span className="hidden sm:inline">Ringkasan Harian</span>
+   738→          </Button>
+   739→        </div>
+   740→      </div>
+   741→
+   742→      {/* Ringkasan bulan */}
+   743→      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm">
+   744→        <Badge className="gap-1.5 rounded-lg bg-cyan-100 px-3 py-1.5 text-xs font-semibold text-cyan-700">
+   745→          <CalendarRange className="h-3.5 w-3.5" />
+   746→          {monthLabel(month)} · Kelas {activeClass?.name ?? '—'}
+   747→        </Badge>
+   748→        <Badge className="gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+   749→          <Users className="h-3.5 w-3.5" />
+   750→          {students.length} siswa
+   751→        </Badge>
+   752→        {totals && (
+   753→          <>
+   754→            <Badge className="rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-bold text-cyan-700">
+   755→              {totals.recordedDays} hari terekam
+   756→            </Badge>
+   757→            <Badge className="gap-1.5 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+   758→              <CheckCircle2 className="h-3.5 w-3.5" />H {totals.hadir}
+   759→            </Badge>
+   760→            <Badge className="gap-1.5 rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-700">
+   761→              <AlertTriangle className="h-3.5 w-3.5" />S {totals.sakit}
+   762→            </Badge>
+   763→            <Badge className="gap-1.5 rounded-lg bg-sky-100 px-3 py-1.5 text-xs font-semibold text-sky-700">
+   764→              <Info className="h-3.5 w-3.5" />I {totals.izin}
+   765→            </Badge>
+   766→            <Badge className="gap-1.5 rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700">
+   767→              <XCircle className="h-3.5 w-3.5" />A {totals.alpha}
+   768→            </Badge>
+   769→            {totals.rate != null && (
+   770→              <Badge className="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-bold text-white">
+   771→                {totals.rate}% kehadiran
+   772→              </Badge>
+   773→            )}
+   774→          </>
+   775→        )}
+   776→      </div>
+   777→
+   778→      {/* Tabel rekap */}
+   779→      {recapQ.isPending ? (
+   780→        <TableSkeleton rows={6} />
+   781→      ) : !effectiveClassId ? (
+   782→        <EmptyState icon={ClipboardCheck} title="Belum ada kelas" desc="Tambahkan kelas terlebih dahulu di modul lain." />
+   783→      ) : students.length === 0 ? (
+   784→        <EmptyState
+   785→          icon={CalendarRange}
+   786→          title="Belum ada siswa di kelas ini"
+   787→          desc="Pilih kelas lain atau tambahkan siswa lewat Buku Induk."
+   788→        />
+   789→      ) : filtered.length === 0 ? (
+   790→        <EmptyState icon={Search} title={`Tidak ada siswa yang cocok dengan "${search}"`} desc="Coba kata kunci lain." />
+   791→      ) : (
+   792→        <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
+   793→          <div className="overflow-x-auto">
+   794→            <table className="w-full min-w-[760px] text-sm">
+   795→              <thead>
+   796→                <tr className="border-b border-border bg-muted/50 text-left">
+   797→                  <th className="w-10 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500"></th>
+   798→                  <th className="w-12 px-2 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">No</th>
+   799→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Siswa</th>
+   800→                  <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-emerald-700">Hadir</th>
+   801→                  <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-amber-700">Sakit</th>
+   802→                  <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-sky-700">Izin</th>
+   803→                  <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-rose-700">Alpha</th>
+   804→                  <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">Terekam</th>
+   805→                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">% Hadir</th>
+   806→                </tr>
+   807→              </thead>
+   808→              <tbody className="divide-y divide-border/60">
+   809→                {filtered.map((s, i) => {
+   810→                  const expanded = expandedId === s.id
+   811→                  return (
+   812→                    <Fragment key={s.id}>
+   813→                      <motion.tr
+   814→                        variants={rowVariants}
+   815→                        initial="hidden"
+   816→                        animate="show"
+   817→                        transition={{ delay: Math.min(i * 0.02, 0.3) }}
+   818→                        className={cn('transition-colors hover:bg-cyan-50/40', expanded && 'bg-cyan-50/30')}
+   819→                      >
+   820→                        <td className="px-4 py-3">
+   821→                          <button
+   822→                            onClick={() => setExpandedId(expanded ? null : s.id)}
+   823→                            disabled={!s.details.length}
+   824→                            className={cn(
+   825→                              'flex h-7 w-7 items-center justify-center rounded-lg transition-colors',
+   826→                              s.details.length ? 'text-cyan-600 hover:bg-cyan-100' : 'text-slate-300'
+   827→                            )}
+   828→                            aria-label={expanded ? 'Tutup detail' : 'Lihat detail kehadiran'}
+   829→                            aria-expanded={expanded}
+   830→                          >
+   831→                            <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} />
+   832→                          </button>
+   833→                        </td>
+   834→                        <td className="px-2 py-3 text-sm font-medium text-cyan-700">{i + 1}</td>
+   835→                        <td className="px-3 py-3">
+   836→                          <div className="flex items-center gap-2.5">
+   837→                            <span
+   838→                              className={cn(
+   839→                                'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
+   840→                                s.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700'
+   841→                              )}
+   842→                            >
+   843→                              {s.gender}
+   844→                            </span>
+   845→                          <div className="min-w-0">
+   846→                              <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   847→                              <p className="font-mono text-xs text-muted-foreground">{s.nis}</p>
+   848→                            </div>
+   849→                          </div>
+   850→                        </td>
+   851→                        <td className="px-3 py-3 text-center font-bold text-emerald-700">{s.hadir || '–'}</td>
+   852→                        <td className="px-3 py-3 text-center font-semibold text-amber-700">{s.sakit || '–'}</td>
+   853→                        <td className="px-3 py-3 text-center font-semibold text-sky-700">{s.izin || '–'}</td>
+   854→                        <td className="px-3 py-3 text-center font-semibold text-rose-700">{s.alpha || '–'}</td>
+   855→                        <td className="px-3 py-3 text-center text-slate-500">{s.recorded || '–'}</td>
+   856→                        <td className="px-4 py-3 text-right">
+   857→                          {s.rate != null ? (
+   858→                            <span
+   859→                              className={cn(
+   860→                                'inline-block rounded-lg px-2.5 py-1 text-xs font-bold',
+   861→                                s.rate >= 90
+   862→                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+   863→                                  : s.rate >= 75
+   864→                                    ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
+   865→                                    : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+   866→                              )}
+   867→                            >
+   868→                              {s.rate}%
+   869→                            </span>
+   870→                          ) : (
+   871→                            <span className="text-muted-foreground">—</span>
+   872→                          )}
+   873→                        </td>
+   874→                      </motion.tr>
+   875→                      {expanded && s.details.length > 0 && (
+   876→                        <tr className="bg-cyan-50/20">
+   877→                          <td colSpan={9} className="px-4 pb-4 pt-1">
+   878→                            <div className="flex flex-wrap gap-1.5 pl-10">
+   879→                              {s.details.map((d) => {
+   880→                                const opt = STATUS_OPTIONS.find((o) => o.key === d.status)
+   881→                                return (
+   882→                                  <span
+   883→                                    key={d.date}
+   884→                                    className={cn(
+   885→                                      'rounded-lg px-2.5 py-1 text-[11px] font-semibold ring-1',
+   886→                                      d.status === 'hadir'
+   887→                                        ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+   888→                                        : d.status === 'sakit'
+   889→                                          ? 'bg-amber-50 text-amber-700 ring-amber-200'
+   890→                                          : d.status === 'izin'
+   891→                                            ? 'bg-sky-50 text-sky-700 ring-sky-200'
+   892→                                            : 'bg-rose-50 text-rose-700 ring-rose-200'
+   893→                                    )}
+   894→                                  >
+   895→                                    {formatDateID(d.date)} · {opt?.label ?? d.status}
+   896→                                  </span>
+   897→                                )
+   898→                              })}
+   899→                            </div>
+   900→                          </td>
+   901→                        </tr>
+   902→                      )}
+   903→                    </Fragment>
+   904→                  )
+   905→                })}
+   906→              </tbody>
+   907→            </table>
+   908→          </div>
+   909→        </div>
+   910→      )}
+   911→
+   912→      {recapQ.data && recapQ.data.students.length > 0 && (recapQ.data.totals.recordedDays ?? 0) === 0 && (
+   913→        <p className="mt-3 rounded-xl bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground">
+   914→          Belum ada absensi tercatat pada {monthLabel(month)} — isi lewat tab Absensi Harian atau import daftar hadir.
+   915→        </p>
+   916→      )}
+   917→    </div>
+   918→  )
+   919→}
+   920→
+   921→/* ================= =================== ================= */
+   922→/* ============ TAB 3: IMPORT DAFTAR HADIR ========= */
+   923→/* ================= =================== ================= */
+   924→
+   925→function ImportAbsensiView() {
+   926→  const [month, setMonth] = useState(() => toISODate().slice(0, 7))
+   927→  const [classId, setClassId] = useState('')
+   928→  const [parsing, setParsing] = useState(false)
+   929→  const [parsed, setParsed] = useState<ParsedAttendanceImport | null>(null)
+   930→  const [importing, setImporting] = useState(false)
+   931→  const fileRef = useRef<HTMLInputElement>(null)
+   932→
+   933→  const classesQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<ClassItem[]>('/classes') })
+   934→  const effectiveClassId = classId || (classesQ.data?.length ? String(classesQ.data[0].id) : '')
+   935→  const activeClass = classesQ.data?.find((c) => String(c.id) === effectiveClassId)
+   936→
+   937→  /* daftar siswa kelas terpilih — untuk template & pengecekan NIS */
+   938→  const rosterQ = useQuery({
+   939→    queryKey: ['attendance-roster', effectiveClassId],
+   940→    queryFn: () => apiGet<AttendanceResponse>(`/attendance${qs({ classId: effectiveClassId })}`),
+   941→    enabled: !!effectiveClassId,
+   942→  })
+   943→
+   944→  const rosterNis = useMemo(() => new Set((rosterQ.data?.students ?? []).map((s) => s.nis)), [rosterQ.data])
+   945→  const unknownRows = useMemo(
+   946→    () => (parsed ? [...new Set(parsed.rows.filter((r) => !rosterNis.has(r.nis)).map((r) => r.nis))] : []),
+   947→    [parsed, rosterNis]
+   948→  )
+   949→
+   950→  const filledCount = useMemo(
+   951→    () => (parsed ? parsed.rows.reduce((a, r) => a + Object.keys(r.cells).length, 0) : 0),
+   952→    [parsed]
+   953→  )
+   954→
+   955→  function handleTemplate() {
+   956→    const students = rosterQ.data?.students ?? []
+   957→    if (!students.length) {
+   958→      toast.info('Belum ada siswa di kelas ini')
+   959→      return
+   960→    }
+   961→    const wb = buildAttendanceTemplate(
+   962→      students.map((s) => ({ nis: s.nis, name: s.name })),
+   963→      month,
+   964→      activeClass?.name ?? '—'
+   965→    )
+   966→    downloadWorkbook(wb, `template-daftar-hadir-kelas-${activeClass?.name ?? 'kelas'}-${month}.xlsx`)
+   967→    toast.success('Template daftar hadir diunduh', {
+   968→      description: `${students.length} siswa · ${monthLabel(month)} — isi H/S/I/A lalu unggah kembali.`,
+   969→    })
+   970→  }
+   971→
+   972→  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+   973→    const file = e.target.files?.[0]
+   974→    e.target.value = ''
+   975→    if (!file) return
+   976→    setParsing(true)
+   977→    try {
+   978→      const result = await parseAttendanceImport(file, month)
+   979→      if (!result.rows.length) {
+   980→        toast.info('Tidak ada isian absensi pada file', {
+   981→          description: 'Pastikan sel tanggal sudah diisi kode H/S/I/A.',
+   982→        })
+   983→        setParsed(null)
+   984→        return
+   985→      }
+   986→      setParsed(result)
+   987→      toast.success(`File terbaca: ${result.rows.length} siswa`, {
+   988→        description: `${result.rows.reduce((a, r) => a + Object.keys(r.cells).length, 0)} sel absensi terisi${result.invalid.length ? ` · ${result.invalid.length} sel tidak valid` : ''}.`,
+   989→      })
+   990→    } catch (err) {
+   991→      toast.error(err instanceof Error ? err.message : 'Gagal membaca file')
+   992→      setParsed(null)
+   993→    } finally {
+   994→      setParsing(false)
+   995→    }
+   996→  }
+   997→
+   998→  async function handleImport() {
+   999→    if (!parsed) return
+  1000→    const records = parsed.rows.flatMap((r) =>
+  1001→      Object.entries(r.cells).map(([date, status]) => ({ nis: r.nis, date, status }))
+  1002→    )
+  1003→    if (!records.length) {
+  1004→      toast.info('Tidak ada sel absensi untuk diimpor')
+  1005→      return
+  1006→    }
+  1007→    setImporting(true)
+  1008→    try {
+  1009→      const res = await apiPost<{ saved: number; skipped: number; errors: { nis: string; message: string }[]; total: number }>(
+  1010→        '/attendance/import',
+  1011→        { records }
+  1012→      )
+  1013→      if (res.saved > 0) {
+  1014→        toast.success(`Import daftar hadir berhasil: ${res.saved} sel absensi`, {
+  1015→          description: res.errors.length
+  1016→            ? `${res.errors.length} baris dilewati — periksa daftar masalah di bawah lalu ulangi bila perlu.`
+  1017→            : `Kelas ${activeClass?.name ?? ''} · ${monthLabel(month)}.`,
+  1018→        })
+  1019→      } else {
+  1020→        toast.error('Tidak ada data tersimpan', {
+  1021→          description: 'Semua baris gagal — periksa NIS & format tanggal pada file.',
+  1022→        })
+  1023→      }
+  1024→      if (!res.errors.length) setParsed(null)
+  1025→    } catch (err) {
+  1026→      toast.error(err instanceof Error ? err.message : 'Gagal mengimpor')
+  1027→    } finally {
+  1028→      setImporting(false)
+  1029→    }
+  1030→  }
+  1031→
+  1032→  return (
+  1033→    <div className="space-y-4">
+  1034→      {/* Langkah 1: pilih kelas & bulan → unduh template */}
+  1035→      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
+  1036→        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800">
+  1037→          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-cyan-600 text-[11px] font-bold text-white">1</span>
+  1038→          Unduh Template Daftar Hadir
+  1039→        </h3>
+  1040→        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+  1041→          Template berisi daftar siswa kelas terpilih + kolom tanggal satu bulan penuh. Isi kode
+  1042→          <b className="mx-1 text-slate-700">H</b>(hadir) /
+  1043→          <b className="mx-1 text-slate-700">S</b>(sakit) /
+  1044→          <b className="mx-1 text-slate-700">I</b>(izin) /
+  1045→          <b className="mx-1 text-slate-700">A</b>(tanpa keterangan), lalu unggah pada langkah 2.
+  1046→        </p>
+  1047→        <div className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+  1048→          <Select value={effectiveClassId || undefined} onValueChange={setClassId}>
+  1049→            <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[170px]">
+  1050→              <SelectValue placeholder="Pilih Kelas" />
+  1051→            </SelectTrigger>
+  1052→            <SelectContent>
+  1053→              {classesQ.data?.map((c) => (
+  1054→                <SelectItem key={c.id} value={String(c.id)}>
+  1055→                  Kelas {c.name} ({c.studentCount})
+  1056→                </SelectItem>
+  1057→              ))}
+  1058→            </SelectContent>
+  1059→          </Select>
+  1060→          <div className="relative sm:w-[210px]">
+  1061→            <CalendarRange className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+  1062→            <Input
+  1063→              type="month"
+  1064→              value={month}
+  1065→              onChange={(e) => {
+  1066→                setMonth(e.target.value)
+  1067→                setParsed(null)
+  1068→              }}
+  1069→              className="h-10 rounded-xl border-border bg-background pl-10"
+  1070→              aria-label="Pilih bulan daftar hadir"
+  1071→            />
+  1072→          </div>
+  1073→          <Button
+  1074→            onClick={handleTemplate}
+  1075→            disabled={rosterQ.isPending || !(rosterQ.data?.students.length)}
+  1076→            className="h-10 gap-1.5 rounded-xl bg-cyan-600 text-white shadow-lg shadow-cyan-600/25 hover:bg-cyan-700"
+  1077→          >
+  1078→            {rosterQ.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+  1079→            Unduh Template
+  1080→          </Button>
+  1081→        </div>
+  1082→      </div>
+  1083→
+  1084→      {/* Langkah 2: unggah file terisi */}
+  1085→      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
+  1086→        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800">
+  1087→          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-cyan-600 text-[11px] font-bold text-white">2</span>
+  1088→          Unggah File Daftar Hadir
+  1089→        </h3>
+  1090→        <input
+  1091→          ref={fileRef}
+  1092→          type="file"
+  1093→          accept=".xlsx,.xls,.csv"
+  1094→          className="hidden"
+  1095→          onChange={handleFile}
+  1096→          aria-label="Pilih file daftar hadir"
+  1097→        />
+  1098→        <div className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+  1099→          <Button
+  1100→            variant="outline"
+  1101→            onClick={() => fileRef.current?.click()}
+  1102→            disabled={parsing}
+  1103→            className="h-10 gap-1.5 rounded-xl border-cyan-200 bg-cyan-50 text-cyan-700 hover:bg-cyan-100"
+  1104→          >
+  1105→            {parsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+  1106→            Pilih File (.xlsx / .csv)
+  1107→          </Button>
+  1108→          {parsed && (
+  1109→            <Button
+  1110→              variant="ghost"
+  1111→              size="sm"
+  1112→              onClick={() => setParsed(null)}
+  1113→              className="h-9 rounded-xl text-muted-foreground hover:text-slate-700"
+  1114→            >
+  1115→              <X className="h-3.5 w-3.5" /> Bersihkan hasil baca
+  1116→            </Button>
+  1117→          )}
+  1118→          <p className="text-xs text-muted-foreground">
+  1119→            Menerima file hasil template — kolom kosong tidak mengubah absensi lama.
+  1120→          </p>
+  1121→        </div>
+  1122→      </div>
+  1123→
+  1124→      {/* Langkah 3: pratinjau & impor */}
+  1125→      {parsed && (
+  1126→        <motion.div
+  1127→          initial={{ opacity: 0, y: 8 }}
+  1128→          animate={{ opacity: 1, y: 0 }}
+  1129→          className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm"
+  1130→        >
+  1131→          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
+  1132→            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800">
+  1133→              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-cyan-600 text-[11px] font-bold text-white">3</span>
+  1134→              Pratinjau &amp; Import
+  1135→            </h3>
+  1136→            <div className="flex flex-wrap items-center gap-1.5">
+  1137→              <Badge className="gap-1 rounded-lg bg-cyan-100 px-3 py-1.5 text-xs font-semibold text-cyan-700">
+  1138→                <Users className="h-3.5 w-3.5" />{parsed.rows.length} siswa
+  1139→              </Badge>
+  1140→              <Badge className="gap-1 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+  1141→                <CheckCircle2 className="h-3.5 w-3.5" />{filledCount} sel terisi
+  1142→              </Badge>
+  1143→              {parsed.invalid.length > 0 && (
+  1144→                <Badge className="gap-1 rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700">
+  1145→                  <XCircle className="h-3.5 w-3.5" />{parsed.invalid.length} tak valid
+  1146→                </Badge>
+  1147→              )}
+  1148→            </div>
+  1149→          </div>
+  1150→
+  1151→          {/* tabel pratinjau: siswa × tanggal */}
+  1152→          <div className="max-h-96 overflow-auto rounded-xl border border-border/70">
+  1153→            <table className="w-full min-w-max border-collapse text-sm">
+  1154→              <thead className="sticky top-0 z-10">
+  1155→                <tr className="bg-muted/90 backdrop-blur">
+  1156→                  <th className="sticky left-0 z-20 min-w-[150px] bg-muted/95 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 backdrop-blur">
+  1157→                    Siswa
+  1158→                  </th>
+  1159→                  {parsed.dates.map((d) => (
+  1160→                    <th key={d} className="min-w-[34px] px-1 py-2 text-center text-[10px] font-semibold text-slate-500">
+  1161→                      {d.slice(8)}
+  1162→                    </th>
+  1163→                  ))}
+  1164→                </tr>
+  1165→              </thead>
+  1166→              <tbody className="divide-y divide-border/60">
+  1167→                {parsed.rows.map((r) => (
+  1168→                  <tr key={r.nis} className="hover:bg-cyan-50/40">
+  1169→                    <td className="sticky left-0 z-10 bg-card px-3 py-1.5">
+  1170→                      <p className="truncate text-xs font-semibold text-slate-800">
+  1171→                        {r.name || <span className="text-muted-foreground">(tanpa nama)</span>}
+  1172→                      </p>
+  1173→                      <p className="font-mono text-[10px] text-muted-foreground">{r.nis}</p>
+  1174→                    </td>
+  1175→                    {parsed.dates.map((d) => {
+  1176→                      const code = r.cells[d]
+  1177→                      return (
+  1178→                        <td key={d} className="px-1 py-1.5 text-center">
+  1179→                          {code ? (
+  1180→                            <span
+  1181→                              className={cn(
+  1182→                                'inline-flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold',
+  1183→                                code === 'H'
+  1184→                                  ? 'bg-emerald-100 text-emerald-700'
+  1185→                                  : code === 'S'
+  1186→                                    ? 'bg-amber-100 text-amber-700'
+  1187→                                    : code === 'I'
+  1188→                                      ? 'bg-sky-100 text-sky-700'
+  1189→                                      : 'bg-rose-100 text-rose-700'
+  1190→                              )}
+  1191→                              title={`${d}: ${code}`}
+  1192→                            >
+  1193→                              {code}
+  1194→                            </span>
+  1195→                          ) : (
+  1196→                            <span className="text-slate-300">·</span>
+  1197→                          )}
+  1198→                        </td>
+  1199→                      )
+  1200→                    })}
+  1201→                  </tr>
+  1202→                ))}
+  1203→              </tbody>
+  1204→            </table>
+  1205→          </div>
+  1206→
+  1207→          {/* masalah: kode tak valid & NIS tak dikenal */}
+  1208→          {(parsed.invalid.length > 0 || unknownRows.length > 0) && (
+  1209→            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50/70 p-3.5">
+  1210→              <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-800">
+  1211→                <AlertTriangle className="h-3.5 w-3.5" /> Perlu diperhatikan ({parsed.invalid.length + unknownRows.length})
+  1212→              </p>
+  1213→              <ul className="mt-1.5 max-h-28 space-y-0.5 overflow-y-auto text-[11px] leading-relaxed text-rose-700">
+  1214→                {unknownRows.slice(0, 6).map((nis) => (
+  1215→                  <li key={nis}>NIS {nis} tidak ada di kelas ini / Buku Induk — baris tetap dikirim, server akan memeriksa ulang.</li>
+  1216→                ))}
+  1217→                {parsed.invalid.slice(0, 10).map((v, i) => (
+  1218→                  <li key={`${v.nis}-${v.date}-${i}`}>
+  1219→                    {v.nis} · {v.date}: kode &quot;{v.raw}&quot; tidak dikenali — sel dilewati.
+  1220→                  </li>
+  1221→                ))}
+  1222→                {parsed.invalid.length > 10 && <li>… dan {parsed.invalid.length - 10} sel lainnya.</li>}
+  1223→              </ul>
+  1224→            </div>
+  1225→          )}
+  1226→
+  1227→          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+  1228→            <Button variant="outline" onClick={() => setParsed(null)} className="h-10 rounded-xl">
+  1229→              Batal
+  1230→            </Button>
+  1231→            <Button
+  1232→              onClick={handleImport}
+  1233→              disabled={importing || filledCount === 0}
+  1234→              className="h-10 gap-1.5 rounded-xl bg-cyan-600 text-white shadow-lg shadow-cyan-600/25 hover:bg-cyan-700"
+  1235→            >
+  1236→              {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+  1237→              Import {filledCount} Sel Absensi
+  1238→            </Button>
+  1239→          </div>
+  1240→        </motion.div>
+  1241→      )}
+  1242→
+  1243→      {!parsed && (
+  1244→        <p className="rounded-xl bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground">
+  1245→          Alur import: unduh template → isi kode absensi per tanggal → unggah → periksa pratinjau → import.
+  1246→          Sel yang dikosongkan <b>tidak</b> mengubah absensi yang sudah tersimpan.
+  1247→        </p>
+  1248→      )}
+  1249→    </div>
+  1250→  )
+  1251→}
+  1252→
+  1253→/* ---------------- small local components ---------------- */
+  1254→
+  1255→function StatusPillGroup({
+  1256→  value,
+  1257→  onChange,
+  1258→  compact = false,
+  1259→}: {
+  1260→  value: AttendanceStatus
+  1261→  onChange: (s: AttendanceStatus) => void
+  1262→  compact?: boolean
+  1263→}) {
+  1264→  return (
+  1265→    <div className={cn('flex gap-1.5', compact && 'grid grid-cols-4')}>
+  1266→      {STATUS_OPTIONS.map((o) => {
+  1267→        const active = value === o.key
+  1268→        return (
+  1269→          <button
+  1270→            key={o.key}
+  1271→            type="button"
+  1272→            onClick={() => onChange(o.key)}
+  1273→            aria-pressed={active}
+  1274→            className={cn(
+  1275→              'rounded-lg text-xs font-semibold transition-all duration-150',
+  1276→              compact ? 'min-h-[42px] w-full py-2' : 'w-[76px] py-2',
+  1277→              active ? o.active : o.inactive
+  1278→            )}
+  1279→          >
+  1280→            {o.label}
+  1281→          </button>
+  1282→        )
+  1283→      })}
+  1284→    </div>
+  1285→  )
+  1286→}
+  1287→

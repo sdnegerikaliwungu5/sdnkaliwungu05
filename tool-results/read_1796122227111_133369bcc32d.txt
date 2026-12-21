@@ -1,0 +1,683 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useMemo, useState } from 'react'
+     4→import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+     5→import { motion } from 'framer-motion'
+     6→import {
+     7→  Plus,
+     8→  Search,
+     9→  GraduationCap,
+    10→  Pencil,
+    11→  Trash2,
+    12→  Download,
+    13→  Loader2,
+    14→  Users,
+    15→  Mars,
+    16→  Venus,
+    17→  Phone,
+    18→  MapPin,
+    19→  Cake,
+    20→  UserRound,
+    21→  X,
+    22→} from 'lucide-react'
+    23→import { toast } from 'sonner'
+    24→import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+    25→import { useFocusStore } from '@/lib/focus-store'
+    26→import { useDebounced } from '@/hooks/use-debounced'
+    27→import { avatarColor, downloadCSV, formatDateID, getInitials } from '@/lib/format'
+    28→import { PageHeader } from '@/components/shared/page-header'
+    29→import { StatRow } from '@/components/shared/stat-card'
+    30→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    31→import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+    32→import { Button } from '@/components/ui/button'
+    33→import { Input } from '@/components/ui/input'
+    34→import { Label } from '@/components/ui/label'
+    35→import { Badge } from '@/components/ui/badge'
+    36→import { Textarea } from '@/components/ui/textarea'
+    37→import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+    38→import {
+    39→  Dialog,
+    40→  DialogContent,
+    41→  DialogHeader,
+    42→  DialogTitle,
+    43→} from '@/components/ui/dialog'
+    44→import {
+    45→  Select,
+    46→  SelectContent,
+    47→  SelectItem,
+    48→  SelectTrigger,
+    49→  SelectValue,
+    50→} from '@/components/ui/select'
+    51→import { cn } from '@/lib/utils'
+    52→
+    53→/* ---------------- types & api ---------------- */
+    54→
+    55→interface Student {
+    56→  id: number
+    57→  nis: string
+    58→  nisn: string | null
+    59→  name: string
+    60→  gender: string
+    61→  classId: number | null
+    62→  birthPlace: string | null
+    63→  birthDate: string | null
+    64→  address: string | null
+    65→  parentName: string | null
+    66→  parentPhone: string | null
+    67→  status: string
+    68→  classroom?: { name: string } | null
+    69→}
+    70→
+    71→interface ClassItem {
+    72→  id: number
+    73→  name: string
+    74→  level: number
+    75→  studentCount: number
+    76→}
+    77→
+    78→interface StudentsResponse {
+    79→  data: Student[]
+    80→  total: number
+    81→  page: number
+    82→  perPage: number
+    83→  totalPages: number
+    84→}
+    85→
+    86→const EMPTY_FORM = {
+    87→  name: '',
+    88→  nis: '',
+    89→  nisn: '',
+    90→  gender: 'L',
+    91→  classId: '',
+    92→  birthPlace: '',
+    93→  birthDate: '',
+    94→  address: '',
+    95→  parentName: '',
+    96→  parentPhone: '',
+    97→  status: 'Aktif',
+    98→}
+    99→
+   100→type StudentForm = typeof EMPTY_FORM
+   101→
+   102→const rowVariants = {
+   103→  hidden: { opacity: 0, y: 6 },
+   104→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   105→}
+   106→
+   107→/* ---------------- workspace ---------------- */
+   108→
+   109→export function StudentDataWorkspace() {
+   110→  const queryClient = useQueryClient()
+   111→  const takeStudentFocus = useFocusStore((s) => s.takeStudentFocus)
+   112→
+   113→  // filters
+   114→  const [q, setQ] = useState('')
+   115→  const debouncedQ = useDebounced(q)
+   116→  const [classFilter, setClassFilter] = useState('all')
+   117→  const [statusFilter, setStatusFilter] = useState('Aktif')
+   118→  const [page, setPage] = useState(1)
+   119→
+   120→  // ui state
+   121→  const [formOpen, setFormOpen] = useState(false)
+   122→  const [editing, setEditing] = useState<Student | null>(null)
+   123→  const [form, setForm] = useState<StudentForm>(EMPTY_FORM)
+   124→  const [saving, setSaving] = useState(false)
+   125→  const [detail, setDetail] = useState<Student | null>(null)
+   126→  const [confirmDelete, setConfirmDelete] = useState<Student | null>(null)
+   127→  const [deleting, setDeleting] = useState(false)
+   128→
+   129→  const params = qs({ q: debouncedQ, classId: classFilter, status: statusFilter, page, perPage: 10 })
+   130→  const studentsQ = useQuery({
+   131→    queryKey: ['students', debouncedQ, classFilter, statusFilter, page],
+   132→    queryFn: () => apiGet<StudentsResponse>(`/students${params}`),
+   133→    placeholderData: (prev) => prev,
+   134→  })
+   135→  const classesQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<ClassItem[]>('/classes') })
+   136→
+   137→  const students = studentsQ.data?.data ?? []
+   138→
+   139→  // reset page when filters change
+   140→  useEffect(() => {
+   141→    setPage(1)
+   142→  }, [debouncedQ, classFilter, statusFilter])
+   143→
+   144→  // palette focus → open detail
+   145→  useEffect(() => {
+   146→    const id = takeStudentFocus()
+   147→    if (id && students.length) {
+   148→      const s = students.find((x) => x.id === id)
+   149→      if (s) setDetail(s)
+   150→    }
+   151→
+   152→  }, [studentsQ.isSuccess])
+   153→
+   154→  /* ---- form helpers ---- */
+   155→  function openCreate() {
+   156→    setEditing(null)
+   157→    setForm(EMPTY_FORM)
+   158→    setFormOpen(true)
+   159→  }
+   160→
+   161→  function openEdit(s: Student) {
+   162→    setEditing(s)
+   163→    setForm({
+   164→      name: s.name,
+   165→      nis: s.nis,
+   166→      nisn: s.nisn ?? '',
+   167→      gender: s.gender,
+   168→      classId: s.classId ? String(s.classId) : '',
+   169→      birthPlace: s.birthPlace ?? '',
+   170→      birthDate: s.birthDate ?? '',
+   171→      address: s.address ?? '',
+   172→      parentName: s.parentName ?? '',
+   173→      parentPhone: s.parentPhone ?? '',
+   174→      status: s.status,
+   175→    })
+   176→    setFormOpen(true)
+   177→  }
+   178→
+   179→  async function handleSave() {
+   180→    if (!form.name.trim() || !form.nis.trim()) {
+   181→      toast.error('Nama dan NIS wajib diisi')
+   182→      return
+   183→    }
+   184→    if (!form.classId) {
+   185→      toast.error('Pilih kelas terlebih dahulu')
+   186→      return
+   187→    }
+   188→    setSaving(true)
+   189→    try {
+   190→      const payload = { ...form, classId: Number(form.classId) }
+   191→      if (editing) {
+   192→        await apiPatch(`/students/${editing.id}`, payload)
+   193→        toast.success('Data siswa diperbarui', { description: `${form.name} — kelas ${classesQ.data?.find((c) => String(c.id) === form.classId)?.name ?? ''}` })
+   194→      } else {
+   195→        await apiPost('/students', payload)
+   196→        toast.success('Siswa baru ditambahkan', { description: `${form.name} bergabung ke ${classesQ.data?.find((c) => String(c.id) === form.classId)?.name ?? ''}` })
+   197→      }
+   198→      setFormOpen(false)
+   199→      queryClient.invalidateQueries({ queryKey: ['students'] })
+   200→      queryClient.invalidateQueries({ queryKey: ['classes'] })
+   201→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   202→    } catch (e) {
+   203→      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
+   204→    } finally {
+   205→      setSaving(false)
+   206→    }
+   207→  }
+   208→
+   209→  async function handleDelete() {
+   210→    if (!confirmDelete) return
+   211→    setDeleting(true)
+   212→    try {
+   213→      await apiDelete(`/students/${confirmDelete.id}`)
+   214→      toast.success('Data siswa dihapus', { description: confirmDelete.name })
+   215→      setConfirmDelete(null)
+   216→      setDetail(null)
+   217→      queryClient.invalidateQueries({ queryKey: ['students'] })
+   218→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   219→    } catch (e) {
+   220→      toast.error(e instanceof Error ? e.message : 'Gagal menghapus')
+   221→    } finally {
+   222→      setDeleting(false)
+   223→    }
+   224→  }
+   225→
+   226→  function handleExport() {
+   227→    const all = students
+   228→    if (!all.length) {
+   229→      toast.info('Tidak ada data untuk diekspor')
+   230→      return
+   231→    }
+   232→    downloadCSV(
+   233→      `data-siswa-${new Date().toISOString().slice(0, 10)}.csv`,
+   234→      ['NIS', 'NISN', 'Nama', 'JK', 'Kelas', 'Tempat Lahir', 'Tanggal Lahir', 'Alamat', 'Orang Tua', 'No. Telp', 'Status'],
+   235→      all.map((s) => [
+   236→        s.nis, s.nisn ?? '', s.name, s.gender, s.classroom?.name ?? '-',
+   237→        s.birthPlace ?? '', s.birthDate ?? '', s.address ?? '',
+   238→        s.parentName ?? '', s.parentPhone ?? '', s.status,
+   239→      ])
+   240→    )
+   241→    toast.success('File CSV berhasil diunduh!')
+   242→  }
+   243→
+   244→  const stats = useMemo(() => {
+   245→    const all = studentsQ.data?.data ?? []
+   246→    return {
+   247→      total: studentsQ.data?.total ?? 0,
+   248→      boys: all.filter((s) => s.gender === 'L').length,
+   249→      girls: all.filter((s) => s.gender === 'P').length,
+   250→    }
+   251→  }, [studentsQ.data])
+   252→
+   253→  const totalPages = studentsQ.data?.totalPages ?? 1
+   254→
+   255→  return (
+   256→    <div>
+   257→      <PageHeader moduleKey="students" subtitle="Kelola profil lengkap seluruh siswa sekolah">
+   258→        <Button
+   259→          variant="outline"
+   260→          size="sm"
+   261→          onClick={handleExport}
+   262→          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   263→        >
+   264→          <Download className="h-4 w-4" />
+   265→          <span className="hidden sm:inline">Ekspor CSV</span>
+   266→        </Button>
+   267→        <Button
+   268→          size="sm"
+   269→          onClick={openCreate}
+   270→          className="h-9 gap-1.5 rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/25 transition-all hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/30"
+   271→        >
+   272→          <Plus className="h-4 w-4" />
+   273→          Tambah Siswa
+   274→        </Button>
+   275→      </PageHeader>
+   276→
+   277→      {/* Stats */}
+   278→      <StatRow
+   279→        items={[
+   280→          { label: 'Total Siswa', value: stats.total, sub: statusFilter === 'Aktif' ? 'siswa aktif' : `filter: ${statusFilter}`, icon: Users, chip: 'bg-blue-100 text-blue-700' },
+   281→          { label: 'Laki-laki', value: stats.boys, sub: 'pada halaman ini', icon: Mars, chip: 'bg-sky-100 text-sky-700' },
+   282→          { label: 'Perempuan', value: stats.girls, sub: 'pada halaman ini', icon: Venus, chip: 'bg-pink-100 text-pink-700' },
+   283→          { label: 'Kelas Terdata', value: classesQ.data?.length ?? '…', sub: 'rombel aktif', icon: GraduationCap, chip: 'bg-brand-100 text-brand-700' },
+   284→        ]}
+   285→      />
+   286→
+   287→      {/* Filter bar */}
+   288→      <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   289→        <div className="relative flex-1">
+   290→          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   291→          <Input
+   292→            value={q}
+   293→            onChange={(e) => setQ(e.target.value)}
+   294→            placeholder="Cari nama, NIS, NISN, atau orang tua…"
+   295→            className="h-10 rounded-xl border-border bg-background pl-10"
+   296→          />
+   297→          {q && (
+   298→            <button
+   299→              onClick={() => setQ('')}
+   300→              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-muted p-1 text-slate-400 hover:text-slate-700"
+   301→              aria-label="Bersihkan pencarian"
+   302→            >
+   303→              <X className="h-3.5 w-3.5" />
+   304→            </button>
+   305→          )}
+   306→        </div>
+   307→        <Select value={classFilter} onValueChange={setClassFilter}>
+   308→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[150px]">
+   309→            <SelectValue placeholder="Semua Kelas" />
+   310→          </SelectTrigger>
+   311→          <SelectContent>
+   312→            <SelectItem value="all">Semua Kelas</SelectItem>
+   313→            {classesQ.data?.map((c) => (
+   314→              <SelectItem key={c.id} value={String(c.id)}>
+   315→                Kelas {c.name} ({c.studentCount})
+   316→              </SelectItem>
+   317→            ))}
+   318→          </SelectContent>
+   319→        </Select>
+   320→        <Select value={statusFilter} onValueChange={setStatusFilter}>
+   321→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[140px]">
+   322→            <SelectValue placeholder="Status" />
+   323→          </SelectTrigger>
+   324→          <SelectContent>
+   325→            <SelectItem value="Aktif">Aktif</SelectItem>
+   326→            <SelectItem value="Lulus">Lulus</SelectItem>
+   327→            <SelectItem value="Pindah">Pindah</SelectItem>
+   328→            <SelectItem value="Keluar">Keluar</SelectItem>
+   329→            <SelectItem value="all">Semua Status</SelectItem>
+   330→          </SelectContent>
+   331→        </Select>
+   332→      </div>
+   333→
+   334→      {/* Content */}
+   335→      {studentsQ.isLoading ? (
+   336→        <TableSkeleton rows={6} />
+   337→      ) : students.length === 0 ? (
+   338→        <EmptyState
+   339→          icon={GraduationCap}
+   340→          title={debouncedQ ? `Tidak ada siswa yang cocok dengan "${debouncedQ}"` : 'Belum ada data siswa'}
+   341→          desc={debouncedQ ? 'Coba kata kunci lain atau ubah filter.' : 'Mulai dengan menambahkan siswa pertama Anda.'}
+   342→          action={
+   343→            !debouncedQ ? (
+   344→              <Button onClick={openCreate} className="gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700">
+   345→                <Plus className="h-4 w-4" /> Tambah Siswa
+   346→              </Button>
+   347→            ) : undefined
+   348→          }
+   349→        />
+   350→      ) : (
+   351→        <>
+   352→          {/* Desktop table */}
+   353→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   354→            <table className="w-full text-sm">
+   355→              <thead>
+   356→                <tr className="border-b border-border bg-muted/50 text-left">
+   357→                  <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Siswa</th>
+   358→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">JK</th>
+   359→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Kelas</th>
+   360→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Orang Tua</th>
+   361→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+   362→                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   363→                </tr>
+   364→              </thead>
+   365→              <tbody className="divide-y divide-border/60">
+   366→                {students.map((s, i) => (
+   367→                  <motion.tr
+   368→                    key={s.id}
+   369→                    variants={rowVariants}
+   370→                    initial="hidden"
+   371→                    animate="show"
+   372→                    transition={{ delay: i * 0.02 }}
+   373→                    className="cursor-pointer transition-colors hover:bg-blue-50/40"
+   374→                    onClick={() => setDetail(s)}
+   375→                  >
+   376→                    <td className="px-5 py-3">
+   377→                      <div className="flex items-center gap-3">
+   378→                        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white', avatarColor(s.name))}>
+   379→                          {getInitials(s.name)}
+   380→                        </span>
+   381→                        <div className="min-w-0">
+   382→                          <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   383→                          <p className="font-mono text-xs text-muted-foreground">{s.nis}</p>
+   384→                        </div>
+   385→                      </div>
+   386→                    </td>
+   387→                    <td className="px-3 py-3">
+   388→                      <span className={cn('inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold', s.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700')}>
+   389→                        {s.gender}
+   390→                      </span>
+   391→                    </td>
+   392→                    <td className="px-3 py-3">
+   393→                      <Badge variant="secondary" className="rounded-lg bg-blue-50 font-medium text-blue-700">
+   394→                        {s.classroom?.name ?? '-'}
+   395→                      </Badge>
+   396→                    </td>
+   397→                    <td className="px-3 py-3">
+   398→                      <p className="max-w-[180px] truncate text-slate-700">{s.parentName ?? '-'}</p>
+   399→                      <p className="text-xs text-muted-foreground">{s.parentPhone ?? ''}</p>
+   400→                    </td>
+   401→                    <td className="px-3 py-3">
+   402→                      <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold', s.status === 'Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600')}>
+   403→                        {s.status}
+   404→                      </span>
+   405→                    </td>
+   406→                    <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+   407→                      <div className="flex items-center justify-end gap-1">
+   408→                        <button
+   409→                          onClick={() => openEdit(s)}
+   410→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-blue-50 hover:text-blue-600"
+   411→                          title="Edit"
+   412→                        >
+   413→                          <Pencil className="h-4 w-4" />
+   414→                        </button>
+   415→                        <button
+   416→                          onClick={() => setConfirmDelete(s)}
+   417→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   418→                          title="Hapus"
+   419→                        >
+   420→                          <Trash2 className="h-4 w-4" />
+   421→                        </button>
+   422→                      </div>
+   423→                    </td>
+   424→                  </motion.tr>
+   425→                ))}
+   426→              </tbody>
+   427→            </table>
+   428→          </div>
+   429→
+   430→          {/* Mobile cards */}
+   431→          <div className="space-y-2.5 md:hidden">
+   432→            {students.map((s, i) => (
+   433→              <motion.button
+   434→                key={s.id}
+   435→                variants={rowVariants}
+   436→                initial="hidden"
+   437→                animate="show"
+   438→                transition={{ delay: i * 0.03 }}
+   439→                onClick={() => setDetail(s)}
+   440→                className="w-full rounded-2xl border border-border/70 bg-card p-4 text-left shadow-sm transition-colors hover:bg-blue-50/40"
+   441→              >
+   442→                <div className="flex items-center gap-3">
+   443→                  <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white', avatarColor(s.name))}>
+   444→                    {getInitials(s.name)}
+   445→                  </span>
+   446→                  <div className="min-w-0 flex-1">
+   447→                    <p className="truncate font-semibold text-slate-800">{s.name}</p>
+   448→                    <p className="font-mono text-xs text-muted-foreground">
+   449→                      {s.nis} · {s.classroom?.name ?? '-'}
+   450→                    </p>
+   451→                  </div>
+   452→                  <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', s.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700')}>
+   453→                    {s.gender}
+   454→                  </span>
+   455→                </div>
+   456→                <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5">
+   457→                  <span className="truncate text-xs text-muted-foreground">
+   458→                    Ortu: {s.parentName ?? '-'}
+   459→                  </span>
+   460→                  <span
+   461→                    className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold', s.status === 'Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600')}
+   462→                    onClick={(e) => e.stopPropagation()}
+   463→                  >
+   464→                    {s.status}
+   465→                  </span>
+   466→                </div>
+   467→              </motion.button>
+   468→            ))}
+   469→          </div>
+   470→
+   471→          {/* Pagination */}
+   472→          {totalPages > 1 && (
+   473→            <div className="mt-4 flex items-center justify-between text-sm">
+   474→              <p className="text-muted-foreground">
+   475→                Halaman <span className="font-semibold text-slate-700">{page}</span> dari {totalPages} ·{' '}
+   476→                {studentsQ.data?.total ?? 0} siswa
+   477→              </p>
+   478→              <div className="flex gap-1.5">
+   479→                <Button
+   480→                  variant="outline"
+   481→                  size="sm"
+   482→                  disabled={page <= 1}
+   483→                  onClick={() => setPage((p) => p - 1)}
+   484→                  className="h-8 rounded-lg border-border"
+   485→                >
+   486→                  Sebelumnya
+   487→                </Button>
+   488→                <Button
+   489→                  variant="outline"
+   490→                  size="sm"
+   491→                  disabled={page >= totalPages}
+   492→                  onClick={() => setPage((p) => p + 1)}
+   493→                  className="h-8 rounded-lg border-border"
+   494→                >
+   495→                  Berikutnya
+   496→                </Button>
+   497→              </div>
+   498→            </div>
+   499→          )}
+   500→        </>
+   501→      )}
+   502→
+   503→      {/* Create/Edit dialog */}
+   504→      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+   505→        <DialogContent aria-describedby={undefined} className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl">
+   506→          <DialogHeader className="text-left">
+   507→            <DialogTitle className="flex items-center gap-2 text-lg">
+   508→              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+   509→                <UserRound className="h-4.5 w-4.5" />
+   510→              </span>
+   511→              {editing ? 'Edit Data Siswa' : 'Tambah Siswa Baru'}
+   512→            </DialogTitle>
+   513→          </DialogHeader>
+   514→          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   515→            <Field label="Nama Lengkap *" className="sm:col-span-2">
+   516→              <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="cth. Ahmad Faizal" className="h-10 rounded-xl" />
+   517→            </Field>
+   518→            <Field label="NIS *">
+   519→              <Input value={form.nis} onChange={(e) => setForm((f) => ({ ...f, nis: e.target.value }))} placeholder="cth. 2024049" className="h-10 rounded-xl" />
+   520→            </Field>
+   521→            <Field label="NISN">
+   522→              <Input value={form.nisn} onChange={(e) => setForm((f) => ({ ...f, nisn: e.target.value }))} placeholder="10 digit" className="h-10 rounded-xl" />
+   523→            </Field>
+   524→            <Field label="Jenis Kelamin *">
+   525→              <Select value={form.gender} onValueChange={(v) => setForm((f) => ({ ...f, gender: v }))}>
+   526→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   527→                <SelectContent>
+   528→                  <SelectItem value="L">Laki-laki</SelectItem>
+   529→                  <SelectItem value="P">Perempuan</SelectItem>
+   530→                </SelectContent>
+   531→              </Select>
+   532→            </Field>
+   533→            <Field label="Kelas *">
+   534→              <Select value={form.classId} onValueChange={(v) => setForm((f) => ({ ...f, classId: v }))}>
+   535→                <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Pilih kelas" /></SelectTrigger>
+   536→                <SelectContent>
+   537→                  {classesQ.data?.map((c) => (
+   538→                    <SelectItem key={c.id} value={String(c.id)}>Kelas {c.name}</SelectItem>
+   539→                  ))}
+   540→                </SelectContent>
+   541→              </Select>
+   542→            </Field>
+   543→            <Field label="Tempat Lahir">
+   544→              <Input value={form.birthPlace} onChange={(e) => setForm((f) => ({ ...f, birthPlace: e.target.value }))} placeholder="cth. Bandung" className="h-10 rounded-xl" />
+   545→            </Field>
+   546→            <Field label="Tanggal Lahir">
+   547→              <Input type="date" value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))} className="h-10 rounded-xl" />
+   548→            </Field>
+   549→            <Field label="Nama Orang Tua / Wali" className="sm:col-span-2">
+   550→              <Input value={form.parentName} onChange={(e) => setForm((f) => ({ ...f, parentName: e.target.value }))} placeholder="cth. Bpk. Hendra" className="h-10 rounded-xl" />
+   551→            </Field>
+   552→            <Field label="No. HP Orang Tua" className="sm:col-span-2">
+   553→              <Input value={form.parentPhone} onChange={(e) => setForm((f) => ({ ...f, parentPhone: e.target.value }))} placeholder="08xxxxxxxxxx" className="h-10 rounded-xl" />
+   554→            </Field>
+   555→            <Field label="Alamat" className="sm:col-span-2">
+   556→              <Textarea value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder="Alamat tempat tinggal" className="min-h-[72px] rounded-xl" />
+   557→            </Field>
+   558→            <Field label="Status">
+   559→              <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}>
+   560→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   561→                <SelectContent>
+   562→                  <SelectItem value="Aktif">Aktif</SelectItem>
+   563→                  <SelectItem value="Lulus">Lulus</SelectItem>
+   564→                  <SelectItem value="Pindah">Pindah</SelectItem>
+   565→                  <SelectItem value="Keluar">Keluar</SelectItem>
+   566→                </SelectContent>
+   567→              </Select>
+   568→            </Field>
+   569→          </div>
+   570→          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+   571→            <Button variant="outline" onClick={() => setFormOpen(false)} className="h-10 rounded-xl">
+   572→              Batal
+   573→            </Button>
+   574→            <Button onClick={handleSave} disabled={saving} className="h-10 gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700">
+   575→              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+   576→              {editing ? 'Simpan Perubahan' : 'Tambah Siswa'}
+   577→            </Button>
+   578→          </div>
+   579→        </DialogContent>
+   580→      </Dialog>
+   581→
+   582→      {/* Detail sheet */}
+   583→      <Sheet open={!!detail} onOpenChange={(v) => !v && setDetail(null)}>
+   584→        <SheetContent aria-describedby={undefined} className="w-full overflow-y-auto p-0 sm:max-w-md">
+   585→          <SheetHeader className="sr-only">
+   586→            <SheetTitle>Detail siswa</SheetTitle>
+   587→          </SheetHeader>
+   588→          {detail && (
+   589→            <div className="flex h-full flex-col">
+   590→              <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-5 pb-6 text-white">
+   591→                <div className="flex items-center gap-3.5">
+   592→                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold backdrop-blur-sm">
+   593→                    {getInitials(detail.name)}
+   594→                  </span>
+   595→                  <div className="min-w-0">
+   596→                    <h2 className="truncate text-lg font-bold">{detail.name}</h2>
+   597→                    <p className="text-sm text-white/80">
+   598→                      NIS {detail.nis} · Kelas {detail.classroom?.name ?? '-'}
+   599→                    </p>
+   600→                  </div>
+   601→                </div>
+   602→              </div>
+   603→              <div className="flex-1 space-y-4 p-5">
+   604→                <div className="grid grid-cols-2 gap-3">
+   605→                  <InfoTile icon={UserRound} label="Jenis Kelamin" value={detail.gender === 'L' ? 'Laki-laki' : 'Perempuan'} />
+   606→                  <InfoTile icon={GraduationCap} label="Status" value={detail.status} />
+   607→                  <InfoTile icon={Cake} label="Tempat, Tgl Lahir" value={detail.birthPlace || detail.birthDate ? `${detail.birthPlace ?? '-'}${detail.birthDate ? ', ' + formatDateID(detail.birthDate) : ''}` : '-'} />
+   608→                  <InfoTile icon={Phone} label="HP Orang Tua" value={detail.parentPhone ?? '-'} />
+   609→                </div>
+   610→                <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   611→                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Nama Orang Tua</p>
+   612→                  <p className="text-sm font-medium text-slate-800">{detail.parentName ?? '-'}</p>
+   613→                </div>
+   614→                <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   615→                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Alamat</p>
+   616→                  <p className="flex items-start gap-1.5 text-sm text-slate-700">
+   617→                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+   618→                    {detail.address ?? '-'}
+   619→                  </p>
+   620→                </div>
+   621→                <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   622→                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">NISN</p>
+   623→                  <p className="font-mono text-sm text-slate-800">{detail.nisn ?? '-'}</p>
+   624→                </div>
+   625→                <div className="flex gap-2 pt-1">
+   626→                  <Button
+   627→                    onClick={() => {
+   628→                      openEdit(detail)
+   629→                      setDetail(null)
+   630→                    }}
+   631→                    className="h-10 flex-1 gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700"
+   632→                  >
+   633→                    <Pencil className="h-4 w-4" /> Edit Data
+   634→                  </Button>
+   635→                  <Button
+   636→                    variant="outline"
+   637→                    onClick={() => setConfirmDelete(detail)}
+   638→                    className="h-10 gap-1.5 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+   639→                  >
+   640→                    <Trash2 className="h-4 w-4" />
+   641→                    <span className="hidden sm:inline">Hapus</span>
+   642→                  </Button>
+   643→                </div>
+   644→              </div>
+   645→            </div>
+   646→          )}
+   647→        </SheetContent>
+   648→      </Sheet>
+   649→
+   650→      <ConfirmDialog
+   651→        open={!!confirmDelete}
+   652→        onOpenChange={(v) => !v && setConfirmDelete(null)}
+   653→        title="Hapus data siswa?"
+   654→        desc={`Data ${confirmDelete?.name ?? ''} beserta absensi, nilai, dan tabungan terkait akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`}
+   655→        loading={deleting}
+   656→        onConfirm={handleDelete}
+   657→      />
+   658→    </div>
+   659→  )
+   660→}
+   661→
+   662→/* ---------------- small local components ---------------- */
+   663→
+   664→function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+   665→  return (
+   666→    <div className={cn('space-y-1.5', className)}>
+   667→      <Label className="text-xs font-medium text-slate-600">{label}</Label>
+   668→      {children}
+   669→    </div>
+   670→  )
+   671→}
+   672→
+   673→function InfoTile({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
+   674→  return (
+   675→    <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   676→      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+   677→        <Icon className="h-3 w-3" /> {label}
+   678→      </p>
+   679→      <p className="text-sm font-medium text-slate-800">{value}</p>
+   680→    </div>
+   681→  )
+   682→}
+   683→

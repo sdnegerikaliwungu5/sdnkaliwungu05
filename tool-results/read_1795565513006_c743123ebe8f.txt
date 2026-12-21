@@ -1,0 +1,728 @@
+     1→'use client'
+     2→
+     3→import { useMemo, useState } from 'react'
+     4→import { useQuery, useQueryClient } from '@tanstack/react-query'
+     5→import { motion } from 'framer-motion'
+     6→import Image from 'next/image'
+     7→import {
+     8→  Plus,
+     9→  Search,
+    10→  Pencil,
+    11→  Trash2,
+    12→  Loader2,
+    13→  X,
+    14→  Mail,
+    15→  Eye,
+    16→  Printer,
+    17→  FileText,
+    18→  BadgeCheck,
+    19→  FileSignature,
+    20→} from 'lucide-react'
+    21→import { toast } from 'sonner'
+    22→import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+    23→import { useDebounced } from '@/hooks/use-debounced'
+    24→import { formatDateIDLong, formatDateIDShort, toISODate } from '@/lib/format'
+    25→import { PageHeader } from '@/components/shared/page-header'
+    26→import { StatRow } from '@/components/shared/stat-card'
+    27→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    28→import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+    29→import { Button } from '@/components/ui/button'
+    30→import { Input } from '@/components/ui/input'
+    31→import { Label } from '@/components/ui/label'
+    32→import { Textarea } from '@/components/ui/textarea'
+    33→import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+    34→import { HandwrittenText } from '@/components/ui/doodles'
+    35→import {
+    36→  Dialog,
+    37→  DialogContent,
+    38→  DialogHeader,
+    39→  DialogTitle,
+    40→} from '@/components/ui/dialog'
+    41→import {
+    42→  Select,
+    43→  SelectContent,
+    44→  SelectItem,
+    45→  SelectTrigger,
+    46→  SelectValue,
+    47→} from '@/components/ui/select'
+    48→import { cn } from '@/lib/utils'
+    49→
+    50→/* ---------------- types & api ---------------- */
+    51→
+    52→type LetterType = 'keterangan' | 'izin' | 'pemberitahuan' | 'undangan' | 'rekomendasi'
+    53→type LetterStatus = 'draft' | 'siap_cetak' | 'sudah_tandatangan'
+    54→
+    55→interface Letter {
+    56→  id: number
+    57→  number: string
+    58→  title: string
+    59→  type: LetterType
+    60→  recipient: string
+    61→  content: string
+    62→  status: LetterStatus
+    63→  date: string
+    64→}
+    65→
+    66→interface LettersResponse {
+    67→  data: Letter[]
+    68→  total: number
+    69→}
+    70→
+    71→interface SchoolSettings {
+    72→  name: string
+    73→  address: string
+    74→  district: string
+    75→  city: string
+    76→  phone: string
+    77→  email: string
+    78→  principal: string
+    79→}
+    80→
+    81→/* ---------------- constants ---------------- */
+    82→
+    83→const TYPE_LABEL: Record<LetterType, string> = {
+    84→  keterangan: 'Surat Keterangan',
+    85→  izin: 'Surat Izin',
+    86→  pemberitahuan: 'Surat Pemberitahuan',
+    87→  undangan: 'Surat Undangan',
+    88→  rekomendasi: 'Surat Rekomendasi',
+    89→}
+    90→
+    91→const TYPE_KEYS = Object.keys(TYPE_LABEL) as LetterType[]
+    92→
+    93→const STATUS_LABEL: Record<LetterStatus, string> = {
+    94→  draft: 'Draft',
+    95→  siap_cetak: 'Siap Cetak',
+    96→  sudah_tandatangan: 'Sudah Ditandatangani',
+    97→}
+    98→
+    99→const STATUS_KEYS = Object.keys(STATUS_LABEL) as LetterStatus[]
+   100→
+   101→const STATUS_STYLE: Record<LetterStatus, string> = {
+   102→  draft: 'bg-slate-100 text-slate-600',
+   103→  siap_cetak: 'bg-amber-50 text-amber-700',
+   104→  sudah_tandatangan: 'bg-emerald-50 text-emerald-700',
+   105→}
+   106→
+   107→const CONTENT_PLACEHOLDER = `Dengan hormat,
+   108→
+   109→Sehubungan dengan akan dilaksanakannya kegiatan ... pada hari ..., kami sampaikan kepada Bapak/Ibu bahwa ...
+   110→
+   111→Demikian surat ini kami buat agar menjadi maklum. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.`
+   112→
+   113→const EMPTY_FORM = {
+   114→  title: '',
+   115→  type: 'keterangan' as LetterType,
+   116→  recipient: '',
+   117→  date: toISODate(),
+   118→  content: '',
+   119→  status: 'draft' as LetterStatus,
+   120→}
+   121→
+   122→type LetterForm = typeof EMPTY_FORM
+   123→
+   124→const rowVariants = {
+   125→  hidden: { opacity: 0, y: 6 },
+   126→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   127→}
+   128→
+   129→/* ---------------- workspace ---------------- */
+   130→
+   131→export function LettersWorkspace() {
+   132→  const queryClient = useQueryClient()
+   133→
+   134→  // filters
+   135→  const [q, setQ] = useState('')
+   136→  const debouncedQ = useDebounced(q)
+   137→  const [typeFilter, setTypeFilter] = useState('all')
+   138→  const [statusFilter, setStatusFilter] = useState('all')
+   139→
+   140→  // form
+   141→  const [formOpen, setFormOpen] = useState(false)
+   142→  const [editing, setEditing] = useState<Letter | null>(null)
+   143→  const [form, setForm] = useState<LetterForm>(EMPTY_FORM)
+   144→  const [saving, setSaving] = useState(false)
+   145→
+   146→  // detail sheet
+   147→  const [detail, setDetail] = useState<Letter | null>(null)
+   148→  const [statusSaving, setStatusSaving] = useState(false)
+   149→  const [confirmDelete, setConfirmDelete] = useState<Letter | null>(null)
+   150→  const [deleting, setDeleting] = useState(false)
+   151→
+   152→  /* ---- queries ---- */
+   153→  const lettersQ = useQuery({
+   154→    queryKey: ['letters', debouncedQ, typeFilter, statusFilter],
+   155→    queryFn: () => apiGet<LettersResponse>(`/letters${qs({ q: debouncedQ, type: typeFilter, status: statusFilter })}`),
+   156→  })
+   157→
+   158→  // statistik selalu dari seluruh surat (tanpa filter)
+   159→  const statsQ = useQuery({
+   160→    queryKey: ['letters', 'stats'],
+   161→    queryFn: () => apiGet<LettersResponse>('/letters'),
+   162→  })
+   163→
+   164→  const schoolQ = useQuery({
+   165→    queryKey: ['school'],
+   166→    queryFn: () => apiGet<SchoolSettings>('/settings'),
+   167→  })
+   168→
+   169→  const letters = lettersQ.data?.data ?? []
+   170→  const school = schoolQ.data
+   171→  const stats = useMemo(() => {
+   172→    const all = statsQ.data?.data ?? []
+   173→    return {
+   174→      total: statsQ.data?.total ?? 0,
+   175→      draft: all.filter((l) => l.status === 'draft').length,
+   176→      siap: all.filter((l) => l.status === 'siap_cetak').length,
+   177→      signed: all.filter((l) => l.status === 'sudah_tandatangan').length,
+   178→    }
+   179→  }, [statsQ.data])
+   180→
+   181→  /* ---- form helpers ---- */
+   182→  function openCreate() {
+   183→    setEditing(null)
+   184→    setForm(EMPTY_FORM)
+   185→    setFormOpen(true)
+   186→  }
+   187→
+   188→  function openEdit(l: Letter) {
+   189→    setEditing(l)
+   190→    setForm({
+   191→      title: l.title,
+   192→      type: l.type,
+   193→      recipient: l.recipient,
+   194→      date: l.date ? l.date.slice(0, 10) : toISODate(),
+   195→      content: l.content,
+   196→      status: l.status,
+   197→    })
+   198→    setFormOpen(true)
+   199→  }
+   200→
+   201→  async function handleSave() {
+   202→    if (!form.title.trim() || !form.recipient.trim()) {
+   203→      toast.error('Judul dan penerima surat wajib diisi')
+   204→      return
+   205→    }
+   206→    setSaving(true)
+   207→    try {
+   208→      if (editing) {
+   209→        await apiPatch(`/letters/${editing.id}`, form)
+   210→        toast.success('Surat diperbarui', { description: form.title })
+   211→        if (detail?.id === editing.id) setDetail({ ...detail, ...form })
+   212→      } else {
+   213→        await apiPost('/letters', form)
+   214→        toast.success('Surat baru dibuat', { description: form.title })
+   215→      }
+   216→      setFormOpen(false)
+   217→      queryClient.invalidateQueries({ queryKey: ['letters'] })
+   218→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   219→    } catch (e) {
+   220→      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
+   221→    } finally {
+   222→      setSaving(false)
+   223→    }
+   224→  }
+   225→
+   226→  async function handleStatus(next: LetterStatus) {
+   227→    if (!detail || detail.status === next) return
+   228→    setStatusSaving(true)
+   229→    try {
+   230→      await apiPatch(`/letters/${detail.id}`, { status: next })
+   231→      toast.success('Status surat diperbarui', {
+   232→        description: `${detail.number} → ${STATUS_LABEL[next]}`,
+   233→      })
+   234→      setDetail({ ...detail, status: next })
+   235→      queryClient.invalidateQueries({ queryKey: ['letters'] })
+   236→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   237→    } catch (e) {
+   238→      toast.error(e instanceof Error ? e.message : 'Gagal mengubah status')
+   239→    } finally {
+   240→      setStatusSaving(false)
+   241→    }
+   242→  }
+   243→
+   244→  async function handleDelete() {
+   245→    if (!confirmDelete) return
+   246→    setDeleting(true)
+   247→    try {
+   248→      await apiDelete(`/letters/${confirmDelete.id}`)
+   249→      toast.success('Surat dihapus', { description: confirmDelete.number })
+   250→      setConfirmDelete(null)
+   251→      setDetail(null)
+   252→      queryClient.invalidateQueries({ queryKey: ['letters'] })
+   253→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   254→    } catch (e) {
+   255→      toast.error(e instanceof Error ? e.message : 'Gagal menghapus')
+   256→    } finally {
+   257→      setDeleting(false)
+   258→    }
+   259→  }
+   260→
+   261→  /* ---------------- render ---------------- */
+   262→
+   263→  return (
+   264→    <div>
+   265→      <PageHeader moduleKey="letters" subtitle="Buat, kelola, dan cetak surat resmi sekolah">
+   266→        <Button
+   267→          size="sm"
+   268→          onClick={openCreate}
+   269→          className="h-9 gap-1.5 rounded-xl bg-rose-600 text-white shadow-lg shadow-rose-600/20 transition-all hover:-translate-y-0.5 hover:bg-rose-700 hover:shadow-xl hover:shadow-rose-600/25"
+   270→        >
+   271→          <Plus className="h-4 w-4" />
+   272→          Buat Surat
+   273→        </Button>
+   274→      </PageHeader>
+   275→
+   276→      {/* Stats */}
+   277→      <StatRow
+   278→        items={[
+   279→          { label: 'Total Surat', value: stats.total, sub: 'seluruh arsip', icon: Mail, chip: 'bg-rose-100 text-rose-700' },
+   280→          { label: 'Draft', value: stats.draft, sub: 'belum final', icon: FileText, chip: 'bg-slate-100 text-slate-600' },
+   281→          { label: 'Siap Cetak', value: stats.siap, sub: 'menunggu cetak', icon: Printer, chip: 'bg-amber-100 text-amber-700' },
+   282→          { label: 'Ditandatangani', value: stats.signed, sub: 'surat final', icon: BadgeCheck, chip: 'bg-emerald-100 text-emerald-700' },
+   283→        ]}
+   284→      />
+   285→
+   286→      {/* Filter bar */}
+   287→      <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   288→        <div className="relative flex-1">
+   289→          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   290→          <Input
+   291→            value={q}
+   292→            onChange={(e) => setQ(e.target.value)}
+   293→            placeholder="Cari judul, nomor, atau penerima surat…"
+   294→            className="h-10 rounded-xl border-border bg-background pl-10"
+   295→          />
+   296→          {q && (
+   297→            <button
+   298→              onClick={() => setQ('')}
+   299→              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-muted p-1 text-slate-400 hover:text-slate-700"
+   300→              aria-label="Bersihkan pencarian"
+   301→            >
+   302→              <X className="h-3.5 w-3.5" />
+   303→            </button>
+   304→          )}
+   305→        </div>
+   306→        <Select value={typeFilter} onValueChange={setTypeFilter}>
+   307→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[210px]">
+   308→            <SelectValue placeholder="Semua Jenis" />
+   309→          </SelectTrigger>
+   310→          <SelectContent>
+   311→            <SelectItem value="all">Semua Jenis</SelectItem>
+   312→            {TYPE_KEYS.map((t) => (
+   313→              <SelectItem key={t} value={t}>{TYPE_LABEL[t]}</SelectItem>
+   314→            ))}
+   315→          </SelectContent>
+   316→        </Select>
+   317→        <Select value={statusFilter} onValueChange={setStatusFilter}>
+   318→          <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[180px]">
+   319→            <SelectValue placeholder="Semua Status" />
+   320→          </SelectTrigger>
+   321→          <SelectContent>
+   322→            <SelectItem value="all">Semua Status</SelectItem>
+   323→            {STATUS_KEYS.map((s) => (
+   324→              <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
+   325→            ))}
+   326→          </SelectContent>
+   327→        </Select>
+   328→      </div>
+   329→
+   330→      {/* Content */}
+   331→      {lettersQ.isLoading ? (
+   332→        <TableSkeleton rows={5} />
+   333→      ) : letters.length === 0 ? (
+   334→        <EmptyState
+   335→          icon={Mail}
+   336→          title={debouncedQ ? `Tidak ada surat yang cocok dengan "${debouncedQ}"` : 'Belum ada surat'}
+   337→          desc={debouncedQ ? 'Coba kata kunci lain atau ubah filter jenis dan status.' : 'Mulai dengan membuat surat resmi pertama Anda.'}
+   338→          action={
+   339→            !debouncedQ ? (
+   340→              <Button onClick={openCreate} className="gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700">
+   341→                <Plus className="h-4 w-4" /> Buat Surat
+   342→              </Button>
+   343→            ) : undefined
+   344→          }
+   345→        />
+   346→      ) : (
+   347→        <>
+   348→          {/* Desktop table */}
+   349→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   350→            <table className="w-full text-sm">
+   351→              <thead>
+   352→                <tr className="border-b border-border bg-muted/50 text-left">
+   353→                  <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Nomor</th>
+   354→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Judul &amp; Jenis</th>
+   355→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Penerima</th>
+   356→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Tanggal</th>
+   357→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+   358→                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   359→                </tr>
+   360→              </thead>
+   361→              <tbody className="divide-y divide-border/60">
+   362→                {letters.map((l, i) => (
+   363→                  <motion.tr
+   364→                    key={l.id}
+   365→                    variants={rowVariants}
+   366→                    initial="hidden"
+   367→                    animate="show"
+   368→                    transition={{ delay: i * 0.02 }}
+   369→                    className="cursor-pointer transition-colors hover:bg-rose-50/40"
+   370→                    onClick={() => setDetail(l)}
+   371→                  >
+   372→                    <td className="px-5 py-3">
+   373→                      <p className="whitespace-nowrap font-mono text-xs text-slate-600">{l.number}</p>
+   374→                    </td>
+   375→                    <td className="px-3 py-3">
+   376→                      <p className="max-w-[240px] truncate font-semibold text-slate-800">{l.title}</p>
+   377→                      <span className="mt-0.5 inline-flex rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+   378→                        {TYPE_LABEL[l.type]}
+   379→                      </span>
+   380→                    </td>
+   381→                    <td className="px-3 py-3">
+   382→                      <p className="max-w-[180px] truncate text-slate-700">{l.recipient}</p>
+   383→                    </td>
+   384→                    <td className="px-3 py-3">
+   385→                      <p className="whitespace-nowrap text-slate-700">{formatDateIDShort(l.date)}</p>
+   386→                    </td>
+   387→                    <td className="px-3 py-3">
+   388→                      <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold', STATUS_STYLE[l.status])}>
+   389→                        {STATUS_LABEL[l.status]}
+   390→                      </span>
+   391→                    </td>
+   392→                    <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+   393→                      <div className="flex items-center justify-end gap-1">
+   394→                        <button
+   395→                          onClick={() => setDetail(l)}
+   396→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   397→                          title="Lihat surat"
+   398→                        >
+   399→                          <Eye className="h-4 w-4" />
+   400→                        </button>
+   401→                        <button
+   402→                          onClick={() => openEdit(l)}
+   403→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   404→                          title="Edit"
+   405→                        >
+   406→                          <Pencil className="h-4 w-4" />
+   407→                        </button>
+   408→                        <button
+   409→                          onClick={() => setConfirmDelete(l)}
+   410→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   411→                          title="Hapus"
+   412→                        >
+   413→                          <Trash2 className="h-4 w-4" />
+   414→                        </button>
+   415→                      </div>
+   416→                    </td>
+   417→                  </motion.tr>
+   418→                ))}
+   419→              </tbody>
+   420→            </table>
+   421→          </div>
+   422→
+   423→          {/* Mobile cards */}
+   424→          <div className="space-y-2.5 md:hidden">
+   425→            {letters.map((l, i) => (
+   426→              <motion.button
+   427→                key={l.id}
+   428→                variants={rowVariants}
+   429→                initial="hidden"
+   430→                animate="show"
+   431→                transition={{ delay: i * 0.03 }}
+   432→                onClick={() => setDetail(l)}
+   433→                className="w-full rounded-2xl border border-border/70 bg-card p-4 text-left shadow-sm transition-colors hover:bg-rose-50/40"
+   434→              >
+   435→                <div className="flex items-start justify-between gap-3">
+   436→                  <p className="min-w-0 truncate font-mono text-xs text-rose-600">{l.number}</p>
+   437→                  <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold', STATUS_STYLE[l.status])}>
+   438→                    {STATUS_LABEL[l.status]}
+   439→                  </span>
+   440→                </div>
+   441→                <p className="mt-1.5 truncate font-semibold text-slate-800">{l.title}</p>
+   442→                <p className="mt-0.5 truncate text-xs text-muted-foreground">Kepada: {l.recipient}</p>
+   443→                <div className="mt-2.5 flex items-center justify-between gap-2">
+   444→                  <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+   445→                    {TYPE_LABEL[l.type]}
+   446→                  </span>
+   447→                  <span className="text-[11px] text-muted-foreground">{formatDateIDShort(l.date)}</span>
+   448→                </div>
+   449→                <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+   450→                  <span
+   451→                    onClick={(e) => {
+   452→                      e.stopPropagation()
+   453→                      setDetail(l)
+   454→                    }}
+   455→                    className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-sm font-medium text-white transition-colors hover:bg-rose-700"
+   456→                  >
+   457→                    <Eye className="h-4 w-4" /> Lihat
+   458→                  </span>
+   459→                  <span
+   460→                    onClick={(e) => {
+   461→                      e.stopPropagation()
+   462→                      openEdit(l)
+   463→                    }}
+   464→                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   465→                    aria-label="Edit surat"
+   466→                  >
+   467→                    <Pencil className="h-4 w-4" />
+   468→                  </span>
+   469→                  <span
+   470→                    onClick={(e) => {
+   471→                      e.stopPropagation()
+   472→                      setConfirmDelete(l)
+   473→                    }}
+   474→                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   475→                    aria-label="Hapus surat"
+   476→                  >
+   477→                    <Trash2 className="h-4 w-4" />
+   478→                  </span>
+   479→                </div>
+   480→              </motion.button>
+   481→            ))}
+   482→          </div>
+   483→        </>
+   484→      )}
+   485→
+   486→      {/* Create/Edit dialog */}
+   487→      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+   488→        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl">
+   489→          <DialogHeader className="text-left">
+   490→            <DialogTitle className="flex items-center gap-2 text-lg">
+   491→              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+   492→                <FileSignature className="h-4.5 w-4.5" />
+   493→              </span>
+   494→              {editing ? 'Edit Surat' : 'Buat Surat Baru'}
+   495→              <HandwrittenText className="hidden text-sm text-rose-400 -rotate-1 sm:inline">resmi &amp; rapi~</HandwrittenText>
+   496→            </DialogTitle>
+   497→          </DialogHeader>
+   498→          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   499→            <Field label="Judul Surat *" className="sm:col-span-2">
+   500→              <Input
+   501→                value={form.title}
+   502→                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+   503→                placeholder="cth. Surat Keterangan Aktif Belajar"
+   504→                className="h-10 rounded-xl"
+   505→              />
+   506→            </Field>
+   507→            <Field label="Jenis Surat *">
+   508→              <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v as LetterType }))}>
+   509→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   510→                <SelectContent>
+   511→                  {TYPE_KEYS.map((t) => (
+   512→                    <SelectItem key={t} value={t}>{TYPE_LABEL[t]}</SelectItem>
+   513→                  ))}
+   514→                </SelectContent>
+   515→              </Select>
+   516→            </Field>
+   517→            <Field label="Status">
+   518→              <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as LetterStatus }))}>
+   519→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   520→                <SelectContent>
+   521→                  {STATUS_KEYS.map((s) => (
+   522→                    <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
+   523→                  ))}
+   524→                </SelectContent>
+   525→              </Select>
+   526→            </Field>
+   527→            <Field label="Penerima *" className="sm:col-span-2">
+   528→              <Input
+   529→                value={form.recipient}
+   530→                onChange={(e) => setForm((f) => ({ ...f, recipient: e.target.value }))}
+   531→                placeholder="cth. Yth. Bapak/Ibu Wali Murid Kelas 6"
+   532→                className="h-10 rounded-xl"
+   533→              />
+   534→            </Field>
+   535→            <Field label="Tanggal Surat">
+   536→              <Input
+   537→                type="date"
+   538→                value={form.date}
+   539→                onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+   540→                className="h-10 rounded-xl"
+   541→              />
+   542→            </Field>
+   543→            <p className="flex items-end text-xs text-muted-foreground">
+   544→              Nomor surat dibuat otomatis (cth. <span className="mx-1 font-mono">421.2/106/SDN3-2025</span>).
+   545→            </p>
+   546→            <Field label="Isi Surat" className="sm:col-span-2">
+   547→              <Textarea
+   548→                value={form.content}
+   549→                onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))}
+   550→                placeholder={CONTENT_PLACEHOLDER}
+   551→                className="min-h-[160px] rounded-xl"
+   552→              />
+   553→            </Field>
+   554→          </div>
+   555→          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+   556→            <Button variant="outline" onClick={() => setFormOpen(false)} className="h-10 rounded-xl">
+   557→              Batal
+   558→            </Button>
+   559→            <Button onClick={handleSave} disabled={saving} className="h-10 gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700">
+   560→              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+   561→              {editing ? 'Simpan Perubahan' : 'Buat Surat'}
+   562→            </Button>
+   563→          </div>
+   564→        </DialogContent>
+   565→      </Dialog>
+   566→
+   567→      {/* Detail sheet — official letter preview */}
+   568→      <Sheet open={!!detail} onOpenChange={(v) => !v && setDetail(null)}>
+   569→        <SheetContent className="w-full overflow-y-auto p-0 sm:max-w-2xl">
+   570→          <SheetHeader className="sr-only">
+   571→            <SheetTitle>Pratinjau surat</SheetTitle>
+   572→          </SheetHeader>
+   573→          {detail && (
+   574→            <div className="flex h-full flex-col">
+   575→              <div className="no-print border-b border-border/80 bg-card px-5 pb-4 pt-5 pr-12">
+   576→                <div className="flex items-start justify-between gap-3">
+   577→                  <div className="min-w-0">
+   578→                    <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-600">
+   579→                      {TYPE_LABEL[detail.type]}
+   580→                    </p>
+   581→                    <h2 className="mt-1 truncate text-base font-bold text-slate-900">{detail.title}</h2>
+   582→                    <p className="mt-0.5 font-mono text-xs text-muted-foreground">{detail.number}</p>
+   583→                  </div>
+   584→                  <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold', STATUS_STYLE[detail.status])}>
+   585→                    {STATUS_LABEL[detail.status]}
+   586→                  </span>
+   587→                </div>
+   588→              </div>
+   589→
+   590→              <div className="flex-1 p-4 sm:p-5">
+   591→                {/* Halaman surat */}
+   592→                <div className="rounded-2xl border border-border/80 bg-white p-5 shadow-sm print:border-0 print:shadow-none sm:p-8">
+   593→                  {/* Kop surat */}
+   594→                  <div className="flex items-center gap-4">
+   595→                    <Image
+   596→                      src="/logo.svg"
+   597→                      alt={`Logo ${school?.name ?? 'sekolah'}`}
+   598→                      width={56}
+   599→                      height={56}
+   600→                      className="h-14 w-14 shrink-0"
+   601→                    />
+   602→                    <div className="min-w-0 flex-1 text-center">
+   603→                      <p className="text-sm font-bold uppercase tracking-wide text-slate-900">
+   604→                        {school?.name ?? 'Sekolah Dasar'}
+   605→                      </p>
+   606→                      <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+   607→                        {school ? `${school.address}, ${school.district}, ${school.city}` : 'Alamat sekolah'}
+   608→                      </p>
+   609→                      <p className="text-[11px] text-slate-600">
+   610→                        {school ? `Telp. ${school.phone} · ${school.email}` : ''}
+   611→                      </p>
+   612→                    </div>
+   613→                    <div className="w-14 shrink-0 sm:w-20" aria-hidden />
+   614→                  </div>
+   615→                  <div className="mt-3 border-b-2 border-slate-900" />
+   616→                  <div className="mt-[3px] border-b border-slate-900" />
+   617→
+   618→                  {/* Isi surat */}
+   619→                  <div className="mt-5 space-y-4 text-sm leading-relaxed text-slate-800">
+   620→                    <p>
+   621→                      Nomor: <span className="font-mono">{detail.number}</span>
+   622→                    </p>
+   623→                    <p className="text-center text-base font-bold uppercase">{detail.title}</p>
+   624→                    {detail.recipient && (
+   625→                      <p className="text-slate-700">Kepada: {detail.recipient}</p>
+   626→                    )}
+   627→                    <p className="whitespace-pre-line text-justify">{detail.content || '(Isi surat belum diisi.)'}</p>
+   628→                    <p className="text-justify">
+   629→                      Demikian surat ini kami sampaikan. Atas perhatian dan kerja sama yang baik, kami ucapkan terima kasih.
+   630→                    </p>
+   631→                  </div>
+   632→
+   633→                  {/* Tanda tangan */}
+   634→                  <div className="mt-8 flex justify-end">
+   635→                    <div className="w-60 text-center text-sm">
+   636→                      <p className="text-slate-800">
+   637→                        {(school?.city ?? 'Bandung').replace(/^Kota\s+/, '')}, {formatDateIDLong(new Date())}
+   638→                      </p>
+   639→                      <p className="mt-1 text-slate-800">Kepala Sekolah</p>
+   640→                      <p className="my-8 text-xs italic text-slate-400">(ttd.)</p>
+   641→                      <p className="font-semibold text-slate-900 underline">{school?.principal ?? '-'}</p>
+   642→                    </div>
+   643→                  </div>
+   644→                </div>
+   645→
+   646→                {/* Aksi */}
+   647→                <div className="no-print mt-5 space-y-3">
+   648→                  <div className="flex flex-wrap items-center gap-1.5">
+   649→                    <span className="mr-1 text-xs font-medium text-muted-foreground">Ubah Status:</span>
+   650→                    {STATUS_KEYS.map((s) => (
+   651→                      <button
+   652→                        key={s}
+   653→                        type="button"
+   654→                        disabled={detail.status === s || statusSaving}
+   655→                        onClick={() => handleStatus(s)}
+   656→                        className={cn(
+   657→                          'h-9 rounded-xl px-3 text-xs font-semibold transition-colors disabled:pointer-events-none',
+   658→                          detail.status === s
+   659→                            ? 'bg-rose-600 text-white'
+   660→                            : 'bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50'
+   661→                        )}
+   662→                      >
+   663→                        {STATUS_LABEL[s]}
+   664→                      </button>
+   665→                    ))}
+   666→                    {statusSaving && <Loader2 className="h-4 w-4 animate-spin text-rose-500" />}
+   667→                  </div>
+   668→                  <div className="flex flex-wrap items-center justify-between gap-2">
+   669→                    <HandwrittenText className="text-sm text-rose-400 -rotate-1">
+   670→                      cek lagi sebelum dicetak ya~
+   671→                    </HandwrittenText>
+   672→                    <div className="flex flex-wrap items-center gap-2">
+   673→                      <Button
+   674→                        variant="outline"
+   675→                        onClick={() => {
+   676→                          openEdit(detail)
+   677→                          setDetail(null)
+   678→                        }}
+   679→                        className="h-10 gap-1.5 rounded-xl border-border text-slate-600 hover:bg-muted"
+   680→                      >
+   681→                        <Pencil className="h-4 w-4" /> Edit
+   682→                      </Button>
+   683→                      <Button
+   684→                        onClick={() => window.print()}
+   685→                        className="h-10 gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700"
+   686→                      >
+   687→                        <Printer className="h-4 w-4" /> Cetak
+   688→                      </Button>
+   689→                      <Button
+   690→                        variant="outline"
+   691→                        onClick={() => setConfirmDelete(detail)}
+   692→                        className="h-10 gap-1.5 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+   693→                      >
+   694→                        <Trash2 className="h-4 w-4" />
+   695→                        <span className="hidden sm:inline">Hapus</span>
+   696→                      </Button>
+   697→                    </div>
+   698→                  </div>
+   699→                </div>
+   700→              </div>
+   701→            </div>
+   702→          )}
+   703→        </SheetContent>
+   704→      </Sheet>
+   705→
+   706→      <ConfirmDialog
+   707→        open={!!confirmDelete}
+   708→        onOpenChange={(v) => !v && setConfirmDelete(null)}
+   709→        title="Hapus surat ini?"
+   710→        desc={`Surat "${confirmDelete?.title ?? ''}" (${confirmDelete?.number ?? ''}) akan dihapus permanen dari arsip. Tindakan ini tidak dapat dibatalkan.`}
+   711→        loading={deleting}
+   712→        onConfirm={handleDelete}
+   713→      />
+   714→    </div>
+   715→  )
+   716→}
+   717→
+   718→/* ---------------- small local components ---------------- */
+   719→
+   720→function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+   721→  return (
+   722→    <div className={cn('space-y-1.5', className)}>
+   723→      <Label className="text-xs font-medium text-slate-600">{label}</Label>
+   724→      {children}
+   725→    </div>
+   726→  )
+   727→}
+   728→

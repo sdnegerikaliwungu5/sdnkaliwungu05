@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "Yes — the layout is usable on 390px. The tabs render as a scrollable row (the \"Imp...\" import tab is clipped, which signals horizontal scroll rather than breaking), status badges wrap cleanly onto multiple rows with no overflow, and the recap table shows only a few columns with proper spacing. No overlapping elements; the header, filters, summary card, table, and bottom nav are all clearly separated. The only minor issue is the partially cut-off \"Imp\" tab, so make sure the tab strip scrolls and affordance (e.g., partial next tab) is intentional.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797834754,
+  "id": "202612211432309f869a6d58f5432f",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "202612211432309f869a6d58f5432f",
+  "usage": {
+    "completion_tokens": 121,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 495,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 616
+  }
+}

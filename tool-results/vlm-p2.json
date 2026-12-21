@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "# Page 2 — Detailed Description\n\n## 1) Section E — PRESTASI SISWA\n\n**Section banner:** Full-width dark blue/indigo bar (#4A63C8-ish) with white bold text \"E. PRESTASI SISWA\" at top of page.\n\n**Sub-header \"1. Nilai Prestasi\":** Blue bold text with a thin blue underline rule spanning full width.\n\n### Nilai Prestasi tables (6 identical tables, Kelas 1–6)\n\nEach table is preceded by a bold label line: **\"Kelas 1 · TA ........\"** (through Kelas 6), left-aligned, with a right-aligned status line on the same row:\n- Kelas 1–5: *\"Naik / Tidak Naik *) · Tanggal: ...........\"*\n- Kelas 6: *\"Lulus / Tidak Lulus *) · Tanggal: ...........\"*\n\n**Table structure (identical for all six):**\n- **Header row (light lavender/indigo-tinted background, blue bold small text):** first cell \"Smt\", then **10 empty/unlabeled subject columns**, then \"Rata²\", \"S\", \"I\", \"A\" — **14 columns total**.\n- **Two data rows:** row labels \"1\" and \"2\" (semesters) in the Smt column; all other cells empty. Alternating row shading (row 2 slightly tinted).\n- Thin light-blue/gray grid borders.\n- The 10 subject column headers are indeed **completely empty** (no subject names printed).\n- Columns are equal width for subjects; Rata² slightly wider; S, I, A narrow.\n\n### Legend line (below Kelas 6 table, small gray text):\n\"S = Sakit · I = Izin · A = Tanpa Keterangan · Rata² dari nilai terisi; * = ada nilai wajib yang kosong · *) Coret yang tidak perlu\"\n\n## 2) Sub-header \"2. Nilai Ijazah\"\n\nBlue bold text with underline rule. Below it: **\"No. Ijazah : ..................................................\"** (bold label, dotted blank).\n\n**Nilai Ijazah table:**\n- **Header row (light tint):** **10 empty subject columns**, then \"Jml\" and \"Rata\" (blue bold) — 12 columns.\n- **Single data row:** all cells empty.\n\n## 3) Section header styles & footer\n\n- Main banner: solid indigo, white text, slight rounded left corner.\n- Sub-headers (1. Nilai Prestasi, 2. Nilai Ijazah): medium-blue bold serif-ish/sans text over a 1px blue horizontal rule.\n- Table headers: small bold blue text on pale lavender (#E8EBF7-like) fill.\n- **Footer:** thin top border; left: gray small caps text \"SDN 3 BANDUNG · NPSN 20212345\"; right: \"Halaman 2 dari 2\".\n\n## 4) Overall spacing\n\n- Generous margins (~70–90px page margins).\n- ~25–35px vertical gap between the six class tables; each table block (label + header + 2 rows) ≈ 145px tall.\n- Legend sits directly under Kelas 6 table; \"2. Nilai Ijazah\" follows after moderate gap; large empty whitespace (~150px) between the Ijazah table and the footer.\n- Content spans the full printable width; page is otherwise clean with no additional decorations.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797833077,
+  "id": "202612211404239721341eee714448",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "202612211404239721341eee714448",
+  "usage": {
+    "completion_tokens": 750,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 2747,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 3497
+  }
+}

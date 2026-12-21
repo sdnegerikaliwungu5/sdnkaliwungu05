@@ -1,0 +1,402 @@
+    40→    40→}
+    41→    41→
+    42→    42→/* ---------- data ---------- */
+    43→    43→
+    44→    44→const teachers = [
+    45→    45→  { nip: '198503152010012003', name: 'Sari Rahayu', gender: 'P', position: 'Guru Kelas 6A', subject: 'Guru Kelas', status: 'Aktif', birthPlace: 'Bandung', birthDate: '1985-03-15', address: 'Jl. Merdeka No. 12, Bandung', phone: '081234567801', email: 'sari.rahayu@sdn3bandung.sch.id', joinYear: 2010 },
+    46→    46→  { nip: '198207082011011002', name: 'Ahmad Fauzi', gender: 'L', position: 'Guru Matematika', subject: 'Matematika', status: 'Aktif', birthPlace: 'Garut', birthDate: '1982-07-08', address: 'Jl. Sudirman No. 56, Bandung', phone: '081345678902', email: 'ahmad.fauzi@sdn3bandung.sch.id', joinYear: 2011 },
+    47→    47→  { nip: '197901202012011001', name: 'Budi Santoso', gender: 'L', position: 'Guru Bahasa Indonesia', subject: 'Bahasa Indonesia', status: 'Cuti', birthPlace: 'Cimahi', birthDate: '1979-01-20', address: 'Jl. Asia Afrika No. 34, Cimahi', phone: '082156789013', email: 'budi.santoso@sdn3bandung.sch.id', joinYear: 2012 },
+    48→    48→  { nip: '198811252013012004', name: 'Dewi Kusuma', gender: 'P', position: 'Guru IPA', subject: 'Ilmu Pengetahuan Alam', status: 'Aktif', birthPlace: 'Bandung', birthDate: '1988-11-25', address: 'Jl. Dago No. 88, Bandung', phone: '081377788912', email: 'dewi.kusuma@sdn3bandung.sch.id', joinYear: 2013 },
+    49→    49→  { nip: '199005172014012005', name: 'Eka Fitriani', gender: 'P', position: 'Guru Kelas 5A', subject: 'Guru Kelas', status: 'Aktif', birthPlace: 'Sumedang', birthDate: '1990-05-17', address: 'Jl. Setiabudi No. 21, Bandung', phone: '081299900112', email: 'eka.fitriani@sdn3bandung.sch.id', joinYear: 2014 },
+    50→    50→  { nip: '198609032015011006', name: 'Fajar Nugroho', gender: 'L', position: 'Guru Olahraga', subject: 'PJOK', status: 'Aktif', birthPlace: 'Bandung', birthDate: '1986-09-03', address: 'Jl. Pasteur No. 45, Bandung', phone: '081522233344', email: 'fajar.nugroho@sdn3bandung.sch.id', joinYear: 2015 },
+    51→    51→  { nip: '199212082016012007', name: 'Gita Handayani', gender: 'P', position: 'Guru Bahasa Inggris', subject: 'Bahasa Inggris', status: 'Aktif', birthPlace: 'Bandung', birthDate: '1992-12-08', address: 'Jl. Cihampelas No. 9, Bandung', phone: '081355566677', email: 'gita.handayani@sdn3bandung.sch.id', joinYear: 2016 },
+    52→    52→  { nip: '198404282009011008', name: 'Hendra Gunawan', gender: 'L', position: 'Operator Sekolah', subject: 'Tata Usaha', status: 'Aktif', birthPlace: 'Cimahi', birthDate: '1984-04-28', address: 'Jl. Pahlawan No. 3, Cimahi', phone: '081211122233', email: 'hendra.gunawan@sdn3bandung.sch.id', joinYear: 2009 },
+    53→    53→]
+    54→    54→
+    55→    55→/** student names per class: [name, gender] */
+    56→    56→const roster: Record<string, [string, 'L' | 'P'][]> = {
+    57→    57→  '6A': [
+    58→    58→    ['Ahmad Faizal', 'L'], ['Anisa Rahma', 'P'], ['Budi Santoso', 'L'], ['Citra Dewi', 'P'],
+    59→    59→    ['Dani Pratama', 'L'], ['Eka Saputra', 'L'], ['Fitriani Wulandari', 'P'], ['Galih Prakoso', 'L'],
+    60→    60→  ],
+    61→    61→  '6B': [
+    62→    62→    ['Hana Putri', 'P'], ['Irfan Maulana', 'L'], ['Kartika Sari', 'P'], ['Lina Marlina', 'P'],
+    63→    63→    ['Muhammad Rizki', 'L'], ['Nadia Safitri', 'P'], ['Oscar Pratama', 'L'], ['Putri Ayu Lestari', 'P'],
+    64→    64→  ],
+    65→    65→  '5A': [
+    66→    66→    ['Qorry Danil', 'L'], ['Rani Kusumawati', 'P'], ['Satria Wibowo', 'L'], ['Tiara Amelia', 'P'],
+    67→    67→    ['Umar Abdullah', 'L'], ['Vina Oktaviani', 'P'], ['Wahyu Ramadhan', 'L'], ['Xena Maharani', 'P'],
+    68→    68→  ],
+    69→    69→  '5B': [
+    70→    70→    ['Yusuf Hamdani', 'L'], ['Zahra Aulia', 'P'], ['Bagas Setiawan', 'L'], ['Dinda Puspita', 'P'],
+    71→    71→    ['Farhan Maulana', 'L'], ['Gita Savitri', 'P'], ['Hafiz Alfarizi', 'L'], ['Intan Permatasari', 'P'],
+    72→    72→  ],
+    73→    73→  '4A': [
+    74→    74→    ['Joko Widodo', 'L'], ['Kirana Dewi', 'P'], ['Lukman Hakim', 'L'], ['Maya Anggraini', 'P'],
+    75→    75→    ['Naufal Arkan', 'L'], ['Olivia Zahira', 'P'], ['Panji Setiawan', 'L'], ['Quinn Talita', 'P'],
+    76→    76→  ],
+    77→    77→  '4B': [
+    78→    78→    ['Rizky Ramadhan', 'L'], ['Salma Nabila', 'P'], ['Teguh Santoso', 'L'], ['Ulfa Rahmawati', 'P'],
+    79→    79→    ['Verrel Daffa', 'L'], ['Wulan Sari', 'P'], ['Yoga Pratama', 'L'], ['Zulfa Kamila', 'P'],
+    80→    80→  ],
+    81→    81→}
+    82→    82→
+    83→    83→const birthPlaces = ['Bandung', 'Cimahi', 'Sumedang', 'Garut', 'Bekasi', 'Sukabumi']
+    84→    84→const streets = ['Jl. Merdeka', 'Jl. Sudirman', 'Jl. Asia Afrika', 'Jl. Braga', 'Jl. Dago', 'Jl. Setiabudi', 'Jl. Cihampelas', 'Jl. Pasteur', 'Jl. Pahlawan', 'Jl. Sukajadi', 'Jl. Diponegoro', 'Jl. Wastukencana']
+    85→    85→const parents = ['Bpk. Hendra', 'Ibu Siti', 'Bpk. Agus', 'Ibu Dewi', 'Bpk. Rudi', 'Ibu Rina', 'Bpk. Joko', 'Ibu Yuni', 'Bpk. Ahmad', 'Ibu Ratna', 'Bpk. Ujang', 'Ibu Ana']
+    86→    86→
+    87→    87→const SUBJECTS = ['Matematika', 'Bahasa Indonesia', 'IPA', 'IPS', 'Bahasa Inggris']
+    88→    88→
+    89→    89→async function main() {
+    90→    90→  console.log('🌱 Seeding Lahseko…')
+    91→    91→
+    92→    92→  // wipe (order matters for FK)
+    93→    93→  await db.bookLoan.deleteMany()
+    94→    94→  await db.book.deleteMany()
+    95→    95→  await db.savingsTransaction.deleteMany()
+    96→    96→  await db.subjectGrade.deleteMany()
+    97→    97→  await db.tpScore.deleteMany()
+    98→    98→  await db.learningObjective.deleteMany()
+    99→    99→  await db.subject.deleteMany()
+   100→   100→  await db.attendance.deleteMany()
+   101→   101→  await db.student.deleteMany()
+   102→   102→  await db.classroom.deleteMany()
+   103→   103→  await db.teacher.deleteMany()
+   104→   104→  await db.announcement.deleteMany()
+   105→   105→  await db.letter.deleteMany()
+   106→   106→  await db.financeTransaction.deleteMany()
+   107→   107→  await db.inventoryItem.deleteMany()
+   108→   108→  await db.ppdbApplicant.deleteMany()
+   109→   109→  await db.user.deleteMany()
+   110→   110→  await db.school.deleteMany()
+   111→   111→
+   112→   112→  /* school */
+   113→   113→  await db.school.create({
+   114→   114→    data: {
+   115→   115→      id: 'school',
+   116→   116→      name: 'SDN 3 Bandung',
+   117→   117→      npsn: '20212345',
+   118→   118→      address: 'Jl. Pahlawan No. 45',
+   119→   119→      district: 'Coblong',
+   120→   120→      city: 'Kota Bandung',
+   121→   121→      province: 'Jawa Barat',
+   122→   122→      phone: '022-1234567',
+   123→   123→      email: 'info@sdn3bandung.sch.id',
+   124→   124→      principal: 'Drs. H. Ahmad Subarjo, M.Pd.',
+   125→   125→      academicYear: '2025/2026',
+   126→   126→      semester: '1',
+   127→   127→      ppdbOpen: true,
+   128→   128→      ppdbAnnounce: 'Pendaftaran peserta didik baru tahun ajaran 2026/2027 dibuka 1 Januari – 28 Februari 2026. Kuota 64 siswa.',
+   129→   129→    },
+   130→   130→  })
+   131→   131→  console.log('  ✓ school profile')
+   132→   132→
+   133→   133→  /* users */
+   134→   134→  await db.user.createMany({
+   135→   135→    data: [
+   136→   136→      { email: 'sari@sdn3bandung.sch.id', password: sha256('lahseko123'), name: 'Sari Rahayu', role: 'guru', jabatan: 'Guru Kelas 6A', phone: '081234567801' },
+   137→   137→      { email: 'admin@sdn3bandung.sch.id', password: sha256('admin123'), name: 'Hendra Gunawan', role: 'admin', jabatan: 'Operator Sekolah', phone: '081211122233' },
+   138→   138→    ],
+   139→   139→  })
+   140→   140→  console.log('  ✓ users (sari@sdn3bandung.sch.id / lahseko123)')
+   141→   141→
+   142→   142→  /* teachers */
+   143→   143→  const teacherRows = await Promise.all(
+   144→   144→    teachers.map((t) => db.teacher.create({ data: t }))
+   145→   145→  )
+   146→   146→  console.log(`  ✓ ${teacherRows.length} teachers`)
+   147→   147→
+   148→   148→  /* classrooms with homeroom teachers */
+   149→   149→  const classDefs: { name: string; level: number; homeroom: string }[] = [
+   150→   150→    { name: '6A', level: 6, homeroom: 'Sari Rahayu' },
+   151→   151→    { name: '6B', level: 6, homeroom: 'Eka Fitriani' },
+   152→   152→    { name: '5A', level: 5, homeroom: 'Gita Handayani' },
+   153→   153→    { name: '5B', level: 5, homeroom: 'Ahmad Fauzi' },
+   154→   154→    { name: '4A', level: 4, homeroom: 'Dewi Kusuma' },
+   155→   155→    { name: '4B', level: 4, homeroom: 'Fajar Nugroho' },
+   156→   156→  ]
+   157→   157→  const classRows: Record<string, { id: number }> = {}
+   158→   158→  for (const c of classDefs) {
+   159→   159→    const ht = teacherRows.find((t) => t.name === c.homeroom)
+   160→   160→    const row = await db.classroom.create({
+   161→   161→      data: { name: c.name, level: c.level, homeroomTeacherId: ht?.id },
+   162→   162→    })
+   163→   163→    classRows[c.name] = row
+   164→   164→  }
+   165→   165→  console.log(`  ✓ ${classDefs.length} classrooms`)
+   166→   166→
+   167→   167→  /* students */
+   168→   168→  let nisSeq = 1
+   169→   169→  const studentRows: { id: number; name: string; class: string }[] = []
+   170→   170→  for (const [cls, kids] of Object.entries(roster)) {
+   171→   171→    for (const [name, gender] of kids) {
+   172→   172→      const nis = `2024${String(nisSeq).padStart(3, '0')}`
+   173→   173→      const row = await db.student.create({
+   174→   174→        data: {
+   175→   175→          nis,
+   176→   176→          nisn: `00${randInt(10000000, 99999999)}${randInt(10, 99)}`,
+   177→   177→          name,
+   178→   178→          gender,
+   179→   179→          classId: classRows[cls].id,
+   180→   180→          birthPlace: pick(birthPlaces),
+   181→   181→          birthDate: `${2012 + (Number(cls[0]) === 6 ? 0 : Number(cls[0]) === 5 ? 1 : 2)}-${String(randInt(1, 12)).padStart(2, '0')}-${String(randInt(1, 28)).padStart(2, '0')}`,
+   182→   182→          address: `${pick(streets)} No. ${randInt(1, 99)}, Bandung`,
+   183→   183→          parentName: `${pick(parents)} ${name.split(' ').slice(-1)[0]}`,
+   184→   184→          parentPhone: `08${randInt(11, 89)}${randInt(10000000, 99999999)}`,
+   185→   185→          status: 'Aktif',
+   186→   186→        },
+   187→   187→      })
+   188→   188→      studentRows.push({ id: row.id, name, class: cls })
+   189→   189→      nisSeq++
+   190→   190→    }
+   191→   191→  }
+   192→   192→  console.log(`  ✓ ${studentRows.length} students`)
+   193→   193→
+   194→   194→  /* attendance — last 10 school days; today only 4A & 4B filled (6A/6B left for demo) */
+   195→   195→  const days = lastSchoolDays(10)
+   196→   196→  const today = days[days.length - 1]
+   197→   197→  const attData: { studentId: number; date: string; status: string }[] = []
+   198→   198→  for (const day of days) {
+   199→   199→    const fillToday = day === today ? ['4A', '4B'] : null
+   200→   200→    for (const s of studentRows) {
+   201→   201→      if (fillToday && !fillToday.includes(s.class)) continue
+   202→   202→      const r = rand()
+   203→   203→      const status = r < 0.92 ? 'hadir' : r < 0.95 ? 'sakit' : r < 0.975 ? 'izin' : 'alpha'
+   204→   204→      attData.push({ studentId: s.id, date: day, status })
+   205→   205→    }
+   206→   206→  }
+   207→   207→  await db.attendance.createMany({ data: attData })
+   208→   208→  console.log(`  ✓ ${attData.length} attendance records (${days.length} hari)`)
+   209→   209→
+   210→   210→  /* mata pelajaran + TP (tujuan pembelajaran) */
+   211→   211→  const subjectRows = await Promise.all(
+   212→   212→    SUBJECTS.map((name, i) => db.subject.create({ data: { name, order: i } }))
+   213→   213→  )
+   214→   214→
+   215→   215→  const TP_LIBRARY: Record<string, string[]> = {
+   216→   216→    Matematika: [
+   217→   217→      'Memahami konsep bilangan bulat dan operasinya',
+   218→   218→      'Menyelesaikan masalah berkaitan pecahan',
+   219→   219→      'Memahami sifat-sifat bangun ruang',
+   220→   220→      'Mengolah dan menyajikan data dalam bentuk diagram',
+   221→   221→    ],
+   222→   222→    'Bahasa Indonesia': [
+   223→   223→      'Memahami teks narasi dan unsur ceritanya',
+   224→   224→      'Menulis paragraf dengan struktur yang tepat',
+   225→   225→      'Menyimpulkan isi teks informasi',
+   226→   226→      'Menggunakan kaidah ejaan dalam penulisan',
+   227→   227→    ],
+   228→   228→    IPA: [
+   229→   229→      'Menjelaskan proses fotosintesis pada tumbuhan',
+   230→   230→      'Menganalisis adaptasi makhluk hidup',
+   231→   231→      'Memahami daur hidup hewan dan tumbuhan',
+   232→   232→      'Menjelaskan interaksi makhluk hidup dengan lingkungan',
+   233→   233→    ],
+   234→   234→    IPS: [
+   235→   235→      'Memahami kondisi geografis Indonesia',
+   236→   236→      'Menganalisis kegiatan ekonomi masyarakat',
+   237→   237→      'Mengenal keragaman budaya Nusantara',
+   238→   238→      'Memahami perjuangan kemerdekaan Indonesia',
+   239→   239→    ],
+   240→   240→    'Bahasa Inggris': [
+   241→   241→      'Memperkenalkan diri dalam bahasa Inggris',
+   242→   242→      'Menyebutkan benda-benda di sekitar kelas',
+   243→   243→      'Menggunakan ungkapan sapaan dan terima kasih',
+   244→   244→      'Membaca teks pendek sederhana',
+   245→   245→    ],
+   246→   246→  }
+   247→   247→
+   248→   248→  const tpRows: { id: number; subjectId: number; order: number }[] = []
+   249→   249→  for (const s of subjectRows) {
+   250→   250→    const titles = TP_LIBRARY[s.name] ?? []
+   251→   251→    for (let i = 0; i < titles.length; i++) {
+   252→   252→      const tp = await db.learningObjective.create({
+   253→   253→        data: { subjectId: s.id, title: titles[i], order: i },
+   254→   254→      })
+   255→   255→      tpRows.push({ id: tp.id, subjectId: s.id, order: i })
+   256→   256→    }
+   257→   257→  }
+   258→   258→  console.log(`  ✓ ${subjectRows.length} mapel · ${tpRows.length} TP`)
+   259→   259→
+   260→   260→  /* nilai — sumatif per TP, STS, SAS (semester 1; sebagian sel kosong untuk demo) */
+   261→   261→  const tpData: { studentId: number; tpId: number; value: number | null }[] = []
+   262→   262→  const sgData: { studentId: number; subjectId: number; sts: number | null; sas: number | null }[] = []
+   263→   263→  for (const s of studentRows) {
+   264→   264→    const ability = randInt(62, 96)
+   265→   265→    for (const subject of subjectRows) {
+   266→   266→      const offset = randInt(-8, 8)
+   267→   267→      const base = Math.min(98, Math.max(55, ability + offset))
+   268→   268→      const tps = tpRows.filter((t) => t.subjectId === subject.id)
+   269→   269→      // ~85% siswa sudah isi semua TP; sisanya TP terakhir kosong (kelas masih berjalan)
+   270→   270→      const filledAllTp = rand() < 0.85
+   271→   271→      for (const tp of tps) {
+   272→   272→        const isLast = tp.order === tps.length - 1
+   273→   273→        const value = !filledAllTp && isLast ? null : Math.min(100, base + randInt(-4, 4))
+   274→   274→        tpData.push({ studentId: s.id, tpId: tp.id, value })
+   275→   275→      }
+   276→   276→      // STS hampir semua terisi; SAS sebagian (semester belum selesai)
+   277→   277→      const unfilled = rand() < 0.07
+   278→   278→      sgData.push({
+   279→   279→        studentId: s.id,
+   280→   280→        subjectId: subject.id,
+   281→   281→        sts: unfilled ? null : Math.min(100, base + randInt(-5, 5)),
+   282→   282→        sas: unfilled || rand() < 0.45 ? null : Math.min(100, base + randInt(-5, 5)),
+   283→   283→      })
+   284→   284→    }
+   285→   285→  }
+   286→   286→  await db.tpScore.createMany({ data: tpData })
+   287→   287→  await db.subjectGrade.createMany({ data: sgData.map((g) => ({ ...g, semester: '1', academicYear: '2025/2026' })) })
+   288→   288→  console.log(`  ✓ ${tpData.length} nilai TP · ${sgData.length} nilai STS/SAS`)
+   289→   289→
+   290→   290→  /* finance — last ~4 months */
+   291→   291→  const year = new Date().getFullYear()
+   292→   292→  const finance = [
+   293→   293→    { type: 'income', description: 'SPP Bulan Agustus (46 siswa)', category: 'SPP', amount: 13_800_000, date: `${year}-08-15` },
+   294→   294→    { type: 'income', description: 'Dana BOS Triwulan 3', category: 'Dana BOS', amount: 25_000_000, date: `${year}-08-10` },
+   295→   295→    { type: 'expense', description: 'Gaji Guru Bulan Agustus', category: 'Gaji', amount: 18_000_000, date: `${year}-08-25` },
+   296→   296→    { type: 'expense', description: 'Belanja ATK kantor', category: 'ATK', amount: 750_000, date: `${year}-08-20` },
+   297→   297→    { type: 'income', description: 'SPP Bulan September (44 siswa)', category: 'SPP', amount: 13_200_000, date: `${year}-09-15` },
+   298→   298→    { type: 'income', description: 'Iuran Komite Sekolah', category: 'Komite', amount: 3_200_000, date: `${year}-09-05` },
+   299→   299→    { type: 'expense', description: 'Pemeliharaan AC Ruang Kelas', category: 'Pemeliharaan', amount: 1_200_000, date: `${year}-09-18` },
+   300→   300→    { type: 'expense', description: 'Gaji Guru Bulan September', category: 'Gaji', amount: 18_000_000, date: `${year}-09-25` },
+   301→   301→    { type: 'expense', description: 'Kegiatan Pramuka semester ini', category: 'Kegiatan', amount: 500_000, date: `${year}-10-05` },
+   302→   302→    { type: 'income', description: 'Dana BOS Triwulan 4', category: 'Dana BOS', amount: 25_000_000, date: `${year}-10-10` },
+   303→   303→    { type: 'income', description: 'SPP Bulan Oktober (45 siswa)', category: 'SPP', amount: 13_500_000, date: `${year}-10-15` },
+   304→   304→    { type: 'expense', description: 'Gaji Guru Bulan Oktober', category: 'Gaji', amount: 18_000_000, date: `${year}-10-25` },
+   305→   305→    { type: 'expense', description: 'Beli bola & perlengkapan olahraga', category: 'Sarana', amount: 950_000, date: `${year}-11-03` },
+   306→   306→    { type: 'income', description: 'SPP Bulan November (43 siswa)', category: 'SPP', amount: 12_900_000, date: `${year}-11-12` },
+   307→   307→  ]
+   308→   308→  await db.financeTransaction.createMany({ data: finance })
+   309→   309→  console.log(`  ✓ ${finance.length} finance transactions`)
+   310→   310→
+   311→   311→  /* savings — 12 students, 2–4 transactions each */
+   312→   312→  const savStudents = studentRows.filter((_, i) => i % 4 === 0).slice(0, 12)
+   313→   313→  const savData: { studentId: number; type: string; amount: number; note: string; date: string }[] = []
+   314→   314→  let savId = 0
+   315→   315→  for (const s of savStudents) {
+   316→   316→    const n = randInt(2, 4)
+   317→   317→    for (let i = 0; i < n; i++) {
+   318→   318→      const isSetor = rand() < 0.75
+   319→   319→      savData.push({
+   320→   320→        studentId: s.id,
+   321→   321→        type: isSetor ? 'setor' : 'tarik',
+   322→   322→        amount: isSetor ? pick([25_000, 50_000, 100_000, 150_000, 200_000]) : pick([25_000, 50_000, 75_000]),
+   323→   323→        note: isSetor ? pick(['Tabungan mingguan', 'Tabungan bulanan', 'Pemberian orang tua', 'Uang lebaran']) : pick(['Beli buku', 'Beli alat tulis', 'Fotokopi', 'Beli jajanan']),
+   324→   324→        date: lastSchoolDays(randInt(3, 12))[randInt(0, 2)] ?? today,
+   325→   325→      })
+   326→   326→    }
+   327→   327→    savId++
+   328→   328→  }
+   329→   329→  await db.savingsTransaction.createMany({ data: savData })
+   330→   330→  console.log(`  ✓ ${savData.length} savings transactions (${savId} siswa)`)
+   331→   331→
+   332→   332→  /* library */
+   333→   333→  const books = [
+   334→   334→    { code: 'BK-001', title: 'Matematika Kelas 6', author: 'Kemendikbud', category: 'Pelajaran', isbn: '978-602-434-001-1', copies: 30 },
+   335→   335→    { code: 'BK-002', title: 'IPA Terpadu Kelas 6', author: 'Kemendikbud', category: 'Pelajaran', isbn: '978-602-434-002-8', copies: 25 },
+   336→   336→    { code: 'BK-003', title: 'Bahasa Indonesia Kelas 6', author: 'Kemendikbud', category: 'Pelajaran', isbn: '978-602-434-003-5', copies: 25 },
+   337→   337→    { code: 'BK-004', title: 'Laskar Pelangi', author: 'Andrea Hirata', category: 'Fiksi', isbn: '978-979-3062-79-2', copies: 8 },
+   338→   338→    { code: 'BK-005', title: 'Si Kancil dan Buaya', author: 'Ceri Sinisuka', category: 'Fiksi', isbn: '978-602-1234-01-2', copies: 12 },
+   339→   339→    { code: 'BK-006', title: 'Dongeng Anak Nusantara', author: 'Tim Tiga Ananda', category: 'Fiksi', isbn: '978-602-1234-02-9', copies: 10 },
+   340→   340→    { code: 'BK-007', title: 'Kamus Besar Bahasa Indonesia', author: 'Badan Bahasa', category: 'Referensi', isbn: '978-602-434-100-1', copies: 5 },
+   341→   341→    { code: 'BK-008', title: 'Atlas Indonesia dan Dunia', author: 'Erytran', category: 'Referensi', isbn: '978-602-1234-03-6', copies: 6 },
+   342→   342→    { code: 'BK-009', title: 'Ensiklopedia Sains untuk Anak', author: 'Nadia Kusuma', category: 'Ensiklopedia', isbn: '978-602-1234-04-3', copies: 7 },
+   343→   343→    { code: 'BK-010', title: 'Bobo Edisi Khusus', author: 'PT Mitra Niaga', category: 'Majalah', isbn: '0853-3250', copies: 15 },
+   344→   344→    { code: 'BK-011', title: 'Kisah 25 Nabi dan Rasul', author: 'Tim Mizan Kids', category: 'Non-Fiksi', isbn: '978-602-1234-05-0', copies: 9 },
+   345→   345→    { code: 'BK-012', title: 'Panduan Pramuka Siaga', author: 'Kwarnas', category: 'Non-Fiksi', isbn: '978-602-1234-06-7', copies: 11 },
+   346→   346→  ]
+   347→   347→  const bookRows = await Promise.all(books.map((b) => db.book.create({ data: b })))
+   348→   348→  console.log(`  ✓ ${bookRows.length} books`)
+   349→   349→
+   350→   350→  /* loans: 2 returned, 3 active (1 overdue) */
+   351→   351→  const loanDays = lastSchoolDays(20)
+   352→   352→  const loanDefs: { bookIdx: number; studentIdx: number; borrowIdx: number; dueDays: number; returned: boolean }[] = [
+   353→   353→    { bookIdx: 3, studentIdx: 5, borrowIdx: 10, dueDays: 14, returned: true },
+   354→   354→    { bookIdx: 4, studentIdx: 12, borrowIdx: 9, dueDays: 14, returned: true },
+   355→   355→    { bookIdx: 3, studentIdx: 2, borrowIdx: 8, dueDays: 14, returned: false },
+   356→   356→    { bookIdx: 6, studentIdx: 20, borrowIdx: 6, dueDays: 14, returned: false },
+   357→   357→    { bookIdx: 9, studentIdx: 30, borrowIdx: 4, dueDays: 7, returned: false }, // overdue
+   358→   358→  ]
+   359→   359→  for (const l of loanDefs) {
+   360→   360→    const borrow = loanDays[l.borrowIdx] ?? today
+   361→   361→    const due = new Date(borrow)
+   362→   362→    due.setDate(due.getDate() + l.dueDays)
+   363→   363→    const ret = l.returned ? new Date(borrow) : null
+   364→   364→    if (ret) ret.setDate(ret.getDate() + randInt(3, 12))
+   365→   365→    await db.bookLoan.create({
+   366→   366→      data: {
+   367→   367→        bookId: bookRows[l.bookIdx].id,
+   368→   368→        studentId: studentRows[l.studentIdx].id,
+   369→   369→        borrowDate: borrow,
+   370→   370→        dueDate: toISO(due),
+   371→   371→        returnDate: ret ? toISO(ret) : null,
+   372→   372→        status: l.returned ? 'kembali' : 'dipinjam',
+   373→   373→      },
+   374→   374→    })
+   375→   375→  }
+   376→   376→  console.log('  ✓ 5 book loans')
+   377→   377→
+   378→   378→  /* inventory */
+   379→   379→  const inventory = [
+   380→   380→    { name: 'Laptop ASUS X441U', category: 'Elektronik', condition: 'Baik', quantity: 15, room: 'Ruang Guru' },
+   381→   381→    { name: 'Proyektor Epson EB-X500', category: 'Elektronik', condition: 'Baik', quantity: 3, room: 'Aula' },
+   382→   382→    { name: 'Meja Siswa', category: 'Mebeler', condition: 'Baik', quantity: 60, room: 'Kelas 4A-6B' },
+   383→   383→    { name: 'Kursi Siswa', category: 'Mebeler', condition: 'Baik', quantity: 60, room: 'Kelas 4A-6B' },
+   384→   384→    { name: 'Printer HP LaserJet', category: 'Elektronik', condition: 'Rusak Ringan', quantity: 2, room: 'Ruang TU' },
+   385→   385→    { name: 'Lemari Arsip', category: 'Mebeler', condition: 'Baik', quantity: 8, room: 'Ruang TU' },
+   386→   386→    { name: 'Bola Sepak', category: 'Olahraga', condition: 'Baik', quantity: 5, room: 'Gudang Olahraga' },
+   387→   387→    { name: 'Mikroskop', category: 'Laboratorium', condition: 'Rusak Ringan', quantity: 3, room: 'Lab IPA' },
+   388→   388→    { name: 'Papan Tulis Digital', category: 'Elektronik', condition: 'Baik', quantity: 2, room: 'Kelas 5A-5B' },
+   389→   389→    { name: 'Gitar', category: 'Lainnya', condition: 'Baik', quantity: 4, room: 'Ruang Musik' },
+   390→   390→    { name: 'AC 1.5 PK', category: 'Elektronik', condition: 'Rusak Berat', quantity: 6, room: 'Ruang Kelas' },
+   391→   391→    { name: 'Spidol Whiteboard (box)', category: 'Alat Tulis', condition: 'Baik', quantity: 30, room: 'Gudang' },
+   392→   392→  ]
+   393→   393→  await db.inventoryItem.createMany({ data: inventory })
+   394→   394→  console.log(`  ✓ ${inventory.length} inventory items`)
+   395→   395→
+   396→   396→  /* letters */
+   397→   397→  const letterNum = (n: number) => `421.2/${String(n).padStart(3, '0')}/SDN3-2025`
+   398→   398→  const letters = [
+   399→   399→    { number: letterNum(101), title: 'Surat Keterangan Aktif Belajar', type: 'keterangan', recipient: 'Yth. Bpk. Kepala Dinas Sosial Kota Bandung', content: 'Yang bertanda tangan di bawah ini, Kepala SDN 3 Bandung, menerangkan bahwa siswa tersebut di bawah ini adalah siswa aktif pada sekolah kami:\n\nNama\t: Ahmad Faizal\nNIS\t: 2024001\nKelas\t: 6A\n\nSurat keterangan ini dibuat untuk keperluan pengajuan Program Keluarga Harapan (PKH).\n\nDemikian surat keterangan ini dibuat agar dapat dipergunakan sebagaimana mestinya.', status: 'sudah_tandatangan', date: `${year}-10-06` },
+   400→   400→    { number: letterNum(102), title: 'Surat Pemberitahuan Rapat Wali Murid', type: 'pemberitahuan', recipient: 'Yth. Bapak/Ibu Wali Murid Kelas 6', content: 'Dengan hormat,\n\nSehubungan dengan persiatan ujian akhir semester, kami mengundang Bapak/Ibu wali murid kelas 6 untuk menghadiri rapat koordinasi yang akan dilaksanakan pada:\n\nHari/Tanggal\t: Jumat, 21 November 2025\nWaktu\t\t: 09.00 WIB - selesai\nTempat\t\t: Aula SDN 3 Bandung\n\nMengingat pentingnya acara ini, kami mengharap kehadiran Bapak/Ibu.', status: 'siap_cetak', date: `${year}-11-10` },
+   401→   401→    { number: letterNum(103), title: 'Surat Izin Kegiatan Pramuka di luar Sekolah', type: 'izin', recipient: 'Yth. Pengurus Kwarran Kec. Coblong', content: 'Dengan ini kami mengajukan izin kegiatan perkemahan Pramuka Siaga yang akan dilaksanakan di Bumi Perkemahan Ruthpa, pada tanggal 29-30 November 2025, diikuti oleh 24 siswa dan 4 pendamping.', status: 'draft', date: `${year}-11-14` },
+   402→   402→    { number: letterNum(104), title: 'Undangan Hari Anak Nasional', type: 'undangan', recipient: 'Yth. Bapak/Ibu Wali Murid SDN 3 Bandung', content: 'Dalam rangka memperingati Hari Anak Nasional, sekolah akan menyelenggarakan lomba cerdas cermat, mewarnai, dan tari tradisional pada hari Jumat, 28 November 2025 pukul 08.00 WIB di halaman sekolah.', status: 'draft', date: `${year}-11-17` },
+   403→   403→    { number: letterNum(105), title: 'Surat Rekomendasi Ekstrakurikuler', type: 'rekomendasi', recipient: 'Yth. Ketua Panitia Festival Sains Pelajar', content: 'Kami merekomendasikan siswa berikut untuk mengikuti Festival Sains Pelajar tingkat kota:\n\nNama\t: Eka Saputra\nKelas\t: 6A\n\nSiswa tersebut memiliki kemampuan sains yang baik dan aktif mengikuti kegiatan ilmiah di sekolah.', status: 'siap_cetak', date: `${year}-11-18` },
+   404→   404→  ]
+   405→   405→  await db.letter.createMany({ data: letters })
+   406→   406→  console.log(`  ✓ ${letters.length} letters`)
+   407→   407→
+   408→   408→  /* announcements */
+   409→   409→  const now = new Date()
+   410→   410→  const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000)
+   411→   411→  const announcements = [
+   412→   412→    { title: 'Jadwal Ujian Akhir Semester 1', content: 'UAS Semester 1 tahun ajaran 2025/2026 akan dilaksanakan tanggal 8-12 Desember 2025. Kisaran materi sudah dibagikan oleh wali kelas masing-masing. Mohon mendampingi anak belajar di rumah ya, Bapak/Ibu.', priority: 'penting', author: 'Wakil Kepala Sekolah', date: daysAgo(1), pinned: true },
+   413→   413→    { title: 'Libur Nasional', content: 'Sekolah diliburkan pada tanggal 25 November 2025 dalam rangka peringatan hari besar nasional. Kegiatan belajar kembali normal pada hari berikutnya.', priority: 'penting', author: 'Kepala Sekolah', date: daysAgo(3), pinned: false },
+   414→   414→    { title: 'Pendaftaran Ekstrakurikuler Semester Genap', content: 'Pendaftaran ekstrakurikuler dibuka mulai minggu ini hingga akhir bulan. Pilihan: Pramuka, Basket, Voli, Menari, Paduan Suara, dan Robotik. Hubungi Pak Fajar untuk pendaftaran.', priority: 'normal', author: 'Pak Fajar Nugroho', date: daysAgo(6), pinned: false },
+   415→   415→    { title: 'Rapat Wali Murid Kelas 6', content: 'Rapat koordinasi persiapan UAS dan ujian sekolah untuk wali murid kelas 6 akan dilaksanakan Jumat, 21 November 2025 pukul 09.00 WIB di Aula. Diharapkan kehadiran Bapak/Ibu.', priority: 'normal', author: 'Bu Sari Rahayu', date: daysAgo(8), pinned: false },
+   416→   416→    { title: 'Pengambilan Rapor Semester 1', content: 'Pengambilan rapor semester 1 dijadwalkan pada 19 Desember 2025. Wali murid dimohon hadir sesuai jadwal kelas masing-masing yang akan diumumkan kembali.', priority: 'info', author: 'Tata Usaha', date: daysAgo(12), pinned: false },
+   417→   417→  ]
+   418→   418→  await db.announcement.createMany({ data: announcements })
+   419→   419→  console.log(`  ✓ ${announcements.length} announcements`)
+   420→   420→
+   421→   421→  /* ppdb */
+   422→   422→  const ppdb = [
+   423→   423→    { regNumber: 'PPDB-2026-001', fullName: 'Aisyah Putri Ramadhani', nisn: '0056234501', birthPlace: 'Bandung', birthDate: '2019-03-12', gender: 'P', previousSchool: 'TK Al-Hikmah', address: 'Jl. Mawar No. 15, Bandung', parentName: 'Ibu Siti Aminah', parentPhone: '081234567801', testScore: '82', notes: 'Anak rajin dan berprestasi', status: 'Diterima', registeredAt: `${year}-11-02` },
+   424→   424→    { regNumber: 'PPDB-2026-002', fullName: 'Bima Aditya Pratama', nisn: '0056234502', birthPlace: 'Cimahi', birthDate: '2019-07-22', gender: 'L', previousSchool: 'TK Pelangi', address: 'Jl. Kenanga No. 8, Cimahi', parentName: 'Bpk. Aditya Nugraha', parentPhone: '081234567802', testScore: '78', notes: 'Perlu bimbingan membaca', status: 'Diterima', registeredAt: `${year}-11-03` },
+   425→   425→    { regNumber: 'PPDB-2026-003', fullName: 'Cinta Amelia', nisn: '0056234503', birthPlace: 'Bandung', birthDate: '2019-01-30', gender: 'P', previousSchool: 'TK Melati', address: 'Jl. Melati No. 22, Bandung', parentName: 'Ibu Rina Amelia', parentPhone: '081234567803', testScore: '75', notes: '', status: 'Menunggu', registeredAt: `${year}-11-05` },
+   426→   426→    { regNumber: 'PPDB-2026-004', fullName: 'Dafa Hidayat', nisn: '0056234504', birthPlace: 'Bandung', birthDate: '2019-09-05', gender: 'L', previousSchool: 'TK Teratai', address: 'Jl. Teratai No. 4, Bandung', parentName: 'Bpk. Hidayatullah', parentPhone: '081234567804', testScore: '69', notes: 'Tes lanjutan pekan depan', status: 'Menunggu', registeredAt: `${year}-11-08` },
+   427→   427→    { regNumber: 'PPDB-2026-005', fullName: 'Elsa Nurfadilah', nisn: '0056234505', birthPlace: 'Garut', birthDate: '2019-11-11', gender: 'P', previousSchool: 'TK Bina Bangsa', address: 'Jl. Anggrek No. 17, Bandung', parentName: 'Ibu Nurbaya', parentPhone: '081234567805', testScore: '88', notes: 'Rekomendasi TK', status: 'Diterima', registeredAt: `${year}-11-10` },
+   428→   428→    { regNumber: 'PPDB-2026-006', fullName: 'Fariz Abdurrahman', nisn: '0056234506', birthPlace: 'Bandung', birthDate: '2019-04-19', gender: 'L', previousSchool: '', address: 'Jl. Dahlia No. 9, Bandung', parentName: 'Bpk. Abdurrahman', parentPhone: '081234567806', testScore: '', notes: 'Berkas belum lengkap (akta lahir)', status: 'Ditolak', registeredAt: `${year}-11-12` },
+   429→   429→  ]
+   430→   430→  await db.ppdbApplicant.createMany({ data: ppdb })
+   431→   431→  console.log(`  ✓ ${ppdb.length} ppdb applicants`)
+   432→   432→
+   433→   433→  console.log('🌱 Seed selesai!')
+   434→   434→}
+   435→   435→
+   436→   436→main()
+   437→   437→  .catch((e) => {
+   438→   438→    console.error(e)
+   439→   439→    process.exit(1)
+
+[showing lines 40-439 of 442; use offset=440 with limit to continue reading]

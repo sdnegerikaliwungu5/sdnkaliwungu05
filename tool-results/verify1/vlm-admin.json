@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "**Section headings (top to bottom):**\n1. Profil Sekolah\n2. Tahun Ajaran & PPDB\n3. Akun & Hak Akses\n4. Kop Surat Sekolah\n5. Menu Bawah (Ponsel)\n6. Profil Saya\n7. Tentang Lahseko\n\nThat's only **7 card headings**, not 8 (the orange \"Lanjut ke Tahun Ajaran Berikutnya\" banner sits between cards but isn't a card heading).\n\n1. **Footer?** Yes — a footer bar at the very bottom with the Lahseko logo, \"dibuat dengan ❤️ untuk sekolah Indonesia\", and \"SDN 3 Bandung - TA 2025/2026 Semester 1\" on the right.\n2. **Visual issues?** No breakage, overlap, or misalignment. The green welcome toast slightly overlaps the header area at top, but that's intentional notification behavior, not a defect.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797856050,
+  "id": "20261221202725aaa7564e125945e9",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261221202725aaa7564e125945e9",
+  "usage": {
+    "completion_tokens": 206,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 7768,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 7974
+  }
+}

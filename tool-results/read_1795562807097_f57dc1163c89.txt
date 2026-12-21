@@ -1,0 +1,1003 @@
+     1→'use client'
+     2→
+     3→import { useState, useMemo } from 'react'
+     4→import { motion, AnimatePresence } from 'framer-motion'
+     5→import {
+     6→  House,
+     7→  UserPlus,
+     8→  Plus,
+     9→  Eye,
+    10→  X,
+    11→  Phone,
+    12→  MapPin,
+    13→  Calendar,
+    14→  Users,
+    15→  GraduationCap,
+    16→  FileText,
+    17→  User,
+    18→  Clock,
+    19→  CheckCircle2,
+    20→  XCircle,
+    21→  AlertCircle,
+    22→} from 'lucide-react'
+    23→import { useAuthUI } from '@/lib/auth-store'
+    24→import { Badge } from '@/components/ui/badge'
+    25→import { Button } from '@/components/ui/button'
+    26→import { Input } from '@/components/ui/input'
+    27→import { Label } from '@/components/ui/label'
+    28→import {
+    29→  Select,
+    30→  SelectContent,
+    31→  SelectItem,
+    32→  SelectTrigger,
+    33→  SelectValue,
+    34→} from '@/components/ui/select'
+    35→import { toast } from 'sonner'
+    36→
+    37→type Status = 'Diterima' | 'Dalam Proses' | 'Ditolak'
+    38→
+    39→interface Applicant {
+    40→  id: number
+    41→  namaLengkap: string
+    42→  nisn: string
+    43→  tempatLahir: string
+    44→  tanggalLahir: string
+    45→  jenisKelamin: 'L' | 'P'
+    46→  asalSekolah: string
+    47→  alamat: string
+    48→  noHpOrtu: string
+    49→  namaOrtu: string
+    50→  tanggalDaftar: string
+    51→  status: Status
+    52→  nilaiTes: string
+    53→  catatan: string
+    54→}
+    55→
+    56→const initialApplicants: Applicant[] = [
+    57→  {
+    58→    id: 1,
+    59→    namaLengkap: 'Aisyah Putri Ramadhani',
+    60→    nisn: '0056234501',
+    61→    tempatLahir: 'Bandung',
+    62→    tanggalLahir: '2018-03-12',
+    63→    jenisKelamin: 'P',
+    64→    asalSekolah: 'TK Al-Hikmah',
+    65→    alamat: 'Jl. Mawar No. 15, Bandung',
+    66→    noHpOrtu: '081234567801',
+    67→    namaOrtu: 'Ibu Siti Aminah',
+    68→    tanggalDaftar: '2025-01-15',
+    69→    status: 'Diterima',
+    70→    nilaiTes: '82',
+    71→    catatan: 'Anak rajin dan berprestasi',
+    72→  },
+    73→  {
+    74→    id: 2,
+    75→    namaLengkap: 'Bima Aditya Pratama',
+    76→    nisn: '0056234502',
+    77→    tempatLahir: 'Cimahi',
+    78→    tanggalLahir: '2018-07-22',
+    79→    jenisKelamin: 'L',
+    80→    asalSekolah: 'TK Pelangi',
+    81→    alamat: 'Jl. Kenanga No. 8, Cimahi',
+    82→    noHpOrtu: '081234567802',
+    83→    namaOrtu: 'Bpk. Aditya Nugraha',
+    84→    tanggalDaftar: '2025-01-16',
+    85→    status: 'Diterima',
+    86→    nilaiTes: '78',
+    87→    catatan: '',
+    88→  },
+    89→  {
+    90→    id: 3,
+    91→    namaLengkap: 'Cahaya Nur Aini',
+    92→    nisn: '0056234503',
+    93→    tempatLahir: 'Bandung',
+    94→    tanggalLahir: '2018-01-05',
+    95→    jenisKelamin: 'P',
+    96→    asalSekolah: 'TK Ceria',
+    97→    alamat: 'Jl. Dahlia No. 23, Bandung',
+    98→    noHpOrtu: '081234567803',
+    99→    namaOrtu: 'Ibu Nur Hidayah',
+   100→    tanggalDaftar: '2025-01-17',
+   101→    status: 'Diterima',
+   102→    nilaiTes: '85',
+   103→    catatan: 'Baik dalam baca tulis',
+   104→  },
+   105→  {
+   106→    id: 4,
+   107→    namaLengkap: 'Dimas Arya Nugraha',
+   108→    nisn: '',
+   109→    tempatLahir: 'Bandung',
+   110→    tanggalLahir: '2018-11-30',
+   111→    jenisKelamin: 'L',
+   112→    asalSekolah: 'TK Bintang Kecil',
+   113→    alamat: 'Jl. Anggrek No. 41, Bandung',
+   114→    noHpOrtu: '081234567804',
+   115→    namaOrtu: 'Bpk. Arya Putra',
+   116→    tanggalDaftar: '2025-02-10',
+   117→    status: 'Dalam Proses',
+   118→    nilaiTes: '',
+   119→    catatan: 'Menunggu jadwal tes',
+   120→  },
+   121→  {
+   122→    id: 5,
+   123→    namaLengkap: 'Elsa Maharani',
+   124→    nisn: '0056234505',
+   125→    tempatLahir: 'Sumedang',
+   126→    tanggalLahir: '2018-05-18',
+   127→    jenisKelamin: 'P',
+   128→    asalSekolah: 'TK Melati',
+   129→    alamat: 'Jl. Flamboyan No. 7, Sumedang',
+   130→    noHpOrtu: '081234567805',
+   131→    namaOrtu: 'Ibu Dewi Maharani',
+   132→    tanggalDaftar: '2025-02-11',
+   133→    status: 'Diterima',
+   134→    nilaiTes: '80',
+   135→    catatan: '',
+   136→  },
+   137→  {
+   138→    id: 6,
+   139→    namaLengkap: 'Farel Ahmad Wijaya',
+   140→    nisn: '',
+   141→    tempatLahir: 'Bandung',
+   142→    tanggalLahir: '2018-09-08',
+   143→    jenisKelamin: 'L',
+   144→    asalSekolah: '',
+   145→    alamat: 'Jl. Teratai No. 56, Bandung',
+   146→    noHpOrtu: '081234567806',
+   147→    namaOrtu: 'Bpk. Ahmad Wijaya',
+   148→    tanggalDaftar: '2025-02-12',
+   149→    status: 'Ditolak',
+   150→    nilaiTes: '45',
+   151→    catatan: 'Tidak memenuhi syarat usia',
+   152→  },
+   153→  {
+   154→    id: 7,
+   155→    namaLengkap: 'Gita Savitri',
+   156→    nisn: '0056234507',
+   157→    tempatLahir: 'Garut',
+   158→    tanggalLahir: '2018-04-25',
+   159→    jenisKelamin: 'P',
+   160→    asalSekolah: 'TK Harapan Bangsa',
+   161→    alamat: 'Jl. Cempaka No. 12, Garut',
+   162→    noHpOrtu: '081234567807',
+   163→    namaOrtu: 'Ibu Rina Savitri',
+   164→    tanggalDaftar: '2025-02-15',
+   165→    status: 'Diterima',
+   166→    nilaiTes: '88',
+   167→    catatan: 'Sangat berbakat',
+   168→  },
+   169→  {
+   170→    id: 8,
+   171→    namaLengkap: 'Haikal Rizky Pratama',
+   172→    nisn: '',
+   173→    tempatLahir: 'Bandung',
+   174→    tanggalLahir: '2018-08-14',
+   175→    jenisKelamin: 'L',
+   176→    asalSekolah: 'TK Pelangi',
+   177→    alamat: 'Jl. Melati No. 34, Bandung',
+   178→    noHpOrtu: '081234567808',
+   179→    namaOrtu: 'Bpk. Rizky Firmansyah',
+   180→    tanggalDaftar: '2025-03-01',
+   181→    status: 'Dalam Proses',
+   182→    nilaiTes: '',
+   183→    catatan: '',
+   184→  },
+   185→  {
+   186→    id: 9,
+   187→    namaLengkap: 'Indah Permata Sari',
+   188→    nisn: '0056234509',
+   189→    tempatLahir: 'Bandung',
+   190→    tanggalLahir: '2018-02-20',
+   191→    jenisKelamin: 'P',
+   192→    asalSekolah: 'TK Al-Hikmah',
+   193→    alamat: 'Jl. Seroja No. 19, Bandung',
+   194→    noHpOrtu: '081234567809',
+   195→    namaOrtu: 'Ibu Yuni Permata',
+   196→    tanggalDaftar: '2025-03-05',
+   197→    status: 'Diterima',
+   198→    nilaiTes: '79',
+   199→    catatan: '',
+   200→  },
+   201→  {
+   202→    id: 10,
+   203→    namaLengkap: 'Jihan Aulia Zahra',
+   204→    nisn: '',
+   205→    tempatLahir: 'Cimahi',
+   206→    tanggalLahir: '2018-06-11',
+   207→    jenisKelamin: 'P',
+   208→    asalSekolah: 'TK Ceria',
+   209→    alamat: 'Jl. Tulip No. 27, Cimahi',
+   210→    noHpOrtu: '081234567810',
+   211→    namaOrtu: 'Ibu Aulia Rahmawati',
+   212→    tanggalDaftar: '2025-03-10',
+   213→    status: 'Dalam Proses',
+   214→    nilaiTes: '',
+   215→    catatan: 'Menunggu verifikasi dokumen',
+   216→  },
+   217→]
+   218→
+   219→const statusConfig: Record<
+   220→  Status,
+   221→  { bg: string; text: string; border: string; icon: typeof CheckCircle2 }
+   222→> = {
+   223→  Diterima: {
+   224→    bg: 'bg-emerald-100',
+   225→    text: 'text-emerald-700',
+   226→    border: 'border-emerald-200',
+   227→    icon: CheckCircle2,
+   228→  },
+   229→  'Dalam Proses': {
+   230→    bg: 'bg-amber-100',
+   231→    text: 'text-amber-700',
+   232→    border: 'border-amber-200',
+   233→    icon: Clock,
+   234→  },
+   235→  Ditolak: {
+   236→    bg: 'bg-rose-100',
+   237→    text: 'text-rose-700',
+   238→    border: 'border-rose-200',
+   239→    icon: XCircle,
+   240→  },
+   241→}
+   242→
+   243→const statusBarColors: Record<Status, string> = {
+   244→  Diterima: 'bg-emerald-500',
+   245→  'Dalam Proses': 'bg-amber-500',
+   246→  Ditolak: 'bg-rose-500',
+   247→}
+   248→
+   249→const staggerContainer = {
+   250→  hidden: { opacity: 0 },
+   251→  show: {
+   252→    opacity: 1,
+   253→    transition: { staggerChildren: 0.03 },
+   254→  },
+   255→}
+   256→
+   257→const rowVariants = {
+   258→  hidden: { opacity: 0, x: -8 },
+   259→  show: {
+   260→    opacity: 1,
+   261→    x: 0,
+   262→    transition: { duration: 0.25, ease: 'easeOut' },
+   263→  },
+   264→}
+   265→
+   266→const cardVariants = {
+   267→  hidden: { opacity: 0, y: 8 },
+   268→  show: {
+   269→    opacity: 1,
+   270→    y: 0,
+   271→    transition: { duration: 0.25, ease: 'easeOut' },
+   272→  },
+   273→}
+   274→
+   275→const formVariants = {
+   276→  hidden: { opacity: 0, height: 0, marginTop: 0 },
+   277→  show: {
+   278→    opacity: 1,
+   279→    height: 'auto',
+   280→    marginTop: 16,
+   281→    transition: { duration: 0.3, ease: 'easeOut' },
+   282→  },
+   283→  exit: {
+   284→    opacity: 0,
+   285→    height: 0,
+   286→    marginTop: 0,
+   287→    transition: { duration: 0.2, ease: 'easeIn' },
+   288→  },
+   289→}
+   290→
+   291→const indonesianMonths = [
+   292→  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+   293→  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+   294→]
+   295→
+   296→function formatDate(dateStr: string): string {
+   297→  const date = new Date(dateStr)
+   298→  const day = date.getDate()
+   299→  const month = indonesianMonths[date.getMonth()]
+   300→  const year = date.getFullYear()
+   301→  return `${day} ${month} ${year}`
+   302→}
+   303→
+   304→function formatTanggalLahir(dateStr: string): string {
+   305→  if (!dateStr) return '-'
+   306→  const date = new Date(dateStr)
+   307→  const day = date.getDate()
+   308→  const month = indonesianMonths[date.getMonth()]
+   309→  const year = date.getFullYear()
+   310→  return `${day} ${month} ${year}`
+   311→}
+   312→
+   313→type FilterStatus = 'Semua' | Status
+   314→
+   315→export function PpdbWorkspace() {
+   316→  const { goToLauncher } = useAuthUI()
+   317→  const [applicants, setApplicants] = useState<Applicant[]>(initialApplicants)
+   318→  const [activeFilter, setActiveFilter] = useState<FilterStatus>('Semua')
+   319→  const [selectedApplicant, setSelectedApplicant] = useState<Applicant | null>(null)
+   320→  const [showForm, setShowForm] = useState(false)
+   321→
+   322→  // Form state
+   323→  const [formNama, setFormNama] = useState('')
+   324→  const [formNisn, setFormNisn] = useState('')
+   325→  const [formTempatLahir, setFormTempatLahir] = useState('')
+   326→  const [formTanggalLahir, setFormTanggalLahir] = useState('')
+   327→  const [formJenisKelamin, setFormJenisKelamin] = useState<'L' | 'P'>('L')
+   328→  const [formAsalSekolah, setFormAsalSekolah] = useState('')
+   329→  const [formAlamat, setFormAlamat] = useState('')
+   330→  const [formNoHpOrtu, setFormNoHpOrtu] = useState('')
+   331→  const [formNamaOrtu, setFormNamaOrtu] = useState('')
+   332→
+   333→  const filteredApplicants = useMemo(() => {
+   334→    if (activeFilter === 'Semua') return applicants
+   335→    return applicants.filter((a) => a.status === activeFilter)
+   336→  }, [applicants, activeFilter])
+   337→
+   338→  const counts = useMemo(() => {
+   339→    const total = applicants.length
+   340→    const diterima = applicants.filter((a) => a.status === 'Diterima').length
+   341→    const dalamProses = applicants.filter((a) => a.status === 'Dalam Proses').length
+   342→    return { total, diterima, dalamProses }
+   343→  }, [applicants])
+   344→
+   345→  const filters: FilterStatus[] = ['Semua', 'Dalam Proses', 'Diterima', 'Ditolak']
+   346→
+   347→  function handleTerima(applicantId: number) {
+   348→    setApplicants((prev) =>
+   349→      prev.map((a) => (a.id === applicantId ? { ...a, status: 'Diterima' as Status } : a))
+   350→    )
+   351→    const applicant = applicants.find((a) => a.id === applicantId)
+   352→    toast.success(`${applicant?.namaLengkap} diterima`)
+   353→    if (selectedApplicant?.id === applicantId) {
+   354→      setSelectedApplicant({ ...selectedApplicant, status: 'Diterima' })
+   355→    }
+   356→  }
+   357→
+   358→  function handleTolak(applicantId: number) {
+   359→    setApplicants((prev) =>
+   360→      prev.map((a) => (a.id === applicantId ? { ...a, status: 'Ditolak' as Status } : a))
+   361→    )
+   362→    const applicant = applicants.find((a) => a.id === applicantId)
+   363→    toast.error(`${applicant?.namaLengkap} ditolak`)
+   364→    if (selectedApplicant?.id === applicantId) {
+   365→      setSelectedApplicant({ ...selectedApplicant, status: 'Ditolak' })
+   366→    }
+   367→  }
+   368→
+   369→  function handleResetForm() {
+   370→    setFormNama('')
+   371→    setFormNisn('')
+   372→    setFormTempatLahir('')
+   373→    setFormTanggalLahir('')
+   374→    setFormJenisKelamin('L')
+   375→    setFormAsalSekolah('')
+   376→    setFormAlamat('')
+   377→    setFormNoHpOrtu('')
+   378→    setFormNamaOrtu('')
+   379→    setShowForm(false)
+   380→  }
+   381→
+   382→  function handleDaftar() {
+   383→    if (!formNama.trim() || !formNoHpOrtu.trim() || !formNamaOrtu.trim()) {
+   384→      toast.error('Mohon lengkapi data yang wajib diisi')
+   385→      return
+   386→    }
+   387→
+   388→    const newApplicant: Applicant = {
+   389→      id: Date.now(),
+   390→      namaLengkap: formNama.trim(),
+   391→      nisn: formNisn.trim(),
+   392→      tempatLahir: formTempatLahir.trim(),
+   393→      tanggalLahir: formTanggalLahir,
+   394→      jenisKelamin: formJenisKelamin,
+   395→      asalSekolah: formAsalSekolah.trim(),
+   396→      alamat: formAlamat.trim(),
+   397→      noHpOrtu: formNoHpOrtu.trim(),
+   398→      namaOrtu: formNamaOrtu.trim(),
+   399→      tanggalDaftar: new Date().toISOString().split('T')[0],
+   400→      status: 'Dalam Proses',
+   401→      nilaiTes: '',
+   402→      catatan: '',
+   403→    }
+   404→
+   405→    setApplicants((prev) => [newApplicant, ...prev])
+   406→    toast.success(`${formNama.trim()} berhasil didaftarkan`)
+   407→    handleResetForm()
+   408→  }
+   409→
+   410→  return (
+   411→    <div className="min-h-screen bg-sky-50/30">
+   412→      {/* Top Bar */}
+   413→      <header className="sticky top-0 z-50 bg-gradient-to-r from-sky-500 to-sky-600 shadow-sm shadow-sky-500/20 backdrop-blur-xl">
+   414→        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+   415→          <div className="flex items-center gap-3">
+   416→            <Button
+   417→              variant="ghost"
+   418→              size="icon"
+   419→              onClick={goToLauncher}
+   420→              className="h-9 w-9 text-white hover:bg-white/20 hover:text-white"
+   421→            >
+   422→              <House className="h-4 w-4" />
+   423→              <span className="sr-only">Kembali</span>
+   424→            </Button>
+   425→            <div className="flex items-center gap-2">
+   426→              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
+   427→                <UserPlus className="h-4 w-4 text-white" />
+   428→              </div>
+   429→              <h1 className="text-base font-semibold text-white sm:text-lg">
+   430→                PPDB
+   431→              </h1>
+   432→            </div>
+   433→          </div>
+   434→
+   435→          <Badge
+   436→            variant="secondary"
+   437→            className="hidden gap-1.5 rounded-lg bg-white/20 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm sm:flex"
+   438→          >
+   439→            <Users className="h-3.5 w-3.5" />
+   440→            {counts.total} pendaftar
+   441→          </Badge>
+   442→        </div>
+   443→      </header>
+   444→
+   445→      {/* Content */}
+   446→      <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6">
+   447→        {/* Summary Cards */}
+   448→        <motion.div
+   449→          initial={{ opacity: 0, y: -8 }}
+   450→          animate={{ opacity: 1, y: 0 }}
+   451→          transition={{ duration: 0.3 }}
+   452→          className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3"
+   453→        >
+   454→          <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+   455→            <div className="flex items-center gap-3">
+   456→              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100">
+   457→                <Users className="h-5 w-5 text-sky-600" />
+   458→              </div>
+   459→              <div>
+   460→                <p className="text-xs font-medium text-slate-500">Total Pendaftar</p>
+   461→                <p className="text-xl font-bold text-sky-700">{counts.total}</p>
+   462→              </div>
+   463→            </div>
+   464→          </div>
+   465→          <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+   466→            <div className="flex items-center gap-3">
+   467→              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50">
+   468→                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+   469→              </div>
+   470→              <div>
+   471→                <p className="text-xs font-medium text-slate-500">Diterima</p>
+   472→                <p className="text-xl font-bold text-emerald-600">{counts.diterima}</p>
+   473→              </div>
+   474→            </div>
+   475→          </div>
+   476→          <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+   477→            <div className="flex items-center gap-3">
+   478→              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50">
+   479→                <Clock className="h-5 w-5 text-amber-600" />
+   480→              </div>
+   481→              <div>
+   482→                <p className="text-xs font-medium text-slate-500">Dalam Proses</p>
+   483→                <p className="text-xl font-bold text-amber-600">{counts.dalamProses}</p>
+   484→              </div>
+   485→            </div>
+   486→          </div>
+   487→        </motion.div>
+   488→
+   489→        {/* Filter Row */}
+   490→        <motion.div
+   491→          initial={{ opacity: 0, y: -4 }}
+   492→          animate={{ opacity: 1, y: 0 }}
+   493→          transition={{ duration: 0.3, delay: 0.05 }}
+   494→          className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+   495→        >
+   496→          <div className="flex flex-wrap items-center gap-2">
+   497→            {filters.map((filter) => (
+   498→              <button
+   499→                key={filter}
+   500→                onClick={() => setActiveFilter(filter)}
+   501→                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+   502→                  activeFilter === filter
+   503→                    ? 'border-sky-200 bg-sky-500 text-white shadow-sm shadow-sky-500/20'
+   504→                    : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
+   505→                }`}
+   506→              >
+   507→                {filter}
+   508→              </button>
+   509→            ))}
+   510→          </div>
+   511→          <Button
+   512→            onClick={() => setShowForm(true)}
+   513→            className="gap-2 rounded-full bg-sky-500 px-4 shadow-lg shadow-sky-500/25 text-white hover:-translate-y-0.5 hover:shadow-xl hover:shadow-sky-500/30 hover:bg-sky-600 transition-all duration-200"
+   514→          >
+   515→            <Plus className="h-4 w-4" />
+   516→            Tambah Pendaftar
+   517→          </Button>
+   518→        </motion.div>
+   519→
+   520→        {/* Inline Create Form */}
+   521→        <AnimatePresence>
+   522→          {showForm && (
+   523→            <motion.div
+   524→              variants={formVariants}
+   525→              initial="hidden"
+   526→              animate="show"
+   527→              exit="exit"
+   528→              className="overflow-hidden"
+   529→            >
+   530→              <div className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm ring-2 ring-sky-200 sm:p-6">
+   531→                <div className="mb-4 flex items-center justify-between">
+   532→                  <h2 className="text-base font-semibold text-slate-800">
+   533→                    Tambah Pendaftar Baru
+   534→                  </h2>
+   535→                  <Button
+   536→                    variant="ghost"
+   537→                    size="icon"
+   538→                    onClick={handleResetForm}
+   539→                    className="h-8 w-8 text-slate-400 hover:bg-sky-50 hover:text-sky-700"
+   540→                  >
+   541→                    <X className="h-4 w-4" />
+   542→                    <span className="sr-only">Batal</span>
+   543→                  </Button>
+   544→                </div>
+   545→
+   546→                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   547→                  {/* Nama Lengkap */}
+   548→                  <div className="space-y-1.5">
+   549→                    <Label htmlFor="ppdb-nama" className="text-sm font-medium text-slate-700">
+   550→                      Nama Lengkap <span className="text-sky-500">*</span>
+   551→                    </Label>
+   552→                    <Input
+   553→                      id="ppdb-nama"
+   554→                      placeholder="Masukkan nama lengkap..."
+   555→                      value={formNama}
+   556→                      onChange={(e) => setFormNama(e.target.value)}
+   557→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   558→                    />
+   559→                  </div>
+   560→
+   561→                  {/* NISN */}
+   562→                  <div className="space-y-1.5">
+   563→                    <Label htmlFor="ppdb-nisn" className="text-sm font-medium text-slate-700">
+   564→                      NISN
+   565→                    </Label>
+   566→                    <Input
+   567→                      id="ppdb-nisn"
+   568→                      placeholder="Masukkan NISN (opsional)..."
+   569→                      value={formNisn}
+   570→                      onChange={(e) => setFormNisn(e.target.value)}
+   571→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   572→                    />
+   573→                  </div>
+   574→
+   575→                  {/* Tempat Lahir */}
+   576→                  <div className="space-y-1.5">
+   577→                    <Label htmlFor="ppdb-tempat" className="text-sm font-medium text-slate-700">
+   578→                      Tempat Lahir
+   579→                    </Label>
+   580→                    <Input
+   581→                      id="ppdb-tempat"
+   582→                      placeholder="Masukkan tempat lahir..."
+   583→                      value={formTempatLahir}
+   584→                      onChange={(e) => setFormTempatLahir(e.target.value)}
+   585→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   586→                    />
+   587→                  </div>
+   588→
+   589→                  {/* Tanggal Lahir */}
+   590→                  <div className="space-y-1.5">
+   591→                    <Label htmlFor="ppdb-tanggal" className="text-sm font-medium text-slate-700">
+   592→                      Tanggal Lahir
+   593→                    </Label>
+   594→                    <Input
+   595→                      id="ppdb-tanggal"
+   596→                      type="date"
+   597→                      value={formTanggalLahir}
+   598→                      onChange={(e) => setFormTanggalLahir(e.target.value)}
+   599→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   600→                    />
+   601→                  </div>
+   602→
+   603→                  {/* Jenis Kelamin */}
+   604→                  <div className="space-y-1.5">
+   605→                    <Label className="text-sm font-medium text-slate-700">
+   606→                      Jenis Kelamin
+   607→                    </Label>
+   608→                    <Select
+   609→                      value={formJenisKelamin}
+   610→                      onValueChange={(val) => setFormJenisKelamin(val as 'L' | 'P')}
+   611→                    >
+   612→                      <SelectTrigger className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50">
+   613→                        <SelectValue placeholder="Pilih jenis kelamin" />
+   614→                      </SelectTrigger>
+   615→                      <SelectContent>
+   616→                        <SelectItem value="L">Laki-laki</SelectItem>
+   617→                        <SelectItem value="P">Perempuan</SelectItem>
+   618→                      </SelectContent>
+   619→                    </Select>
+   620→                  </div>
+   621→
+   622→                  {/* Asal TK/RA */}
+   623→                  <div className="space-y-1.5">
+   624→                    <Label htmlFor="ppdb-asal" className="text-sm font-medium text-slate-700">
+   625→                      Asal TK/RA
+   626→                    </Label>
+   627→                    <Input
+   628→                      id="ppdb-asal"
+   629→                      placeholder="Masukkan asal sekolah..."
+   630→                      value={formAsalSekolah}
+   631→                      onChange={(e) => setFormAsalSekolah(e.target.value)}
+   632→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   633→                    />
+   634→                  </div>
+   635→
+   636→                  {/* Alamat */}
+   637→                  <div className="space-y-1.5 sm:col-span-2">
+   638→                    <Label htmlFor="ppdb-alamat" className="text-sm font-medium text-slate-700">
+   639→                      Alamat
+   640→                    </Label>
+   641→                    <Input
+   642→                      id="ppdb-alamat"
+   643→                      placeholder="Masukkan alamat lengkap..."
+   644→                      value={formAlamat}
+   645→                      onChange={(e) => setFormAlamat(e.target.value)}
+   646→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   647→                    />
+   648→                  </div>
+   649→
+   650→                  {/* No. HP Ortu */}
+   651→                  <div className="space-y-1.5">
+   652→                    <Label htmlFor="ppdb-hp" className="text-sm font-medium text-slate-700">
+   653→                      No. HP Ortu <span className="text-sky-500">*</span>
+   654→                    </Label>
+   655→                    <Input
+   656→                      id="ppdb-hp"
+   657→                      placeholder="08xxxxxxxxxx"
+   658→                      value={formNoHpOrtu}
+   659→                      onChange={(e) => setFormNoHpOrtu(e.target.value)}
+   660→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   661→                    />
+   662→                  </div>
+   663→
+   664→                  {/* Nama Ortu/Wali */}
+   665→                  <div className="space-y-1.5">
+   666→                    <Label htmlFor="ppdb-ortu" className="text-sm font-medium text-slate-700">
+   667→                      Nama Ortu/Wali <span className="text-sky-500">*</span>
+   668→                    </Label>
+   669→                    <Input
+   670→                      id="ppdb-ortu"
+   671→                      placeholder="Masukkan nama orang tua/wali..."
+   672→                      value={formNamaOrtu}
+   673→                      onChange={(e) => setFormNamaOrtu(e.target.value)}
+   674→                      className="rounded-xl border-slate-200 bg-white focus-visible:border-sky-300 focus-visible:ring-sky-100/50"
+   675→                    />
+   676→                  </div>
+   677→                </div>
+   678→
+   679→                {/* Actions */}
+   680→                <div className="flex items-center justify-end gap-3 pt-4">
+   681→                  <Button
+   682→                    variant="outline"
+   683→                    onClick={handleResetForm}
+   684→                    className="rounded-xl border-sky-200 text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+   685→                  >
+   686→                    Batal
+   687→                  </Button>
+   688→                  <Button
+   689→                    onClick={handleDaftar}
+   690→                    disabled={!formNama.trim() || !formNoHpOrtu.trim() || !formNamaOrtu.trim()}
+   691→                    className="gap-2 rounded-full bg-sky-500 text-white shadow-lg shadow-sky-500/25 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-sky-500/30 hover:bg-sky-600 disabled:opacity-50 transition-all duration-200"
+   692→                  >
+   693→                    <UserPlus className="h-4 w-4" />
+   694→                    Daftar
+   695→                  </Button>
+   696→                </div>
+   697→              </div>
+   698→            </motion.div>
+   699→          )}
+   700→        </AnimatePresence>
+   701→
+   702→        {/* Desktop Table */}
+   703→        <motion.div
+   704→          variants={staggerContainer}
+   705→          initial="hidden"
+   706→          animate="show"
+   707→          className="hidden overflow-hidden rounded-2xl border border-sky-200/60 bg-white shadow-sm md:block"
+   708→        >
+   709→          {/* Table Header */}
+   710→          <div className="flex items-center border-b border-sky-100 bg-sky-50/80 px-6 py-3.5">
+   711→            <span className="w-10 text-xs font-bold uppercase tracking-wider text-slate-500">No</span>
+   712→            <span className="w-48 text-xs font-bold uppercase tracking-wider text-slate-500">Nama Lengkap</span>
+   713→            <span className="w-36 text-xs font-bold uppercase tracking-wider text-slate-500">Asal Sekolah</span>
+   714→            <span className="w-32 text-xs font-bold uppercase tracking-wider text-slate-500">No. HP Ortu</span>
+   715→            <span className="w-28 text-center text-xs font-bold uppercase tracking-wider text-slate-500">Status</span>
+   716→            <span className="w-28 text-center text-xs font-bold uppercase tracking-wider text-slate-500">Tanggal Daftar</span>
+   717→            <span className="flex-1 text-right text-xs font-bold uppercase tracking-wider text-slate-500">Aksi</span>
+   718→          </div>
+   719→
+   720→          {/* Table Body */}
+   721→          <div className="divide-y divide-sky-50">
+   722→            {filteredApplicants.length === 0 && (
+   723→              <div className="px-6 py-12 text-center text-sm text-slate-400">
+   724→                Tidak ada pendaftar yang ditemukan.
+   725→              </div>
+   726→            )}
+   727→            {filteredApplicants.map((applicant, index) => {
+   728→              const cfg = statusConfig[applicant.status]
+   729→              const StatusIcon = cfg.icon
+   730→              return (
+   731→                <motion.div
+   732→                  key={applicant.id}
+   733→                  variants={rowVariants}
+   734→                  className={`flex items-center px-6 py-3.5 transition-colors hover:bg-sky-50/50 ${
+   735→                    index % 2 === 1 ? 'bg-sky-50/20' : ''
+   736→                  }`}
+   737→                >
+   738→                  <span className="w-10 text-sm font-medium text-slate-400">{index + 1}</span>
+   739→                  <span className="w-48 text-sm font-medium text-slate-800">{applicant.namaLengkap}</span>
+   740→                  <span className="w-36 text-sm text-slate-600">
+   741→                    {applicant.asalSekolah || <span className="text-slate-400">—</span>}
+   742→                  </span>
+   743→                  <span className="w-32 font-mono text-xs text-slate-600">{applicant.noHpOrtu}</span>
+   744→                  <span className="w-28 text-center">
+   745→                    <span
+   746→                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.text} ${cfg.border}`}
+   747→                    >
+   748→                      <StatusIcon className="h-3 w-3" />
+   749→                      {applicant.status}
+   750→                    </span>
+   751→                  </span>
+   752→                  <span className="w-28 text-center text-xs text-slate-500">{formatDate(applicant.tanggalDaftar)}</span>
+   753→                  <div className="flex flex-1 items-center justify-end gap-2">
+   754→                    <Button
+   755→                      variant="outline"
+   756→                      size="sm"
+   757→                      onClick={() => setSelectedApplicant(applicant)}
+   758→                      className="h-8 gap-1.5 rounded-lg border-sky-200 px-3 text-xs font-medium text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+   759→                    >
+   760→                      <Eye className="h-3.5 w-3.5" />
+   761→                      Lihat
+   762→                    </Button>
+   763→                    {applicant.status === 'Dalam Proses' && (
+   764→                      <>
+   765→                        <Button
+   766→                          size="sm"
+   767→                          onClick={() => handleTerima(applicant.id)}
+   768→                          className="h-8 gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700"
+   769→                        >
+   770→                          <CheckCircle2 className="h-3.5 w-3.5" />
+   771→                          Terima
+   772→                        </Button>
+   773→                        <Button
+   774→                          variant="outline"
+   775→                          size="sm"
+   776→                          onClick={() => handleTolak(applicant.id)}
+   777→                          className="h-8 gap-1.5 rounded-lg border-rose-200 px-3 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+   778→                        >
+   779→                          <XCircle className="h-3.5 w-3.5" />
+   780→                          Tolak
+   781→                        </Button>
+   782→                      </>
+   783→                    )}
+   784→                  </div>
+   785→                </motion.div>
+   786→              )
+   787→            })}
+   788→          </div>
+   789→        </motion.div>
+   790→
+   791→        {/* Mobile Cards */}
+   792→        <motion.div
+   793→          variants={staggerContainer}
+   794→          initial="hidden"
+   795→          animate="show"
+   796→          className="flex flex-col gap-3 md:hidden"
+   797→        >
+   798→          {filteredApplicants.length === 0 && (
+   799→            <div className="rounded-xl border border-sky-200/60 bg-white p-8 text-center text-sm text-slate-400">
+   800→              Tidak ada pendaftar yang ditemukan.
+   801→            </div>
+   802→          )}
+   803→          {filteredApplicants.map((applicant) => {
+   804→            const cfg = statusConfig[applicant.status]
+   805→            const StatusIcon = cfg.icon
+   806→            return (
+   807→              <motion.div
+   808→                key={applicant.id}
+   809→                variants={cardVariants}
+   810→                className={`flex overflow-hidden rounded-xl border bg-white shadow-sm transition-shadow hover:shadow-md ${cfg.border}`}
+   811→              >
+   812→                {/* Status Color Bar */}
+   813→                <div className={`w-1 shrink-0 ${statusBarColors[applicant.status]}`} />
+   814→
+   815→                <div className="flex-1 p-4">
+   816→                  <div className="mb-2 flex items-start justify-between gap-2">
+   817→                    <div className="min-w-0">
+   818→                      <p className="text-sm font-semibold text-slate-800">{applicant.namaLengkap}</p>
+   819→                      <p className="mt-0.5 text-xs text-slate-500">
+   820→                        {applicant.asalSekolah || 'Langsung daftar'}
+   821→                      </p>
+   822→                    </div>
+   823→                    <span
+   824→                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${cfg.bg} ${cfg.text} ${cfg.border}`}
+   825→                    >
+   826→                      <StatusIcon className="h-2.5 w-2.5" />
+   827→                      {applicant.status}
+   828→                    </span>
+   829→                  </div>
+   830→
+   831→                  <p className="mb-3 text-xs text-slate-400">{formatDate(applicant.tanggalDaftar)}</p>
+   832→
+   833→                  <div className="flex gap-2">
+   834→                    <Button
+   835→                      variant="outline"
+   836→                      size="sm"
+   837→                      onClick={() => setSelectedApplicant(applicant)}
+   838→                      className="flex-1 gap-1.5 rounded-lg border-sky-200 text-xs font-medium text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+   839→                    >
+   840→                      <Eye className="h-3.5 w-3.5" />
+   841→                      Lihat
+   842→                    </Button>
+   843→                    {applicant.status === 'Dalam Proses' && (
+   844→                      <>
+   845→                        <Button
+   846→                          size="sm"
+   847→                          onClick={() => handleTerima(applicant.id)}
+   848→                          className="flex-1 gap-1.5 rounded-lg bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-700"
+   849→                        >
+   850→                          <CheckCircle2 className="h-3.5 w-3.5" />
+   851→                          Terima
+   852→                        </Button>
+   853→                        <Button
+   854→                          variant="outline"
+   855→                          size="sm"
+   856→                          onClick={() => handleTolak(applicant.id)}
+   857→                          className="flex-1 gap-1.5 rounded-lg border-rose-200 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+   858→                        >
+   859→                          <XCircle className="h-3.5 w-3.5" />
+   860→                          Tolak
+   861→                        </Button>
+   862→                      </>
+   863→                    )}
+   864→                  </div>
+   865→                </div>
+   866→              </motion.div>
+   867→            )
+   868→          })}
+   869→        </motion.div>
+   870→      </div>
+   871→
+   872→      {/* Detail Modal */}
+   873→      <AnimatePresence>
+   874→        {selectedApplicant && (
+   875→          <motion.div
+   876→            initial={{ opacity: 0 }}
+   877→            animate={{ opacity: 1 }}
+   878→            exit={{ opacity: 0 }}
+   879→            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+   880→            onClick={() => setSelectedApplicant(null)}
+   881→          >
+   882→            <motion.div
+   883→              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+   884→              animate={{ opacity: 1, scale: 1, y: 0 }}
+   885→              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+   886→              transition={{ duration: 0.2 }}
+   887→              onClick={(e) => e.stopPropagation()}
+   888→              className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
+   889→            >
+   890→              {/* Modal Header */}
+   891→              <div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-r from-sky-500 to-sky-600 px-6 py-4">
+   892→                <h2 className="text-base font-semibold text-white">Detail Pendaftar</h2>
+   893→                <button
+   894→                  onClick={() => setSelectedApplicant(null)}
+   895→                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/20 hover:text-white"
+   896→                >
+   897→                  <X className="h-4 w-4" />
+   898→                </button>
+   899→              </div>
+   900→
+   901→              {/* Modal Body */}
+   902→              <div className="max-h-[70vh] overflow-y-auto p-6">
+   903→                {/* Avatar + Name Row */}
+   904→                <div className="mb-6 flex items-center gap-4">
+   905→                  <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white ${selectedApplicant.jenisKelamin === 'L' ? 'bg-sky-500' : 'bg-sky-400'}`}>
+   906→                    {selectedApplicant.namaLengkap.charAt(0)}
+   907→                  </div>
+   908→                  <div>
+   909→                    <h3 className="text-lg font-bold text-slate-900">{selectedApplicant.namaLengkap}</h3>
+   910→                    <div className="mt-0.5 flex items-center gap-2">
+   911→                      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${selectedApplicant.jenisKelamin === 'L' ? 'bg-sky-50 text-sky-700' : 'bg-sky-50 text-sky-700'}`}>
+   912→                        {selectedApplicant.jenisKelamin === 'L' ? 'Laki-laki' : 'Perempuan'}
+   913→                      </span>
+   914→                      <span
+   915→                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${statusConfig[selectedApplicant.status].bg} ${statusConfig[selectedApplicant.status].text} ${statusConfig[selectedApplicant.status].border}`}
+   916→                      >
+   917→                        {selectedApplicant.status}
+   918→                      </span>
+   919→                    </div>
+   920→                  </div>
+   921→                </div>
+   922→
+   923→                {/* Info Grid */}
+   924→                <div className="grid grid-cols-2 gap-4">
+   925→                  <InfoItem label="NISN" value={selectedApplicant.nisn || 'Belum tersedia'} icon={GraduationCap} />
+   926→                  <InfoItem label="Tempat Lahir" value={selectedApplicant.tempatLahir || '-'} icon={MapPin} />
+   927→                  <InfoItem label="Tanggal Lahir" value={formatTanggalLahir(selectedApplicant.tanggalLahir)} icon={Calendar} />
+   928→                  <InfoItem label="Asal TK/RA" value={selectedApplicant.asalSekolah || 'Langsung daftar'} icon={FileText} />
+   929→                  <div className="col-span-2">
+   930→                    <InfoItem label="Alamat" value={selectedApplicant.alamat || '-'} icon={MapPin} />
+   931→                  </div>
+   932→                  <InfoItem label="No. HP Ortu" value={selectedApplicant.noHpOrtu} icon={Phone} />
+   933→                  <InfoItem label="Nama Ortu/Wali" value={selectedApplicant.namaOrtu} icon={User} />
+   934→                </div>
+   935→
+   936→                {/* Registration Info */}
+   937→                <div className="mt-5 rounded-xl border border-sky-100 bg-sky-50/50 p-4">
+   938→                  <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+   939→                    Informasi Pendaftaran
+   940→                  </h4>
+   941→                  <div className="grid grid-cols-2 gap-4">
+   942→                    <InfoItem label="Tanggal Daftar" value={formatDate(selectedApplicant.tanggalDaftar)} icon={Calendar} />
+   943→                    <InfoItem label="Nilai Tes" value={selectedApplicant.nilaiTes || 'Belum ada'} icon={FileText} />
+   944→                    <div className="col-span-2">
+   945→                      <InfoItem label="Catatan" value={selectedApplicant.catatan || 'Tidak ada catatan'} icon={AlertCircle} />
+   946→                    </div>
+   947→                  </div>
+   948→                </div>
+   949→              </div>
+   950→
+   951→              {/* Modal Footer */}
+   952→              <div className="flex items-center justify-end gap-2 border-t border-sky-100 bg-sky-50/30 px-6 py-3">
+   953→                <Button
+   954→                  variant="outline"
+   955→                  size="sm"
+   956→                  onClick={() => setSelectedApplicant(null)}
+   957→                  className="rounded-lg border-sky-200 px-4 text-sm hover:bg-sky-50 hover:text-sky-700"
+   958→                >
+   959→                  Tutup
+   960→                </Button>
+   961→                {selectedApplicant.status === 'Dalam Proses' && (
+   962→                  <>
+   963→                    <Button
+   964→                      size="sm"
+   965→                      onClick={() => handleTerima(selectedApplicant.id)}
+   966→                      className="gap-1.5 rounded-lg bg-emerald-600 px-4 text-sm text-white hover:bg-emerald-700"
+   967→                    >
+   968→                      <CheckCircle2 className="h-3.5 w-3.5" />
+   969→                      Terima
+   970→                    </Button>
+   971→                    <Button
+   972→                      variant="outline"
+   973→                      size="sm"
+   974→                      onClick={() => handleTolak(selectedApplicant.id)}
+   975→                      className="gap-1.5 rounded-lg border-rose-200 px-4 text-sm font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+   976→                    >
+   977→                      <XCircle className="h-3.5 w-3.5" />
+   978→                      Tolak
+   979→                    </Button>
+   980→                  </>
+   981→                )}
+   982→              </div>
+   983→            </motion.div>
+   984→          </motion.div>
+   985→        )}
+   986→      </AnimatePresence>
+   987→    </div>
+   988→  )
+   989→}
+   990→
+   991→function InfoItem({ label, value, icon: Icon }: { label: string; value: string; icon: React.ElementType }) {
+   992→  return (
+   993→    <div className="flex items-start gap-2.5">
+   994→      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-50">
+   995→        <Icon className="h-3.5 w-3.5 text-sky-500" />
+   996→      </div>
+   997→      <div className="min-w-0">
+   998→        <p className="text-xs text-slate-400">{label}</p>
+   999→        <p className="text-sm font-medium text-slate-800">{value}</p>
+  1000→      </div>
+  1001→    </div>
+  1002→  )
+  1003→}

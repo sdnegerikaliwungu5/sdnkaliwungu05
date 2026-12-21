@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "Yes, the strikethrough on \"Tidak Naik\" is clean and legible — a single horizontal line passes through the text without obscuring it, and the words remain readable.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797834060,
+  "id": "20261221142059ce662e01178f4cfb",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261221142059ce662e01178f4cfb",
+  "usage": {
+    "completion_tokens": 41,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 216,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 257
+  }
+}

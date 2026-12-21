@@ -1,0 +1,904 @@
+     1→/**
+     2→ * PDF Buku Induk Lengkap — FORMULIR RESMI 2 HALAMAN PER SISWA (jsPDF, dynamic import).
+     3→ *
+     4→ * Mengikuti formulir "BUKU INDUK SISWA" (A4 portrait):
+     5→ * 1. SAMPUL buku (opsional resmi: bingkai ganda, identitas sekolah, jumlah siswa).
+     6→ * 2. Halaman 1 per siswa — header judul + NIS/NISN, lalu seksi:
+     7→ *    A. KETERANGAN SISWA (7 baris isian + pas foto 3×4)
+     8→ *    B. KETERANGAN ORANG TUA / WALI SISWA (ortu kandung + wali)
+     9→ *    C. PERKEMBANGAN SISWA (pendidikan sebelumnya: kelas I / pindahan)
+    10→ *    D. MENINGGALKAN SEKOLAH (tamat belajar / pindah ke sekolah lain)
+    11→ *    + catatan kaki "*) Coret yang tidak perlu".
+    12→ * 3. Halaman 2 per siswa — E. PRESTASI SISWA:
+    13→ *    1. Nilai Prestasi: tabel per Kelas 1–6 (Smt | mapel | Rata² | S | I | A; baris 1 & 2)
+    14→ *       dengan label "Naik / Tidak Naik · Tanggal" (pilihan tidak berlaku dicoret),
+    15→ *    2. Nilai Ijazah: No. Ijazah + tabel mapel (kolom Jml & Rata).
+    16→ * 4. Footer tiap halaman siswa: nama sekolah · NPSN (kiri) — "Halaman i dari n" (kanan).
+    17→ *    Pilihan ganda ("Laki-laki / Perempuan", "WNI / WNA", "Naik / Tidak Naik") dicetak
+    18→ *    lengkap dan yang tidak berlaku DICORET — sesuai instruksi formulir.
+    19→ */
+    20→import type { ExportData, ExportStudent, ProgressRow } from '@/components/buku-induk/types'
+    21→
+    22→const MONTHS = [
+    23→  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    24→  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    25→]
+    26→
+    27→function isoToID(iso: string | null | undefined): string {
+    28→  if (!iso) return ''
+    29→  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    30→  if (!m) return iso
+    31→  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`
+    32→}
+    33→
+    34→/* ---- palet & metrik formulir (A4 portrait 210×297 mm) ---- */
+    35→const INK = '#1E293B'
+    36→const MUTED = '#64748B'
+    37→const FORM_BLUE = '#4A63C8' // banner seksi & aksen (biru formulir)
+    38→const HEAD_FILL = '#E8EBF7' // latar header tabel
+    39→const LINE_BLUE = '#C9D3EE' // garis isian & grid tabel
+    40→const GREEN = '#166534'
+    41→
+    42→const MARGIN = 15
+    43→const PHOTO_W = 26 // pas foto 3×4
+    44→const PHOTO_H = 34.5
+    45→const PT = 2.8346 // 1 pt dalam mm (72/25.4)
+    46→
+    47→/** batas bawah konten (di atas footer) */
+    48→const CONTENT_BOTTOM = 297 - 20
+    49→
+    50→type Doc = import('jspdf').jsPDF
+    51→
+    52→/* ===================== API UTAMA ===================== */
+    53→
+    54→export async function generateBukuIndukPdf(data: ExportData): Promise<void> {
+    55→  const [{ jsPDF }] = await Promise.all([import('jspdf')])
+    56→  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+    57→  renderBukuIndukPdf(doc, data)
+    58→
+    59→  const stamp = new Date().toISOString().slice(0, 10)
+    60→  doc.save(data.students.length ? `buku-induk-lengkap-${stamp}.pdf` : 'buku-induk-lengkap-kosong.pdf')
+    61→}
+    62→
+    63→/** Render seluruh dokumen (sampul + formulir 2 halaman per siswa + footer). */
+    64→export function renderBukuIndukPdf(doc: Doc, data: ExportData): void {
+    65→  const pageW = doc.internal.pageSize.getWidth()
+    66→  const pageH = doc.internal.pageSize.getHeight()
+    67→  const students = [...data.students].sort((a, b) => {
+    68→    const na = Number(a.nis)
+    69→    const nb = Number(b.nis)
+    70→    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb || a.nis.localeCompare(b.nis)
+    71→    return a.nis.localeCompare(b.nis)
+    72→  })
+    73→
+    74→  if (!students.length) {
+    75→    drawEmptyPage(doc, data, pageW, pageH)
+    76→    return
+    77→  }
+    78→
+    79→  drawCover(doc, data, pageW, pageH, students.length)
+    80→
+    81→  const ranges: { start: number; end: number }[] = []
+    82→  students.forEach((s) => {
+    83→    doc.addPage()
+    84→    const start = doc.getNumberOfPages()
+    85→    drawFormPage1(doc, data, s, pageW, pageH)
+    86→    doc.addPage()
+    87→    drawFormPage2(doc, data, s, pageW, pageH)
+    88→    ranges.push({ start, end: doc.getNumberOfPages() })
+    89→  })
+    90→
+    91→  drawFooters(doc, data, pageW, pageH, students, ranges)
+    92→}
+    93→
+    94→/* ===================== HALAMAN 1 (SEKSI A–D) ===================== */
+    95→
+    96→function drawFormPage1(doc: Doc, data: ExportData, s: ExportStudent, pageW: number, pageH: number): void {
+    97→  const cx = pageW / 2
+    98→  let y = 20
+    99→
+   100→  /* ---- judul formulir ---- */
+   101→  doc.setFont('helvetica', 'bold')
+   102→  doc.setFontSize(14)
+   103→  doc.setTextColor(INK)
+   104→  doc.text('BUKU INDUK SISWA', cx, y, { align: 'center', charSpace: 1.2 })
+   105→  y += 6
+   106→
+   107→  const schoolLine = schoolLineText(data)
+   108→  doc.setFont('helvetica', 'normal')
+   109→  doc.setFontSize(fitFontSize(doc, schoolLine, pageW - 2 * MARGIN, 8.2, 6.5))
+   110→  doc.setTextColor(MUTED)
+   111→  doc.text(schoolLine, cx, y, { align: 'center' })
+   112→  y += 3.6
+   113→
+   114→  doc.setDrawColor(FORM_BLUE)
+   115→  doc.setLineWidth(0.7)
+   116→  doc.line(MARGIN, y, pageW - MARGIN, y)
+   117→  y += 4.6
+   118→
+   119→  /* ---- NIS & NISN ---- */
+   120→  drawFieldLine(doc, y, { label: 'Nomor Induk Sekolah', value: s.nis, lineEndX: pageW - MARGIN })
+   121→  y += 5.8
+   122→  drawFieldLine(doc, y, { label: 'NISN', value: s.nisn ?? '', lineEndX: pageW - MARGIN })
+   123→  y += 7.6
+   124→
+   125→  /* ================= A. KETERANGAN SISWA ================= */
+   126→  y = drawBanner(doc, y, 'A.  KETERANGAN SISWA', pageW)
+   127→
+   128→  const photoX = pageW - MARGIN - PHOTO_W
+   129→  const fieldEndA = photoX - 4
+   130→  const row1Y = y + 1
+   131→  const rows: FieldSpec[] = [
+   132→    { label: '1. Nama Siswa', value: s.name },
+   133→    {
+   134→      label: '2. Jenis Kelamin',
+   135→      choices: [
+   136→        { text: 'Laki-laki', strike: s.gender !== 'L' },
+   137→        { text: ' / ' },
+   138→        { text: 'Perempuan', strike: s.gender !== 'P' },
+   139→        { text: ' *)' },
+   140→      ],
+   141→    },
+   142→    {
+   143→      label: '3. Tempat dan tanggal lahir',
+   144→      value: [s.birthPlace, isoToID(s.birthDate)].filter(Boolean).join(', '),
+   145→    },
+   146→    { label: '4. Agama', value: s.religion ?? '' },
+   147→    {
+   148→      label: '5. Kewarganegaraan',
+   149→      choices: [
+   150→        { text: 'WNI', strike: s.nationality === 'WNA' },
+   151→        { text: ' / ' },
+   152→        { text: 'WNA', strike: s.nationality !== 'WNA' },
+   153→        { text: ' Keturunan *)' },
+   154→      ],
+   155→    },
+   156→    { label: '6. Jumlah Saudara', value: s.siblings != null ? String(s.siblings) : '' },
+   157→    { label: '7. Alamat tempat tinggal', value: s.address ?? '' },
+   158→  ]
+   159→  for (const r of rows) {
+   160→    drawFieldLine(doc, y, { ...r, lineEndX: fieldEndA })
+   161→    y += 5.7
+   162→  }
+   163→  const photoBottom = row1Y + PHOTO_H
+   164→  y = Math.max(y + 1, photoBottom + 2.6)
+   165→
+   166→  /* pas foto 3×4 di kanan */
+   167→  drawPasFoto(doc, photoX, row1Y, s.photo)
+   168→
+   169→  /* ================= B. ORANG TUA / WALI ================= */
+   170→  y = drawBanner(doc, y, 'B.  KETERANGAN ORANG TUA / WALI SISWA', pageW)
+   171→
+   172→  const subLabelX = MARGIN + 8
+   173→  const deepX = MARGIN + 15
+   174→  y = drawSubHeader(doc, y, '1. Orang Tua Kandung')
+   175→
+   176→  const ortu: FieldSpec[] = [
+   177→    { label: 'a. Nama Ayah', value: s.fatherName ?? '', labelX: subLabelX },
+   178→    { label: 'Pendidikan terakhir', value: s.fatherEducation ?? '', labelX: deepX },
+   179→    { label: 'Alamat', value: s.fatherAddress ?? '', labelX: deepX },
+   180→    { label: 'b. Nama Ibu', value: s.motherName ?? '', labelX: subLabelX },
+   181→    { label: 'Pendidikan terakhir', value: s.motherEducation ?? '', labelX: deepX },
+   182→    { label: 'Alamat', value: s.motherAddress ?? '', labelX: deepX },
+   183→  ]
+   184→  for (const r of ortu) {
+   185→    drawFieldLine(doc, y, { ...r, lineEndX: pageW - MARGIN })
+   186→    y += 5.5
+   187→  }
+   188→
+   189→  y = drawSubHeader(doc, y, '2. Wali Siswa (jika ada)')
+   190→  const wali: FieldSpec[] = [
+   191→    { label: 'a. Nama', value: s.guardianName ?? '', labelX: subLabelX },
+   192→    { label: 'b. Hubungan Keluarga', value: s.guardianRelation ?? '', labelX: subLabelX },
+   193→    { label: 'c. Pendidikan terakhir', value: s.guardianEducation ?? '', labelX: subLabelX },
+   194→    { label: 'd. Pekerjaan', value: s.guardianJob ?? '', labelX: subLabelX },
+   195→  ]
+   196→  for (const r of wali) {
+   197→    drawFieldLine(doc, y, { ...r, lineEndX: pageW - MARGIN })
+   198→    y += 5.5
+   199→  }
+   200→  y += 1.4
+   201→
+   202→  /* ================= C. PERKEMBANGAN SISWA ================= */
+   203→  y = drawBanner(doc, y, 'C.  PERKEMBANGAN SISWA', pageW)
+   204→  y = drawSubHeader(doc, y, '1. Pendidikan sebelumnya')
+   205→
+   206→  y = drawSubHeader(doc, y, 'a. Menjadi siswa kelas I', MARGIN + 8)
+   207→  const isBaru = s.entryType !== 'pindahan'
+   208→  const aRows: FieldSpec[] = [
+   209→    {
+   210→      label: 'a.1. Asal Siswa',
+   211→      labelX: deepX,
+   212→      ...(isBaru && s.prevOrigin
+   213→        ? {
+   214→            choices: [
+   215→              { text: 'Rumah tangga', strike: s.prevOrigin !== 'Rumah tangga' },
+   216→              { text: ' / ' },
+   217→              { text: 'TK', strike: s.prevOrigin !== 'TK' },
+   218→              { text: ' / ' },
+   219→              { text: 'Play Group', strike: s.prevOrigin !== 'Play Group' },
+   220→              { text: ' *)' },
+   221→            ],
+   222→          }
+   223→        : { value: '' }),
+   224→    },
+   225→    { label: 'a.2. Nama TK', value: isBaru ? s.prevSchoolName ?? '' : '', labelX: deepX },
+   226→    { label: 'a.3. Alamat TK', value: isBaru ? s.prevSchoolAddress ?? '' : '', labelX: deepX },
+   227→  ]
+   228→  for (const r of aRows) {
+   229→    drawFieldLine(doc, y, { ...r, lineEndX: pageW - MARGIN })
+   230→    y += 5.5
+   231→  }
+   232→
+   233→  y = drawSubHeader(doc, y, 'b. Pindahan dari sekolah lain', MARGIN + 8)
+   234→  const bRows: FieldSpec[] = [
+   235→    { label: 'b.1. Nama Sekolah', value: !isBaru ? s.prevTransferSchool ?? '' : '', labelX: deepX },
+   236→    { label: 'b.2. Dari Kelas', value: !isBaru && s.prevTransferClass ? `Kelas ${s.prevTransferClass}` : '', labelX: deepX },
+   237→    {
+   238→      label: 'b.3. Diterima tanggal / di kelas',
+   239→      value: !isBaru
+   240→        ? [isoToID(s.entryDate), s.entryClass ? `Kelas ${s.entryClass}` : ''].filter(Boolean).join(' / ')
+   241→        : '',
+   242→      labelX: deepX,
+   243→    },
+   244→  ]
+   245→  for (const r of bRows) {
+   246→    drawFieldLine(doc, y, { ...r, lineEndX: pageW - MARGIN })
+   247→    y += 5.5
+   248→  }
+   249→  y += 1.4
+   250→
+   251→  /* ================= D. MENINGGALKAN SEKOLAH ================= */
+   252→  y = drawBanner(doc, y, 'D.  MENINGGALKAN SEKOLAH', pageW)
+   253→
+   254→  y = drawSubHeader(doc, y, '1. Tamat Belajar')
+   255→  const d1: FieldSpec[] = [
+   256→    { label: 'a. Tahun', value: s.graduateYear ? String(s.graduateYear) : '' },
+   257→    { label: 'b. Melanjutkan ke Sekolah', value: s.nextSchool ?? '' },
+   258→  ]
+   259→  for (const r of d1) {
+   260→    drawFieldLine(doc, y, { ...r, lineEndX: pageW - MARGIN })
+   261→    y += 5.5
+   262→  }
+   263→
+   264→  y = drawSubHeader(doc, y, '2. Pindah ke sekolah lain')
+   265→  const d2: FieldSpec[] = [
+   266→    {
+   267→      label: 'a. Nama Sekolah',
+   268→      value: [s.transferSchool, s.transferYear ? `(${s.transferYear})` : ''].filter(Boolean).join(' '),
+   269→    },
+   270→    { label: 'b. Dari Kelas', value: s.transferFromClass ? `Kelas ${s.transferFromClass}` : '' },
+   271→    {
+   272→      label: 'c. Diterima tanggal / di kelas',
+   273→      value: [isoToID(s.transferAcceptDate), s.transferAcceptClass ? `Kelas ${s.transferAcceptClass}` : '']
+   274→        .filter(Boolean)
+   275→        .join(' / '),
+   276→    },
+   277→  ]
+   278→  for (const r of d2) {
+   279→    drawFieldLine(doc, y, { ...r, lineEndX: pageW - MARGIN })
+   280→    y += 5.5
+   281→  }
+   282→
+   283→  /* ---- catatan kaki formulir ---- */
+   284→  doc.setFont('helvetica', 'italic')
+   285→  doc.setFontSize(6.8)
+   286→  doc.setTextColor(MUTED)
+   287→  doc.text('*)  Coret yang tidak perlu', MARGIN, Math.min(y + 3.4, pageH - 14))
+   288→}
+   289→
+   290→/* ===================== HALAMAN 2 (SEKSI E) ===================== */
+   291→
+   292→function drawFormPage2(doc: Doc, data: ExportData, s: ExportStudent, pageW: number, pageH: number): void {
+   293→  let y = 20
+   294→
+   295→  y = drawBanner(doc, y, 'E.  PRESTASI SISWA', pageW)
+   296→
+   297→  /* ---- 1. Nilai Prestasi ---- */
+   298→  y = drawSubHeaderBold(doc, y, '1. Nilai Prestasi', pageW)
+   299→
+   300→  const attMap = new Map<string, { sick: number; permit: number; absent: number }>()
+   301→  for (const a of s.attendance) attMap.set(`${a.classLevel}-${a.semester}`, a)
+   302→
+   303→  const progressMap = new Map<number, ProgressRow>()
+   304→  for (const p of s.progress) progressMap.set(p.classLevel, p)
+   305→
+   306→  for (let level = 1; level <= 6; level++) {
+   307→    /* susun data kelas ini */
+   308→    const classRecords = s.history.filter((h) => h.classLevel === level)
+   309→    const year = progressMap.get(level)?.academicYear || classRecords[0]?.academicYear || ''
+   310→    const subjects = uniqueSubjects(classRecords, data.subjectsByYear)
+   311→    const progress = progressMap.get(level)
+   312→    const tanggal = progress?.decisionDate ? isoToID(progress.decisionDate) : '..............'
+   313→
+   314→    /* blok: label 5.5 + tabel (header ≤2 baris + 2 baris) + jarak */
+   315→    const tableH = estimateTableH(subjects)
+   316→    if (y + 5.5 + tableH > CONTENT_BOTTOM) {
+   317→      doc.addPage()
+   318→      y = drawContinuationHeader(doc, s, pageW)
+   319→    }
+   320→
+   321→    /* baris label kelas */
+   322→    doc.setFont('helvetica', 'bold')
+   323→    doc.setFontSize(7.8)
+   324→    doc.setTextColor(INK)
+   325→    doc.text(`Kelas ${level} · TA ${year || '........'}`, MARGIN, y + 2.4)
+   326→
+   327→    /* pilihan kanan: Naik/Tidak Naik (Lulus/Tidak Lulus utk kelas 6) + tanggal */
+   328→    doc.setFont('helvetica', 'normal')
+   329→    const isSix = level === 6
+   330→    const optA = isSix ? 'Lulus' : 'Naik'
+   331→    const optB = isSix ? 'Tidak Lulus' : 'Tidak Naik'
+   332→    const keepA = progress?.result === 'naik' || progress?.result === 'lulus'
+   333→    const keepB = progress?.result === 'tinggal' || progress?.result === 'tidak-lulus'
+   334→    drawChoiceSegmentsRight(doc, pageW - MARGIN, y + 2.4, [
+   335→      { text: optA, strike: keepB },
+   336→      { text: ' / ' },
+   337→      { text: optB, strike: keepA },
+   338→      { text: ` *)  ·  Tanggal: ${tanggal}` },
+   339→    ])
+   340→    y += 5.4
+   341→
+   342→    /* tabel: Smt | mapel | Rata² | S | I | A */
+   343→    const fixedW = 9 + 11 + 3 * 7 // Smt + Rata² + S/I/A
+   344→    const nCols = subjects.length > 0 ? Math.max(subjects.length, 6) : 10
+   345→    const share = (pageW - 2 * MARGIN - fixedW) / nCols
+   346→    const colWidths = [9, ...Array(nCols).fill(share), 11, 7, 7, 7]
+   347→    const headerNames = subjects.length > 0
+   348→      ? [...subjects, ...Array(nCols - subjects.length).fill('')]
+   349→      : Array(nCols).fill('')
+   350→    const header = ['Smt', ...headerNames, 'Rata²', 'S', 'I', 'A']
+   351→
+   352→    const tableRows: string[][] = [1, 2].map((smt) => {
+   353→      const values = subjects.map((name) => {
+   354→        const rec = classRecords.find((h) => h.semester === smt && h.subject === name)
+   355→        if (rec && rec.score != null) return String(rec.score)
+   356→        // ada kolom mapel kelas ini tapi semester ini kosong → tanda *
+   357→        const other = classRecords.find((h) => h.subject === name && h.score != null)
+   358→        return other ? '*' : ''
+   359→      })
+   360→      while (values.length < nCols) values.push('')
+   361→      const filled = subjects
+   362→        .map((name) => classRecords.find((h) => h.semester === smt && h.subject === name)?.score)
+   363→        .filter((v): v is number => v != null)
+   364→      const rata = filled.length ? (filled.reduce((a, b) => a + b, 0) / filled.length).toFixed(1) : ''
+   365→      const att = attMap.get(`${level}-${smt}`)
+   366→      return [String(smt), ...values, rata, att ? String(att.sick) : '', att ? String(att.permit) : '', att ? String(att.absent) : '']
+   367→    })
+   368→
+   369→    y = drawGridTable(doc, MARGIN, y, colWidths, header, tableRows) + 2.2
+   370→  }
+   371→
+   372→  /* ---- legenda ---- */
+   373→  doc.setFont('helvetica', 'normal')
+   374→  doc.setFontSize(6.2)
+   375→  doc.setTextColor(MUTED)
+   376→  doc.text(
+   377→    'S = Sakit  ·  I = Izin  ·  A = Tanpa Keterangan  ·  Rata² dari nilai terisi; * = ada nilai wajib yang kosong  ·  *) Coret yang tidak perlu',
+   378→    MARGIN,
+   379→    y + 1.6
+   380→  )
+   381→  y += 7
+   382→
+   383→  /* ---- 2. Nilai Ijazah ---- */
+   384→  y = drawSubHeaderBold(doc, y, '2. Nilai Ijazah', pageW)
+   385→
+   386→  /* baris "No. Ijazah : …" rata kiri seperti formulir */
+   387→  doc.setFont('helvetica', 'normal')
+   388→  doc.setFontSize(8.6)
+   389→  doc.setTextColor(INK)
+   390→  doc.text('No. Ijazah', MARGIN + 2, y + 1.8)
+   391→  const colonX2 = MARGIN + 2 + doc.getTextWidth('No. Ijazah') + 1.2
+   392→  doc.text(':', colonX2, y + 1.8)
+   393→  doc.setDrawColor(LINE_BLUE)
+   394→  doc.setLineWidth(0.3)
+   395→  doc.line(colonX2 + 2.6, y + 3.3, pageW - MARGIN, y + 3.3)
+   396→  if (s.ijazahNumber) {
+   397→    doc.setFontSize(fitFontSize(doc, s.ijazahNumber, pageW - MARGIN - colonX2 - 4, 8.6, 6.2))
+   398→    doc.text(s.ijazahNumber, colonX2 + 4, y + 1.8)
+   399→  }
+   400→  y += 6.4
+   401→
+   402→  let ijazah: Record<string, number> = {}
+   403→  try {
+   404→    ijazah = s.ijazahScores ? (JSON.parse(s.ijazahScores) as Record<string, number>) : {}
+   405→  } catch {
+   406→    ijazah = {}
+   407→  }
+   408→  const ijEntries = Object.entries(ijazah).filter(([, v]) => Number.isFinite(Number(v)))
+   409→  if (ijEntries.length) {
+   410→    const names = orderSubjectNames(
+   411→      ijEntries.map(([n]) => n),
+   412→      data.subjectsByYear
+   413→    )
+   414→    const values = names.map((n) => String(Number(ijazah[n]).toFixed(1)))
+   415→    const nums = names.map((n) => Number(ijazah[n]))
+   416→    const jml = nums.reduce((a, b) => a + b, 0)
+   417→    const rata = (jml / nums.length).toFixed(1)
+   418→    const fixedW = 13 + 13
+   419→    const share = (pageW - 2 * MARGIN - fixedW) / names.length
+   420→    y = drawGridTable(
+   421→      doc,
+   422→      MARGIN,
+   423→      y,
+   424→      [...names.map(() => share), 13, 13],
+   425→      [...names, 'Jml', 'Rata'],
+   426→      [[...values, jml.toFixed(1), rata]]
+   427→    )
+   428→  } else {
+   429→    /* kosong → kolom isian polos seperti formulir */
+   430→    const fixedW = 13 + 13
+   431→    const share = (pageW - 2 * MARGIN - fixedW) / 4
+   432→    y = drawGridTable(
+   433→      doc,
+   434→      MARGIN,
+   435→      y,
+   436→      [share, share, share, share, 13, 13],
+   437→      ['', '', '', '', 'Jml', 'Rata'],
+   438→      [['', '', '', '', '', '']]
+   439→    )
+   440→  }
+   441→}
+   442→
+   443→/* ===================== ELEMEN FORMULIR ===================== */
+   444→
+   445→interface FieldSpec {
+   446→  label: string
+   447→  /** nilai tercetak di atas garis (kosong = garis saja) */
+   448→  value?: string
+   449→  /** pilihan tercetak lengkap; segmen { strike: true } dicoret */
+   450→  choices?: { text: string; strike?: boolean }[]
+   451→  labelX?: number
+   452→}
+   453→
+   454→/** Satu baris isian formulir: label (rata-kanan ke titik dua) : nilai di atas garis biru muda. */
+   455→function drawFieldLine(doc: Doc, y: number, spec: FieldSpec & { lineEndX: number }): void {
+   456→  const colonX = MARGIN + 55
+   457→  doc.setFont('helvetica', 'normal')
+   458→  doc.setFontSize(8.6)
+   459→  doc.setTextColor(INK)
+   460→  doc.text(spec.label, colonX - 1.8, y, { align: 'right' })
+   461→  doc.text(':', colonX - 0.2, y)
+   462→
+   463→  const lineStart = colonX + 2.6
+   464→  doc.setDrawColor(LINE_BLUE)
+   465→  doc.setLineWidth(0.3)
+   466→  doc.line(lineStart, y + 1.5, spec.lineEndX, y + 1.5)
+   467→
+   468→  if (spec.choices) {
+   469→    drawChoiceSegments(doc, lineStart + 1.4, y, spec.choices)
+   470→  } else if (spec.value) {
+   471→    const maxW = spec.lineEndX - lineStart - 2
+   472→    doc.setFontSize(fitFontSize(doc, spec.value, maxW, 8.6, 6.2))
+   473→    doc.text(spec.value, lineStart + 1.4, y)
+   474→  }
+   475→}
+   476→
+   477→/** Cetak rangkaian segmen teks; segmen bertanda strike dicoret garis tengah. */
+   478→function drawChoiceSegments(doc: Doc, x: number, y: number, segments: { text: string; strike?: boolean }[]): void {
+   479→  let cx = x
+   480→  doc.setFont('helvetica', 'normal')
+   481→  doc.setFontSize(8)
+   482→  doc.setTextColor(INK)
+   483→  for (const seg of segments) {
+   484→    doc.text(seg.text, cx, y)
+   485→    const w = doc.getTextWidth(seg.text)
+   486→    if (seg.strike) {
+   487→      doc.setDrawColor(INK)
+   488→      doc.setLineWidth(0.3)
+   489→      doc.line(cx, y - 0.95, cx + w, y - 0.95)
+   490→    }
+   491→    cx += w
+   492→  }
+   493→}
+   494→
+   495→/** Rangkaian segmen yang berakhir rata kanan pada xEnd. */
+   496→function drawChoiceSegmentsRight(doc: Doc, xEnd: number, y: number, segments: { text: string; strike?: boolean }[]): void {
+   497→  doc.setFont('helvetica', 'normal')
+   498→  doc.setFontSize(7.8)
+   499→  const total = segments.reduce((a, s) => a + doc.getTextWidth(s.text), 0)
+   500→  drawChoiceSegments(doc, xEnd - total, y, segments)
+   501→}
+   502→
+   503→/** Banner seksi formulir: bar biru penuh lebar + teks putih tebal. */
+   504→function drawBanner(doc: Doc, y: number, text: string, pageW: number): number {
+   505→  doc.setFillColor(FORM_BLUE)
+   506→  doc.rect(MARGIN, y, pageW - 2 * MARGIN, 5.4, 'F')
+   507→  doc.setFont('helvetica', 'bold')
+   508→  doc.setFontSize(8.6)
+   509→  doc.setTextColor('#FFFFFF')
+   510→  doc.text(text, MARGIN + 2.6, y + 3.7)
+   511→  return y + 5.4 + 2.6
+   512→}
+   513→
+   514→/** Sub-judul bertingkat ("1. Orang Tua Kandung", "a. Menjadi siswa kelas I", dst.) */
+   515→function drawSubHeader(doc: Doc, y: number, text: string, indent = MARGIN + 2): number {
+   516→  doc.setFont('helvetica', 'bold')
+   517→  doc.setFontSize(8.2)
+   518→  doc.setTextColor(INK)
+   519→  doc.text(text, indent, y + 1.8)
+   520→  return y + 5.2
+   521→}
+   522→
+   523→/** Sub-judul bernomor di atas garis ("1. Nilai Prestasi") */
+   524→function drawSubHeaderBold(doc: Doc, y: number, text: string, pageW: number): number {
+   525→  doc.setFont('helvetica', 'bold')
+   526→  doc.setFontSize(9)
+   527→  doc.setTextColor(FORM_BLUE)
+   528→  doc.text(text, MARGIN, y + 2)
+   529→  doc.setDrawColor(LINE_BLUE)
+   530→  doc.setLineWidth(0.25)
+   531→  doc.line(MARGIN, y + 3.6, pageW - MARGIN, y + 3.6)
+   532→  return y + 6.4
+   533→}
+   534→
+   535→/** Header kecil halaman lanjutan seorang siswa. */
+   536→function drawContinuationHeader(doc: Doc, s: ExportStudent, pageW: number): number {
+   537→  doc.setFont('helvetica', 'bold')
+   538→  doc.setFontSize(8.6)
+   539→  doc.setTextColor(INK)
+   540→  doc.text('BUKU INDUK SISWA — LANJUTAN', MARGIN, MARGIN + 3)
+   541→  doc.setFont('helvetica', 'normal')
+   542→  doc.setFontSize(7)
+   543→  doc.setTextColor(MUTED)
+   544→  doc.text(`${s.name} · NIS ${s.nis}`, pageW - MARGIN, MARGIN + 3, { align: 'right' })
+   545→  doc.setDrawColor(LINE_BLUE)
+   546→  doc.setLineWidth(0.3)
+   547→  doc.line(MARGIN, MARGIN + 6.4, pageW - MARGIN, MARGIN + 6.4)
+   548→  return MARGIN + 11
+   549→}
+   550→
+   551→/** Pas foto 3×4 dengan bingkai; tanpa foto → kotak putus-putus bertulis "Foto 3 × 4". */
+   552→function drawPasFoto(doc: Doc, x: number, y: number, photo?: string | null): void {
+   553→  if (photo) {
+   554→    try {
+   555→      doc.addImage(photo, /^data:image\/png/i.test(photo) ? 'PNG' : 'JPEG', x, y, PHOTO_W, PHOTO_H)
+   556→      doc.setDrawColor(LINE_BLUE)
+   557→      doc.setLineWidth(0.3)
+   558→      doc.rect(x, y, PHOTO_W, PHOTO_H)
+   559→      return
+   560→    } catch {
+   561→      /* foto tidak terbaca → kotak kosong */
+   562→    }
+   563→  }
+   564→  doc.setDrawColor(MUTED)
+   565→  doc.setLineWidth(0.25)
+   566→  doc.setLineDashPattern([1.4, 1.1], 0)
+   567→  doc.rect(x, y, PHOTO_W, PHOTO_H)
+   568→  doc.setLineDashPattern([], 0)
+   569→  doc.setFont('helvetica', 'italic')
+   570→  doc.setFontSize(6.2)
+   571→  doc.setTextColor(MUTED)
+   572→  doc.text('Foto 3 × 4', x + PHOTO_W / 2, y + PHOTO_H / 2 + 1, { align: 'center' })
+   573→}
+   574→
+   575→/** Grid tabel formulir: header berlatar lavender + baris data; garis tipis biru muda. */
+   576→function drawGridTable(
+   577→  doc: Doc,
+   578→  x: number,
+   579→  y: number,
+   580→  colWidths: number[],
+   581→  header: string[],
+   582→  rows: string[][]
+   583→): number {
+   584→  const headerFont = 6
+   585→  const cellFont = 6.4
+   586→  const pad = 1.05
+   587→  const lineH = (size: number) => (size / PT) * 1.18
+   588→
+   589→  doc.setFont('helvetica', 'bold')
+   590→  doc.setFontSize(headerFont)
+   591→  const headerLines = header.map((h, i) => (h ? wrapText(doc, h, colWidths[i] - 2 * pad) : ['']))
+   592→  const headerLineCount = Math.max(1, ...headerLines.map((l) => l.length))
+   593→  const headerH = headerLineCount * lineH(headerFont) + 2 * pad
+   594→  const rowH = lineH(cellFont) + 2 * pad
+   595→  const totalW = colWidths.reduce((a, b) => a + b, 0)
+   596→  const totalH = headerH + rows.length * rowH
+   597→
+   598→  /* isian header & garis */
+   599→  doc.setFillColor(HEAD_FILL)
+   600→  doc.rect(x, y, totalW, headerH, 'F')
+   601→  doc.setDrawColor(LINE_BLUE)
+   602→  doc.setLineWidth(0.2)
+   603→  doc.rect(x, y, totalW, totalH)
+   604→  doc.line(x, y + headerH, x + totalW, y + headerH)
+   605→  let cx = x
+   606→  for (let i = 1; i < colWidths.length; i++) {
+   607→    cx += colWidths[i - 1]
+   608→    doc.line(cx, y, cx, y + totalH)
+   609→  }
+   610→  for (let r = 1; r <= rows.length; r++) {
+   611→    doc.line(x, y + headerH + r * rowH, x + totalW, y + headerH + r * rowH)
+   612→  }
+   613→
+   614→  /* teks header (biru tebal, terpusat, bisa 2 baris) */
+   615→  doc.setTextColor(FORM_BLUE)
+   616→  cx = x
+   617→  header.forEach((_, i) => {
+   618→    const lines = headerLines[i]
+   619→    lines.forEach((ln, li) => {
+   620→      doc.text(ln, cx + colWidths[i] / 2, y + pad + lineH(headerFont) * (li + 0.72), { align: 'center' })
+   621→    })
+   622→    cx += colWidths[i]
+   623→  })
+   624→
+   625→  /* teks sel (terpusat) */
+   626→  doc.setFont('helvetica', 'normal')
+   627→  doc.setFontSize(cellFont)
+   628→  doc.setTextColor(INK)
+   629→  rows.forEach((row, r) => {
+   630→    cx = x
+   631→    row.forEach((cell, i) => {
+   632→      if (cell) doc.text(cell, cx + colWidths[i] / 2, y + headerH + r * rowH + rowH / 2 + cellFont / PT / 2 * 0.62, { align: 'center' })
+   633→      cx += colWidths[i]
+   634→    })
+   635→  })
+   636→
+   637→  return y + totalH
+   638→}
+   639→
+   640→/* ===================== SAMPUL ===================== */
+   641→
+   642→function schoolLineText(data: ExportData): string {
+   643→  const sc = data.school
+   644→  const parts = [sc.address, sc.city].filter(Boolean).join(', ')
+   645→  return [sc.name.toUpperCase(), parts].filter(Boolean).join(' · ')
+   646→}
+   647→
+   648→function drawCover(doc: Doc, data: ExportData, pageW: number, pageH: number, totalStudents: number): void {
+   649→  const cx = pageW / 2
+   650→
+   651→  /* bingkai ganda (kesan dokumen resmi) */
+   652→  doc.setDrawColor(INK)
+   653→  doc.setLineWidth(0.7)
+   654→  doc.rect(12, 12, pageW - 24, pageH - 24)
+   655→  doc.setLineWidth(0.22)
+   656→  doc.rect(14.5, 14.5, pageW - 29, pageH - 29)
+   657→
+   658→  const sc = data.school
+   659→  let y = 38
+   660→
+   661→  /* logo sekolah di tengah atas (bila diunggah di Pengaturan) */
+   662→  if (sc.kopLogo) {
+   663→    try {
+   664→      const fmt = /^data:image\/png/i.test(sc.kopLogo) ? 'PNG' : 'JPEG'
+   665→      doc.addImage(sc.kopLogo, fmt, cx - 12.5, y, 25, 25)
+   666→      y += 30
+   667→    } catch {
+   668→      /* logo rusak → lewati */
+   669→    }
+   670→  }
+   671→
+   672→  /* baris pemerintah / dinas */
+   673→  doc.setTextColor(INK)
+   674→  if (sc.kopLine1) {
+   675→    doc.setFont('helvetica', 'bold')
+   676→    doc.setFontSize(9.5)
+   677→    doc.text(sc.kopLine1.toUpperCase(), cx, y, { align: 'center', charSpace: 0.4 })
+   678→    y += 5.6
+   679→  }
+   680→  if (sc.kopLine2) {
+   681→    doc.setFont('helvetica', 'bold')
+   682→    doc.setFontSize(10)
+   683→    doc.text(sc.kopLine2.toUpperCase(), cx, y, { align: 'center', charSpace: 0.4 })
+   684→    y += 6.4
+   685→  }
+   686→
+   687→  /* nama sekolah */
+   688→  const schoolName = (sc.kopLine3 || sc.name).toUpperCase()
+   689→  doc.setFont('helvetica', 'bold')
+   690→  doc.setFontSize(fitFontSize(doc, schoolName, pageW - 60, 15.5, 10))
+   691→  doc.text(schoolName, cx, y + 5, { align: 'center' })
+   692→  y += 9.5
+   693→
+   694→  doc.setFont('helvetica', 'normal')
+   695→  doc.setFontSize(9)
+   696→  doc.setTextColor(MUTED)
+   697→  const addr = sc.kopAddress || [sc.address, sc.city, sc.province].filter(Boolean).join(', ')
+   698→  if (addr) {
+   699→    doc.text(addr, cx, y, { align: 'center' })
+   700→    y += 4.6
+   701→  }
+   702→  const contact = sc.kopContact || (sc.npsn ? `NPSN ${sc.npsn}` : '')
+   703→  if (contact) {
+   704→    doc.text(contact, cx, y, { align: 'center' })
+   705→    y += 4.6
+   706→  }
+   707→
+   708→  /* garis tebal ganda */
+   709→  y += 4
+   710→  doc.setDrawColor(INK)
+   711→  doc.setLineWidth(1.1)
+   712→  doc.line(cx - 62, y, cx + 62, y)
+   713→  doc.setLineWidth(0.3)
+   714→  doc.line(cx - 62, y + 2.1, cx + 62, y + 2.1)
+   715→
+   716→  /* judul — tinta hijau resmi, cetak renggang */
+   717→  y += 34
+   718→  doc.setFont('helvetica', 'bold')
+   719→  doc.setFontSize(27)
+   720→  doc.setTextColor(GREEN)
+   721→  doc.text('BUKU INDUK', cx, y, { align: 'center', charSpace: 2.2 })
+   722→  y += 11
+   723→  doc.setFontSize(13)
+   724→  doc.setTextColor(INK)
+   725→  doc.text('SISWA SEKOLAH DASAR', cx, y, { align: 'center', charSpace: 1.4 })
+   726→  y += 13
+   727→  doc.setFont('helvetica', 'normal')
+   728→  doc.setFontSize(11)
+   729→  doc.setTextColor(MUTED)
+   730→  doc.text(`Tahun Pelajaran ${sc.academicYear}`, cx, y, { align: 'center' })
+   731→  const taW = doc.getTextWidth(`Tahun Pelajaran ${sc.academicYear}`)
+   732→  doc.setDrawColor(LINE_BLUE)
+   733→  doc.setLineWidth(0.3)
+   734→  doc.line(cx - taW / 2 - 16, y - 1, cx - taW / 2 - 5, y - 1)
+   735→  doc.line(cx + taW / 2 + 5, y - 1, cx + taW / 2 + 16, y - 1)
+   736→
+   737→  /* baris info terpusat */
+   738→  const pairs: [string, string][] = [['Jumlah Siswa', String(totalStudents)]]
+   739→  if (sc.principal) pairs.push(['Kepala Sekolah', sc.principal])
+   740→  pairs.push(['Sumber', 'Sistem Lahseko'])
+   741→  pairs.push(['Dicetak', isoToID(new Date().toISOString().slice(0, 10))])
+   742→
+   743→  const infoH = pairs.length * 7.2
+   744→  const bottomZone = pageH - 26
+   745→  let py = y + 10 + Math.max(0, (bottomZone - (y + 10) - infoH) / 2) - 2
+   746→  for (const [label, value] of pairs) {
+   747→    drawCenteredPair(doc, cx, py, label, value)
+   748→    py += 7.2
+   749→  }
+   750→
+   751→  doc.setFont('helvetica', 'italic')
+   752→  doc.setFontSize(7.5)
+   753→  doc.setTextColor(MUTED)
+   754→  doc.text('Dokumen resmi sekolah — urut NIS dari terkecil ke terbesar', cx, pageH - 20, { align: 'center' })
+   755→}
+   756→
+   757→function drawCenteredPair(doc: Doc, cx: number, y: number, label: string, value: string): void {
+   758→  doc.setFont('helvetica', 'normal')
+   759→  doc.setFontSize(9.5)
+   760→  const labelTxt = `${label}:`
+   761→  const lw = doc.getTextWidth(labelTxt) + 3
+   762→  doc.setFont('helvetica', 'bold')
+   763→  const vw = doc.getTextWidth(value)
+   764→  const x0 = cx - (lw + vw) / 2
+   765→  doc.setTextColor(MUTED)
+   766→  doc.text(labelTxt, x0, y)
+   767→  doc.setTextColor(INK)
+   768→  doc.text(value, x0 + lw, y)
+   769→}
+   770→
+   771→/* ===================== FOOTER ===================== */
+   772→
+   773→function drawFooters(
+   774→  doc: Doc,
+   775→  data: ExportData,
+   776→  pageW: number,
+   777→  pageH: number,
+   778→  students: ExportStudent[],
+   779→  ranges: { start: number; end: number }[]
+   780→): void {
+   781→  const sc = data.school
+   782→
+   783→  // footer fleksibel: identitas sekolah · nama anak · NIS (mengikuti siswa tiap rentang halaman)
+   784→  ranges.forEach((range, idx) => {
+   785→    const s = students[idx]
+   786→    const schoolPart = sc.name.toUpperCase()
+   787→    const studentPart = s ? `| ${s.name.toUpperCase()} ` : ''
+   788→    const nisPart = s ? `| NIS ${s.nis} ` : ''
+   789→    const leftTxt = `${schoolPart} ${studentPart}${nisPart}`.trim()
+   790→    const n = range.end - range.start + 1
+   791→    for (let p = range.start; p <= range.end; p++) {
+   792→      doc.setPage(p)
+   793→      doc.setDrawColor(LINE_BLUE)
+   794→      doc.setLineWidth(0.25)
+   795→      doc.line(MARGIN, pageH - 11.5, pageW - MARGIN, pageH - 11.5)
+   796→      doc.setFont('helvetica', 'normal')
+   797→      doc.setFontSize(6.6)
+   798→      doc.setTextColor(MUTED)
+   799→      doc.text(clipText(doc, leftTxt, pageW - 2 * MARGIN - 42), MARGIN, pageH - 7.6)
+   800→      doc.text(`Halaman ${p - range.start + 1} dari ${n}`, pageW - MARGIN, pageH - 7.6, { align: 'right' })
+   801→    }
+   802→  })
+   803→}
+   804→
+   805→/* ===================== HALAMAN KOSONG ===================== */
+   806→
+   807→function drawEmptyPage(doc: Doc, data: ExportData, pageW: number, pageH: number): void {
+   808→  const cx = pageW / 2
+   809→  const cy = pageH / 2
+   810→  doc.setFont('helvetica', 'bold')
+   811→  doc.setFontSize(13)
+   812→  doc.setTextColor(INK)
+   813→  doc.text(data.school.name.toUpperCase(), cx, cy - 30, { align: 'center' })
+   814→  doc.setFont('helvetica', 'normal')
+   815→  doc.setFontSize(9)
+   816→  doc.setTextColor(MUTED)
+   817→  const schoolLine = [data.school.address, data.school.city, data.school.province].filter(Boolean).join(', ')
+   818→  if (schoolLine) doc.text(schoolLine, cx, cy - 24.5, { align: 'center' })
+   819→  if (data.school.npsn) doc.text(`NPSN: ${data.school.npsn}`, cx, cy - 20, { align: 'center' })
+   820→  doc.setDrawColor(LINE_BLUE)
+   821→  doc.setLineWidth(0.5)
+   822→  doc.line(cx - 40, cy - 14, cx + 40, cy - 14)
+   823→  doc.setFont('helvetica', 'bold')
+   824→  doc.setFontSize(11)
+   825→  doc.setTextColor(INK)
+   826→  doc.text('Tidak ada siswa pada filter ini.', cx, cy - 3, { align: 'center' })
+   827→  doc.setFont('helvetica', 'italic')
+   828→  doc.setFontSize(8.5)
+   829→  doc.setTextColor(MUTED)
+   830→  doc.text('Ubah filter status, kelas, atau tahun lalu ulangi export PDF.', cx, cy + 3.5, { align: 'center' })
+   831→}
+   832→
+   833→/* ===================== UTIL ===================== */
+   834→
+   835→/** Mapel unik suatu kelas, urut sesuai master mapel tahun pelajaran terkait. */
+   836→function uniqueSubjects(
+   837→  records: { subject: string; academicYear: string; score: number | null }[],
+   838→  subjectsByYear: ExportData['subjectsByYear']
+   839→): string[] {
+   840→  const year = records[0]?.academicYear ?? ''
+   841→  const order = subjectsByYear[year] ?? []
+   842→  const names = [...new Set(records.map((r) => r.subject))]
+   843→  const idx = (n: string) => {
+   844→    const i = order.findIndex((o) => o.name === n)
+   845→    return i < 0 ? 999 : i
+   846→  }
+   847→  return names.sort((a, b) => idx(a) - idx(b) || a.localeCompare(b, 'id'))
+   848→}
+   849→
+   850→/** Urutkan nama mapel sesuai master mapel tahun terakhir. */
+   851→function orderSubjectNames(names: string[], subjectsByYear: ExportData['subjectsByYear']): string[] {
+   852→  const latest = Object.keys(subjectsByYear).sort().pop()
+   853→  const order = subjectsByYear[latest ?? ''] ?? []
+   854→  const idx = (n: string) => {
+   855→    const i = order.findIndex((o) => o.name === n)
+   856→    return i < 0 ? 999 : i
+   857→  }
+   858→  return [...names].sort((a, b) => idx(a) - idx(b) || a.localeCompare(b, 'id'))
+   859→}
+   860→
+   861→/** Estimasi tinggi tabel prestasi (header bisa 2 baris) dalam mm. */
+   862→function estimateTableH(subjects: string[]): number {
+   863→  // header 1–2 baris (6pt) + 2 baris data (6.4pt) + padding
+   864→  const headerLines = subjects.some((s) => s.length > 14) ? 2 : 1
+   865→  return headerLines * (6 / PT) * 1.18 + 2.1 + 2 * ((6.4 / PT) * 1.18 + 2.1) + 1
+   866→}
+   867→
+   868→/** Pecah teks ke beberapa baris agar muat maxW (font aktif). */
+   869→function wrapText(doc: Doc, text: string, maxW: number): string[] {
+   870→  const words = text.split(/\s+/)
+   871→  const lines: string[] = []
+   872→  let cur = ''
+   873→  for (const w of words) {
+   874→    const cand = cur ? `${cur} ${w}` : w
+   875→    if (doc.getTextWidth(cand) <= maxW || !cur) cur = cand
+   876→    else {
+   877→      lines.push(cur)
+   878→      cur = w
+   879→    }
+   880→  }
+   881→  if (cur) lines.push(cur)
+   882→  return lines
+   883→}
+   884→
+   885→/** Kecilkan ukuran font (langkah 0.5) sampai teks muat maxW; kembalikan ukuran akhir. */
+   886→function fitFontSize(doc: Doc, text: string, maxW: number, start: number, min: number): number {
+   887→  let size = start
+   888→  while (size > min) {
+   889→    doc.setFontSize(size)
+   890→    if (doc.getTextWidth(text) <= maxW) return size
+   891→    size -= 0.5
+   892→  }
+   893→  doc.setFontSize(min)
+   894→  return min
+   895→}
+   896→
+   897→/** Potong teks dengan elipsis bila melebihi maxW (lebar diukur dengan font aktif). */
+   898→function clipText(doc: Doc, txt: string, maxW: number): string {
+   899→  if (doc.getTextWidth(txt) <= maxW) return txt
+   900→  let t = txt
+   901→  while (t.length > 1 && doc.getTextWidth(`${t}…`) > maxW) t = t.slice(0, -1)
+   902→  return `${t}…`
+   903→}
+   904→

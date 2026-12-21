@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "1) Class level labels in order:\n- Kelas 1 · TA 2023/2024\n- Kelas 2 · TA ........\n- Kelas 3 · TA 2026/2027\n- Kelas 3 · TA 2027/2028 (mengulang)\n- Kelas 4 · TA ........\n- Kelas 5 · TA ........\n- Kelas 6 · TA ........\n\n2) No. There is no \"Naik / Tidak Naik\" or \"Tanggal:\" text anywhere on this page.\n\n3) Yes, the student \"Budi Setiawan Mengulang\" (confirmed by footer: \"SDN 3 BANDUNG | BUDI SETIAWAN MENGULANG | NIS 2021/003\") has two Kelas 3 tables:\n- Kelas 3 · TA 2026/2027 (Smt 1: IPA 66, Mat 62, Rata 64.0; Smt 2: IPA *, Mat 65, Rata 65.0)\n- Kelas 3 · TA 2027/2028 (mengulang) (Smt 1: IPA 74, Mat 71, Rata 72.5; Smt 2: IPA 77, Mat 78, Rata 77.5). The second one is marked with \"(mengulang)\" in its header.\n\n4) No layout problems visible. No overlapping text, and all tables appear complete and fully within the page margins (Kelas 2, 4, 5, 6 tables are empty but structurally intact). The page footer reads \"Halaman 2 dari 2\".",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797853485,
+  "id": "20261221194439fca420a505a04f7c",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261221194439fca420a505a04f7c",
+  "usage": {
+    "completion_tokens": 363,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 1437,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 1800
+  }
+}

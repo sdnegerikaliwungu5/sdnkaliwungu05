@@ -1,0 +1,766 @@
+     1→     1→'use client'
+     2→     2→
+     3→     3→import { useState } from 'react'
+     4→     4→import { useQuery, useQueryClient } from '@tanstack/react-query'
+     5→     5→import { motion } from 'framer-motion'
+     6→     6→import {
+     7→     7→  Search,
+     8→     8→  Plus,
+     9→     9→  Download,
+    10→    10→  Pencil,
+    11→    11→  Trash2,
+    12→    12→  Loader2,
+    13→    13→  X,
+    14→    14→  Check,
+    15→    15→  Users,
+    16→    16→  UserCheck,
+    17→    17→  Clock,
+    18→    18→  UserX,
+    19→    19→  UserPlus,
+    20→    20→  Phone,
+    21→    21→  MapPin,
+    22→    22→  Cake,
+    23→    23→  School,
+    24→    24→  StickyNote,
+    25→    25→  Award,
+    26→    26→  Megaphone,
+    27→    27→  CalendarDays,
+    28→    28→} from 'lucide-react'
+    29→    29→import { toast } from 'sonner'
+    30→    30→import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+    31→    31→import { useDebounced } from '@/hooks/use-debounced'
+    32→    32→import { avatarColor, downloadCSV, formatDateID, getInitials, toISODate } from '@/lib/format'
+    33→    33→import { PageHeader } from '@/components/shared/page-header'
+    34→    34→import { StatRow } from '@/components/shared/stat-card'
+    35→    35→import { EmptyState, TableSkeleton } from '@/components/shared/states'
+    36→    36→import { ConfirmDialog } from '@/components/shared/confirm-dialog'
+    37→    37→import { Button } from '@/components/ui/button'
+    38→    38→import { Input } from '@/components/ui/input'
+    39→    39→import { Label } from '@/components/ui/label'
+    40→    40→import { Textarea } from '@/components/ui/textarea'
+    41→    41→import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+    42→    42→import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+    43→    43→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+    44→    44→import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+    45→    45→import { HandwrittenText } from '@/components/ui/doodles'
+    46→    46→import { cn } from '@/lib/utils'
+    47→    47→
+    48→    48→/* ---------------- types & api ---------------- */
+    49→    49→
+    50→    50→type PpdbStatus = 'Menunggu' | 'Diterima' | 'Ditolak'
+    51→    51→
+    52→    52→interface Applicant {
+    53→    53→  id: number
+    54→    54→  regNumber: string
+    55→    55→  fullName: string
+    56→    56→  nisn: string | null
+    57→    57→  birthPlace: string | null
+    58→    58→  birthDate: string | null
+    59→    59→  gender: string
+    60→    60→  previousSchool: string | null
+    61→    61→  address: string | null
+    62→    62→  parentName: string | null
+    63→    63→  parentPhone: string | null
+    64→    64→  testScore: string | null
+    65→    65→  notes: string | null
+    66→    66→  status: PpdbStatus
+    67→    67→  registeredAt: string
+    68→    68→}
+    69→    69→
+    70→    70→interface PpdbResponse {
+    71→    71→  data: Applicant[]
+    72→    72→  summary: { total: number; diterima: number; menunggu: number; ditolak: number }
+    73→    73→}
+    74→    74→
+    75→    75→interface SchoolInfo {
+    76→    76→  name: string
+    77→    77→  ppdbOpen: boolean
+    78→    78→  ppdbAnnounce: string | null
+    79→    79→}
+    80→    80→
+    81→    81→const STATUS_STYLES: Record<PpdbStatus, string> = {
+    82→    82→  Menunggu: 'bg-amber-50 text-amber-700',
+    83→    83→  Diterima: 'bg-emerald-50 text-emerald-700',
+    84→    84→  Ditolak: 'bg-rose-50 text-rose-700',
+    85→    85→}
+    86→    86→
+    87→    87→const STATUS_TABS: { value: string; label: string }[] = [
+    88→    88→  { value: 'all', label: 'Semua' },
+    89→    89→  { value: 'Menunggu', label: 'Menunggu' },
+    90→    90→  { value: 'Diterima', label: 'Diterima' },
+    91→    91→  { value: 'Ditolak', label: 'Ditolak' },
+    92→    92→]
+    93→    93→
+    94→    94→const EMPTY_FORM = {
+    95→    95→  fullName: '',
+    96→    96→  nisn: '',
+    97→    97→  birthPlace: '',
+    98→    98→  birthDate: '',
+    99→    99→  gender: 'L',
+   100→   100→  previousSchool: '',
+   101→   101→  address: '',
+   102→   102→  parentName: '',
+   103→   103→  parentPhone: '',
+   104→   104→  testScore: '',
+   105→   105→  notes: '',
+   106→   106→  registeredAt: '',
+   107→   107→}
+   108→   108→
+   109→   109→type ApplicantForm = typeof EMPTY_FORM
+   110→   110→
+   111→   111→const rowVariants = {
+   112→   112→  hidden: { opacity: 0, y: 6 },
+   113→   113→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+   114→   114→}
+   115→   115→
+   116→   116→/* ---------------- workspace ---------------- */
+   117→   117→
+   118→   118→export function PpdbWorkspace() {
+   119→   119→  const queryClient = useQueryClient()
+   120→   120→
+   121→   121→  // filters
+   122→   122→  const [q, setQ] = useState('')
+   123→   123→  const debouncedQ = useDebounced(q)
+   124→   124→  const [statusFilter, setStatusFilter] = useState('all')
+   125→   125→
+   126→   126→  // ui state
+   127→   127→  const [formOpen, setFormOpen] = useState(false)
+   128→   128→  const [editing, setEditing] = useState<Applicant | null>(null)
+   129→   129→  const [form, setForm] = useState<ApplicantForm>(EMPTY_FORM)
+   130→   130→  const [saving, setSaving] = useState(false)
+   131→   131→  const [detail, setDetail] = useState<Applicant | null>(null)
+   132→   132→  const [confirmDelete, setConfirmDelete] = useState<Applicant | null>(null)
+   133→   133→  const [deleting, setDeleting] = useState(false)
+   134→   134→  const [busyId, setBusyId] = useState<number | null>(null)
+   135→   135→
+   136→   136→  const ppdbQ = useQuery({
+   137→   137→    queryKey: ['ppdb', debouncedQ],
+   138→   138→    queryFn: () => apiGet<PpdbResponse>(`/ppdb${qs({ q: debouncedQ })}`),
+   139→   139→    placeholderData: (prev) => prev,
+   140→   140→  })
+   141→   141→  const schoolQ = useQuery({
+   142→   142→    queryKey: ['school'],
+   143→   143→    queryFn: () => apiGet<SchoolInfo>('/settings'),
+   144→   144→  })
+   145→   145→
+   146→   146→  const summary = ppdbQ.data?.summary
+   147→   147→  // status tab filtering is applied client-side so the summary stats stay global
+   148→   148→  const applicants = (ppdbQ.data?.data ?? []).filter(
+   149→   149→    (a) => statusFilter === 'all' || a.status === statusFilter
+   150→   150→  )
+   151→   151→
+   152→   152→  /* ---- helpers ---- */
+   153→   153→  function openCreate() {
+   154→   154→    setEditing(null)
+   155→   155→    setForm({ ...EMPTY_FORM, registeredAt: toISODate() })
+   156→   156→    setFormOpen(true)
+   157→   157→  }
+   158→   158→
+   159→   159→  function openEdit(a: Applicant) {
+   160→   160→    setEditing(a)
+   161→   161→    setForm({
+   162→   162→      fullName: a.fullName,
+   163→   163→      nisn: a.nisn ?? '',
+   164→   164→      birthPlace: a.birthPlace ?? '',
+   165→   165→      birthDate: a.birthDate ?? '',
+   166→   166→      gender: a.gender,
+   167→   167→      previousSchool: a.previousSchool ?? '',
+   168→   168→      address: a.address ?? '',
+   169→   169→      parentName: a.parentName ?? '',
+   170→   170→      parentPhone: a.parentPhone ?? '',
+   171→   171→      testScore: a.testScore ?? '',
+   172→   172→      notes: a.notes ?? '',
+   173→   173→      registeredAt: a.registeredAt?.slice(0, 10) ?? '',
+   174→   174→    })
+   175→   175→    setFormOpen(true)
+   176→   176→  }
+   177→   177→
+   178→   178→  async function handleSave() {
+   179→   179→    if (!form.fullName.trim()) {
+   180→   180→      toast.error('Nama lengkap wajib diisi')
+   181→   181→      return
+   182→   182→    }
+   183→   183→    setSaving(true)
+   184→   184→    try {
+   185→   185→      if (editing) {
+   186→   186→        await apiPatch(`/ppdb/${editing.id}`, form)
+   187→   187→        toast.success('Data pendaftar diperbarui', { description: form.fullName })
+   188→   188→      } else {
+   189→   189→        const created = await apiPost<Applicant>('/ppdb', form)
+   190→   190→        toast.success('Pendaftar baru ditambahkan', {
+   191→   191→          description: `${created.fullName} — ${created.regNumber}`,
+   192→   192→        })
+   193→   193→      }
+   194→   194→      setFormOpen(false)
+   195→   195→      queryClient.invalidateQueries({ queryKey: ['ppdb'] })
+   196→   196→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   197→   197→    } catch (e) {
+   198→   198→      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
+   199→   199→    } finally {
+   200→   200→      setSaving(false)
+   201→   201→    }
+   202→   202→  }
+   203→   203→
+   204→   204→  async function handleStatus(a: Applicant, status: PpdbStatus) {
+   205→   205→    setBusyId(a.id)
+   206→   206→    try {
+   207→   207→      await apiPatch(`/ppdb/${a.id}`, { status })
+   208→   208→      if (status === 'Diterima') {
+   209→   209→        toast.success(`🎉 ${a.fullName} diterima!`, {
+   210→   210→          description: `Selamat datang di ${schoolQ.data?.name ?? 'sekolah kita'}`,
+   211→   211→        })
+   212→   212→      } else if (status === 'Ditolak') {
+   213→   213→        toast.warning(`Pendaftaran ${a.fullName} ditolak`, {
+   214→   214→          description: 'Status pendaftar diperbarui.',
+   215→   215→        })
+   216→   216→      } else {
+   217→   217→        toast.info('Status dikembalikan ke Menunggu', { description: a.fullName })
+   218→   218→      }
+   219→   219→      setDetail((d) => (d && d.id === a.id ? { ...d, status } : d))
+   220→   220→      queryClient.invalidateQueries({ queryKey: ['ppdb'] })
+   221→   221→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   222→   222→    } catch (e) {
+   223→   223→      toast.error(e instanceof Error ? e.message : 'Gagal mengubah status')
+   224→   224→    } finally {
+   225→   225→      setBusyId(null)
+   226→   226→    }
+   227→   227→  }
+   228→   228→
+   229→   229→  async function handleDelete() {
+   230→   230→    if (!confirmDelete) return
+   231→   231→    setDeleting(true)
+   232→   232→    try {
+   233→   233→      await apiDelete(`/ppdb/${confirmDelete.id}`)
+   234→   234→      toast.success('Data pendaftar dihapus', { description: confirmDelete.fullName })
+   235→   235→      setConfirmDelete(null)
+   236→   236→      setDetail(null)
+   237→   237→      queryClient.invalidateQueries({ queryKey: ['ppdb'] })
+   238→   238→      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+   239→   239→    } catch (e) {
+   240→   240→      toast.error(e instanceof Error ? e.message : 'Gagal menghapus')
+   241→   241→    } finally {
+   242→   242→      setDeleting(false)
+   243→   243→    }
+   244→   244→  }
+   245→   245→
+   246→   246→  function handleExport() {
+   247→   247→    if (!applicants.length) {
+   248→   248→      toast.info('Tidak ada data untuk diekspor')
+   249→   249→      return
+   250→   250→    }
+   251→   251→    downloadCSV(
+   252→   252→      `ppdb-${new Date().toISOString().slice(0, 10)}.csv`,
+   253→   253→      ['No. Pendaftaran', 'Nama', 'NISN', 'JK', 'Tempat Lahir', 'Tanggal Lahir', 'Asal Sekolah', 'Alamat', 'Orang Tua', 'HP Orang Tua', 'Nilai Tes', 'Status', 'Tanggal Daftar', 'Catatan'],
+   254→   254→      applicants.map((a) => [
+   255→   255→        a.regNumber, a.fullName, a.nisn ?? '', a.gender, a.birthPlace ?? '',
+   256→   256→        a.birthDate ?? '', a.previousSchool ?? '', a.address ?? '', a.parentName ?? '',
+   257→   257→        a.parentPhone ?? '', a.testScore ?? '', a.status, a.registeredAt?.slice(0, 10) ?? '',
+   258→   258→        a.notes ?? '',
+   259→   259→      ])
+   260→   260→    )
+   261→   261→    toast.success('File CSV berhasil diunduh!')
+   262→   262→  }
+   263→   263→
+   264→   264→  const tabCounts: Record<string, number | undefined> = {
+   265→   265→    all: summary?.total,
+   266→   266→    Menunggu: summary?.menunggu,
+   267→   267→    Diterima: summary?.diterima,
+   268→   268→    Ditolak: summary?.ditolak,
+   269→   269→  }
+   270→   270→
+   271→   271→  return (
+   272→   272→    <div>
+   273→   273→      <PageHeader moduleKey="ppdb" subtitle="Pantau dan kelola pendaftaran peserta didik baru">
+   274→   274→        <Button
+   275→   275→          variant="outline"
+   276→   276→          size="sm"
+   277→   277→          onClick={handleExport}
+   278→   278→          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
+   279→   279→        >
+   280→   280→          <Download className="h-4 w-4" />
+   281→   281→          <span className="hidden sm:inline">Ekspor CSV</span>
+   282→   282→        </Button>
+   283→   283→        <Button
+   284→   284→          size="sm"
+   285→   285→          onClick={openCreate}
+   286→   286→          className="h-9 gap-1.5 rounded-xl bg-sky-600 text-white shadow-lg shadow-sky-600/25 transition-all hover:-translate-y-0.5 hover:bg-sky-700 hover:shadow-xl hover:shadow-sky-600/30"
+   287→   287→        >
+   288→   288→          <Plus className="h-4 w-4" />
+   289→   289→          Tambah Pendaftar
+   290→   290→        </Button>
+   291→   291→      </PageHeader>
+   292→   292→
+   293→   293→      {/* PPDB open banner */}
+   294→   294→      {schoolQ.data?.ppdbOpen && (
+   295→   295→        <motion.div
+   296→   296→          initial={{ opacity: 0, y: -6 }}
+   297→   297→          animate={{ opacity: 1, y: 0 }}
+   298→   298→          transition={{ duration: 0.3 }}
+   299→   299→          className="mb-5 flex items-start gap-3.5 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 shadow-sm"
+   300→   300→        >
+   301→   301→          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 shadow-sm">
+   302→   302→            <Megaphone className="h-5 w-5" />
+   303→   303→          </div>
+   304→   304→          <div className="min-w-0 flex-1">
+   305→   305→            <div className="flex flex-wrap items-baseline gap-x-2.5">
+   306→   306→              <p className="text-sm font-semibold text-sky-900">PPDB Sedang Dibuka</p>
+   307→   307→              <HandwrittenText className="text-sm text-sky-700/80">
+   308→   308→                buruan daftar, kuota terbatas~
+   309→   309→              </HandwrittenText>
+   310→   310→            </div>
+   311→   311→            <p className="mt-1 text-sm leading-relaxed text-sky-800/90">
+   312→   312→              {schoolQ.data.ppdbAnnounce}
+   313→   313→            </p>
+   314→   314→            <p className="mt-2 text-xs text-sky-700/70">
+   315→   315→              Buka/tutup pendaftaran dapat diatur di Pengaturan → Tahun Ajaran &amp; PPDB.
+   316→   316→            </p>
+   317→   317→          </div>
+   318→   318→        </motion.div>
+   319→   319→      )}
+   320→   320→
+   321→   321→      {/* Stats */}
+   322→   322→      <StatRow
+   323→   323→        items={[
+   324→   324→          { label: 'Total Pendaftar', value: summary?.total ?? '…', sub: 'seluruh pendaftar', icon: Users, chip: 'bg-sky-100 text-sky-700' },
+   325→   325→          { label: 'Diterima', value: summary?.diterima ?? '…', sub: 'siswa baru', icon: UserCheck, chip: 'bg-emerald-100 text-emerald-700' },
+   326→   326→          { label: 'Menunggu', value: summary?.menunggu ?? '…', sub: 'menunggu keputusan', icon: Clock, chip: 'bg-amber-100 text-amber-700' },
+   327→   327→          { label: 'Ditolak', value: summary?.ditolak ?? '…', sub: 'tidak diterima', icon: UserX, chip: 'bg-rose-100 text-rose-700' },
+   328→   328→        ]}
+   329→   329→      />
+   330→   330→
+   331→   331→      {/* Filter bar */}
+   332→   332→      <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+   333→   333→        <div className="relative flex-1">
+   334→   334→          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+   335→   335→          <Input
+   336→   336→            value={q}
+   337→   337→            onChange={(e) => setQ(e.target.value)}
+   338→   338→            placeholder="Cari nama, no. pendaftaran, atau orang tua…"
+   339→   339→            className="h-10 rounded-xl border-border bg-background pl-10"
+   340→   340→          />
+   341→   341→          {q && (
+   342→   342→            <button
+   343→   343→              onClick={() => setQ('')}
+   344→   344→              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-muted p-1 text-slate-400 hover:text-slate-700"
+   345→   345→              aria-label="Bersihkan pencarian"
+   346→   346→            >
+   347→   347→              <X className="h-3.5 w-3.5" />
+   348→   348→            </button>
+   349→   349→          )}
+   350→   350→        </div>
+   351→   351→        <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+   352→   352→          <TabsList className="h-10 w-full rounded-xl p-1 sm:w-auto">
+   353→   353→            {STATUS_TABS.map((t) => (
+   354→   354→              <TabsTrigger
+   355→   355→                key={t.value}
+   356→   356→                value={t.value}
+   357→   357→                className="rounded-lg px-3 text-xs font-medium data-[state=active]:text-sky-700 sm:text-sm"
+   358→   358→              >
+   359→   359→                {t.label}
+   360→   360→                {tabCounts[t.value] !== undefined && (
+   361→   361→                  <span className="ml-1 text-[10px] text-muted-foreground">{tabCounts[t.value]}</span>
+   362→   362→                )}
+   363→   363→              </TabsTrigger>
+   364→   364→            ))}
+   365→   365→          </TabsList>
+   366→   366→        </Tabs>
+   367→   367→      </div>
+   368→   368→
+   369→   369→      {/* Content */}
+   370→   370→      {ppdbQ.isLoading ? (
+   371→   371→        <TableSkeleton rows={6} />
+   372→   372→      ) : applicants.length === 0 ? (
+   373→   373→        <EmptyState
+   374→   374→          icon={UserPlus}
+   375→   375→          title={debouncedQ ? `Tidak ada pendaftar yang cocok dengan "${debouncedQ}"` : 'Belum ada pendaftar'}
+   376→   376→          desc={
+   377→   377→            debouncedQ
+   378→   378→              ? 'Coba kata kunci lain atau ubah filter status.'
+   379→   379→              : statusFilter !== 'all'
+   380→   380→                ? `Tidak ada pendaftar dengan status ${statusFilter}.`
+   381→   381→                : 'Tambahkan pendaftar datang langsung atau tunggu pendaftaran online.'
+   382→   382→          }
+   383→   383→          action={
+   384→   384→            !debouncedQ && statusFilter === 'all' ? (
+   385→   385→              <Button onClick={openCreate} className="gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700">
+   386→   386→                <Plus className="h-4 w-4" /> Tambah Pendaftar
+   387→   387→              </Button>
+   388→   388→            ) : undefined
+   389→   389→          }
+   390→   390→        />
+   391→   391→      ) : (
+   392→   392→        <>
+   393→   393→          {/* Desktop table */}
+   394→   394→          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
+   395→   395→            <table className="w-full text-sm">
+   396→   396→              <thead>
+   397→   397→                <tr className="border-b border-border bg-muted/50 text-left">
+   398→   398→                  <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Pendaftar</th>
+   399→   399→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">JK</th>
+   400→   400→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Asal Sekolah</th>
+   401→   401→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Orang Tua</th>
+   402→   402→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Nilai Tes</th>
+   403→   403→                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+   404→   404→                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
+   405→   405→                </tr>
+   406→   406→              </thead>
+   407→   407→              <tbody className="divide-y divide-border/60">
+   408→   408→                {applicants.map((a, i) => (
+   409→   409→                  <motion.tr
+   410→   410→                    key={a.id}
+   411→   411→                    variants={rowVariants}
+   412→   412→                    initial="hidden"
+   413→   413→                    animate="show"
+   414→   414→                    transition={{ delay: i * 0.02 }}
+   415→   415→                    className="cursor-pointer transition-colors hover:bg-sky-50/40"
+   416→   416→                    onClick={() => setDetail(a)}
+   417→   417→                  >
+   418→   418→                    <td className="px-5 py-3">
+   419→   419→                      <div className="flex items-center gap-3">
+   420→   420→                        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white', avatarColor(a.fullName))}>
+   421→   421→                          {getInitials(a.fullName)}
+   422→   422→                        </span>
+   423→   423→                        <div className="min-w-0">
+   424→   424→                          <p className="truncate font-semibold text-slate-800">{a.fullName}</p>
+   425→   425→                          <p className="font-mono text-xs text-muted-foreground">{a.regNumber}</p>
+   426→   426→                        </div>
+   427→   427→                      </div>
+   428→   428→                    </td>
+   429→   429→                    <td className="px-3 py-3">
+   430→   430→                      <span className={cn('inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold', a.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700')}>
+   431→   431→                        {a.gender}
+   432→   432→                      </span>
+   433→   433→                    </td>
+   434→   434→                    <td className="px-3 py-3">
+   435→   435→                      <p className="max-w-[150px] truncate text-slate-700">{a.previousSchool || '-'}</p>
+   436→   436→                    </td>
+   437→   437→                    <td className="px-3 py-3">
+   438→   438→                      <p className="max-w-[160px] truncate text-slate-700">{a.parentName ?? '-'}</p>
+   439→   439→                      <p className="text-xs text-muted-foreground">{a.parentPhone ?? ''}</p>
+   440→   440→                    </td>
+   441→   441→                    <td className="px-3 py-3">
+   442→   442→                      {a.testScore ? (
+   443→   443→                        <span className="font-semibold text-slate-800">{a.testScore}</span>
+   444→   444→                      ) : (
+   445→   445→                        <span className="text-muted-foreground">–</span>
+   446→   446→                      )}
+   447→   447→                    </td>
+   448→   448→                    <td className="px-3 py-3">
+   449→   449→                      <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold', STATUS_STYLES[a.status] ?? 'bg-slate-100 text-slate-600')}>
+   450→   450→                        {a.status}
+   451→   451→                      </span>
+   452→   452→                    </td>
+   453→   453→                    <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+   454→   454→                      <div className="flex items-center justify-end gap-1">
+   455→   455→                        {a.status === 'Menunggu' && (
+   456→   456→                          <>
+   457→   457→                            <button
+   458→   458→                              onClick={() => handleStatus(a, 'Diterima')}
+   459→   459→                              disabled={busyId === a.id}
+   460→   460→                              className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-500 transition-colors hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50"
+   461→   461→                              title="Terima"
+   462→   462→                            >
+   463→   463→                              {busyId === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+   464→   464→                            </button>
+   465→   465→                            <button
+   466→   466→                              onClick={() => handleStatus(a, 'Ditolak')}
+   467→   467→                              disabled={busyId === a.id}
+   468→   468→                              className="flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+   469→   469→                              title="Tolak"
+   470→   470→                            >
+   471→   471→                              <X className="h-4 w-4" />
+   472→   472→                            </button>
+   473→   473→                          </>
+   474→   474→                        )}
+   475→   475→                        <button
+   476→   476→                          onClick={() => openEdit(a)}
+   477→   477→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-sky-50 hover:text-sky-600"
+   478→   478→                          title="Edit"
+   479→   479→                        >
+   480→   480→                          <Pencil className="h-4 w-4" />
+   481→   481→                        </button>
+   482→   482→                        <button
+   483→   483→                          onClick={() => setConfirmDelete(a)}
+   484→   484→                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+   485→   485→                          title="Hapus"
+   486→   486→                        >
+   487→   487→                          <Trash2 className="h-4 w-4" />
+   488→   488→                        </button>
+   489→   489→                      </div>
+   490→   490→                    </td>
+   491→   491→                  </motion.tr>
+   492→   492→                ))}
+   493→   493→              </tbody>
+   494→   494→            </table>
+   495→   495→          </div>
+   496→   496→
+   497→   497→          {/* Mobile cards */}
+   498→   498→          <div className="space-y-2.5 md:hidden">
+   499→   499→            {applicants.map((a, i) => (
+   500→   500→              <motion.div
+   501→   501→                key={a.id}
+   502→   502→                variants={rowVariants}
+   503→   503→                initial="hidden"
+   504→   504→                animate="show"
+   505→   505→                transition={{ delay: i * 0.03 }}
+   506→   506→                onClick={() => setDetail(a)}
+   507→   507→                className="cursor-pointer rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-colors hover:bg-sky-50/40"
+   508→   508→              >
+   509→   509→                <div className="flex items-center gap-3">
+   510→   510→                  <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white', avatarColor(a.fullName))}>
+   511→   511→                    {getInitials(a.fullName)}
+   512→   512→                  </span>
+   513→   513→                  <div className="min-w-0 flex-1">
+   514→   514→                    <p className="truncate font-semibold text-slate-800">{a.fullName}</p>
+   515→   515→                    <p className="font-mono text-xs text-muted-foreground">{a.regNumber}</p>
+   516→   516→                  </div>
+   517→   517→                  <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold', STATUS_STYLES[a.status] ?? 'bg-slate-100 text-slate-600')}>
+   518→   518→                    {a.status}
+   519→   519→                  </span>
+   520→   520→                </div>
+   521→   521→                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+   522→   522→                  <span className="truncate text-xs text-muted-foreground">
+   523→   523→                    Ortu: {a.parentName ?? '-'}{a.parentPhone ? ` · ${a.parentPhone}` : ''}
+   524→   524→                  </span>
+   525→   525→                  <span className="shrink-0 text-xs font-medium text-slate-600">
+   526→   526→                    Nilai: {a.testScore || '–'}
+   527→   527→                  </span>
+   528→   528→                </div>
+   529→   529→                {a.status === 'Menunggu' && (
+   530→   530→                  <div className="mt-3 flex gap-2" onClick={(e) => e.stopPropagation()}>
+   531→   531→                    <button
+   532→   532→                      onClick={() => handleStatus(a, 'Diterima')}
+   533→   533→                      disabled={busyId === a.id}
+   534→   534→                      className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-100 active:bg-emerald-100 disabled:opacity-60"
+   535→   535→                    >
+   536→   536→                      {busyId === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+   537→   537→                      Terima
+   538→   538→                    </button>
+   539→   539→                    <button
+   540→   540→                      onClick={() => handleStatus(a, 'Ditolak')}
+   541→   541→                      disabled={busyId === a.id}
+   542→   542→                      className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-100 active:bg-rose-100 disabled:opacity-60"
+   543→   543→                    >
+   544→   544→                      <X className="h-4 w-4" />
+   545→   545→                      Tolak
+   546→   546→                    </button>
+   547→   547→                  </div>
+   548→   548→                )}
+   549→   549→              </motion.div>
+   550→   550→            ))}
+   551→   551→          </div>
+   552→   552→        </>
+   553→   553→      )}
+   554→   554→
+   555→   555→      {/* Create/Edit dialog */}
+   556→   556→      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+   557→   557→        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl">
+   558→   558→          <DialogHeader className="text-left">
+   559→   559→            <DialogTitle className="flex items-center gap-2 text-lg">
+   560→   560→              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+   561→   561→                <UserPlus className="h-4.5 w-4.5" />
+   562→   562→              </span>
+   563→   563→              {editing ? 'Edit Data Pendaftar' : 'Tambah Pendaftar Baru'}
+   564→   564→            </DialogTitle>
+   565→   565→          </DialogHeader>
+   566→   566→          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   567→   567→            <Field label="Nama Lengkap *" className="sm:col-span-2">
+   568→   568→              <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="cth. Aisyah Putri Ramadhani" className="h-10 rounded-xl" />
+   569→   569→            </Field>
+   570→   570→            <Field label="NISN">
+   571→   571→              <Input value={form.nisn} onChange={(e) => setForm((f) => ({ ...f, nisn: e.target.value }))} placeholder="10 digit" className="h-10 rounded-xl" />
+   572→   572→            </Field>
+   573→   573→            <Field label="Jenis Kelamin *">
+   574→   574→              <Select value={form.gender} onValueChange={(v) => setForm((f) => ({ ...f, gender: v }))}>
+   575→   575→                <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+   576→   576→                <SelectContent>
+   577→   577→                  <SelectItem value="L">Laki-laki</SelectItem>
+   578→   578→                  <SelectItem value="P">Perempuan</SelectItem>
+   579→   579→                </SelectContent>
+   580→   580→              </Select>
+   581→   581→            </Field>
+   582→   582→            <Field label="Tempat Lahir">
+   583→   583→              <Input value={form.birthPlace} onChange={(e) => setForm((f) => ({ ...f, birthPlace: e.target.value }))} placeholder="cth. Bandung" className="h-10 rounded-xl" />
+   584→   584→            </Field>
+   585→   585→            <Field label="Tanggal Lahir">
+   586→   586→              <Input type="date" value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))} className="h-10 rounded-xl" />
+   587→   587→            </Field>
+   588→   588→            <Field label="Asal Sekolah" className="sm:col-span-2">
+   589→   589→              <Input value={form.previousSchool} onChange={(e) => setForm((f) => ({ ...f, previousSchool: e.target.value }))} placeholder="cth. TK Al-Hikmah" className="h-10 rounded-xl" />
+   590→   590→            </Field>
+   591→   591→            <Field label="Alamat" className="sm:col-span-2">
+   592→   592→              <Textarea value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder="Alamat tempat tinggal" className="min-h-[72px] rounded-xl" />
+   593→   593→            </Field>
+   594→   594→            <Field label="Nama Orang Tua / Wali">
+   595→   595→              <Input value={form.parentName} onChange={(e) => setForm((f) => ({ ...f, parentName: e.target.value }))} placeholder="cth. Ibu Siti Aminah" className="h-10 rounded-xl" />
+   596→   596→            </Field>
+   597→   597→            <Field label="No. HP Orang Tua">
+   598→   598→              <Input value={form.parentPhone} onChange={(e) => setForm((f) => ({ ...f, parentPhone: e.target.value }))} placeholder="08xxxxxxxxxx" className="h-10 rounded-xl" />
+   599→   599→            </Field>
+   600→   600→            <Field label="Nilai Tes">
+   601→   601→              <Input value={form.testScore} onChange={(e) => setForm((f) => ({ ...f, testScore: e.target.value }))} placeholder="cth. 85" className="h-10 rounded-xl" />
+   602→   602→            </Field>
+   603→   603→            <Field label="Tanggal Daftar">
+   604→   604→              <Input type="date" value={form.registeredAt} onChange={(e) => setForm((f) => ({ ...f, registeredAt: e.target.value }))} className="h-10 rounded-xl" />
+   605→   605→            </Field>
+   606→   606→            <Field label="Catatan" className="sm:col-span-2">
+   607→   607→              <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Catatan tambahan, cth. berkas belum lengkap" className="min-h-[64px] rounded-xl" />
+   608→   608→            </Field>
+   609→   609→          </div>
+   610→   610→          <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+   611→   611→            <Button variant="outline" onClick={() => setFormOpen(false)} className="h-10 rounded-xl">
+   612→   612→              Batal
+   613→   613→            </Button>
+   614→   614→            <Button onClick={handleSave} disabled={saving} className="h-10 gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700">
+   615→   615→              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+   616→   616→              {editing ? 'Simpan Perubahan' : 'Tambah Pendaftar'}
+   617→   617→            </Button>
+   618→   618→          </div>
+   619→   619→        </DialogContent>
+   620→   620→      </Dialog>
+   621→   621→
+   622→   622→      {/* Detail sheet */}
+   623→   623→      <Sheet open={!!detail} onOpenChange={(v) => !v && setDetail(null)}>
+   624→   624→        <SheetContent className="w-full overflow-y-auto p-0 sm:max-w-md">
+   625→   625→          <SheetHeader className="sr-only">
+   626→   626→            <SheetTitle>Detail pendaftar</SheetTitle>
+   627→   627→          </SheetHeader>
+   628→   628→          {detail && (
+   629→   629→            <div className="flex h-full flex-col">
+   630→   630→              <div className="bg-gradient-to-br from-sky-500 to-sky-600 p-5 pb-6 text-white">
+   631→   631→                <div className="flex items-center gap-3.5">
+   632→   632→                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold backdrop-blur-sm">
+   633→   633→                    {getInitials(detail.fullName)}
+   634→   634→                  </span>
+   635→   635→                  <div className="min-w-0">
+   636→   636→                    <h2 className="truncate text-lg font-bold">{detail.fullName}</h2>
+   637→   637→                    <p className="font-mono text-xs text-white/80">{detail.regNumber}</p>
+   638→   638→                    <p className="mt-0.5 text-sm text-white/80">
+   639→   639→                      Daftar: {detail.registeredAt ? formatDateID(detail.registeredAt) : '-'}
+   640→   640→                    </p>
+   641→   641→                  </div>
+   642→   642→                </div>
+   643→   643→                <div className="mt-3.5">
+   644→   644→                  <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold', detail.status === 'Diterima' ? 'bg-emerald-500/90 text-white' : detail.status === 'Ditolak' ? 'bg-rose-500/90 text-white' : 'bg-amber-400/90 text-amber-950')}>
+   645→   645→                    {detail.status}
+   646→   646→                  </span>
+   647→   647→                </div>
+   648→   648→              </div>
+   649→   649→              <div className="flex-1 space-y-4 p-5">
+   650→   650→                <div className="grid grid-cols-2 gap-3">
+   651→   651→                  <InfoTile icon={StickyNote} label="NISN" value={detail.nisn ?? '-'} mono />
+   652→   652→                  <InfoTile icon={Cake} label="Tempat, Tgl Lahir" value={detail.birthPlace || detail.birthDate ? `${detail.birthPlace ?? '-'}${detail.birthDate ? ', ' + formatDateID(detail.birthDate) : ''}` : '-'} />
+   653→   653→                  <InfoTile icon={Users} label="Jenis Kelamin" value={detail.gender === 'L' ? 'Laki-laki' : 'Perempuan'} />
+   654→   654→                  <InfoTile icon={School} label="Asal Sekolah" value={detail.previousSchool ?? '-'} />
+   655→   655→                  <InfoTile icon={UserCheck} label="Nama Orang Tua" value={detail.parentName ?? '-'} />
+   656→   656→                  <InfoTile icon={Phone} label="HP Orang Tua" value={detail.parentPhone ?? '-'} />
+   657→   657→                  <InfoTile icon={Award} label="Nilai Tes" value={detail.testScore ?? '-'} />
+   658→   658→                  <InfoTile icon={CalendarDays} label="Tanggal Daftar" value={detail.registeredAt ? formatDateID(detail.registeredAt) : '-'} />
+   659→   659→                </div>
+   660→   660→                <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   661→   661→                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+   662→   662→                    <MapPin className="h-3 w-3" /> Alamat
+   663→   663→                  </p>
+   664→   664→                  <p className="text-sm text-slate-700">{detail.address ?? '-'}</p>
+   665→   665→                </div>
+   666→   666→                <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   667→   667→                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+   668→   668→                    <StickyNote className="h-3 w-3" /> Catatan
+   669→   669→                  </p>
+   670→   670→                  <p className="text-sm text-slate-700">{detail.notes || 'Tidak ada catatan.'}</p>
+   671→   671→                </div>
+   672→   672→
+   673→   673→                {/* Status actions */}
+   674→   674→                <div className="space-y-2 rounded-xl border border-sky-100 bg-sky-50/60 p-3.5">
+   675→   675→                  <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-700">Ubah Status</p>
+   676→   676→                  {detail.status === 'Menunggu' ? (
+   677→   677→                    <div className="flex gap-2">
+   678→   678→                      <Button
+   679→   679→                        onClick={() => handleStatus(detail, 'Diterima')}
+   680→   680→                        disabled={busyId === detail.id}
+   681→   681→                        className="h-10 flex-1 gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700"
+   682→   682→                      >
+   683→   683→                        {busyId === detail.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+   684→   684→                        Terima
+   685→   685→                      </Button>
+   686→   686→                      <Button
+   687→   687→                        onClick={() => handleStatus(detail, 'Ditolak')}
+   688→   688→                        disabled={busyId === detail.id}
+   689→   689→                        className="h-10 flex-1 gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700"
+   690→   690→                      >
+   691→   691→                        <X className="h-4 w-4" />
+   692→   692→                        Tolak
+   693→   693→                      </Button>
+   694→   694→                    </div>
+   695→   695→                  ) : (
+   696→   696→                    <Button
+   697→   697→                      onClick={() => handleStatus(detail, 'Menunggu')}
+   698→   698→                      disabled={busyId === detail.id}
+   699→   699→                      variant="outline"
+   700→   700→                      className="h-10 w-full gap-1.5 rounded-xl border-amber-200 bg-card text-amber-700 hover:bg-amber-50"
+   701→   701→                    >
+   702→   702→                      {busyId === detail.id && <Loader2 className="h-4 w-4 animate-spin" />}
+   703→   703→                      Ubah ke Menunggu
+   704→   704→                    </Button>
+   705→   705→                  )}
+   706→   706→                </div>
+   707→   707→
+   708→   708→                <div className="flex gap-2 pt-1">
+   709→   709→                  <Button
+   710→   710→                    onClick={() => {
+   711→   711→                      openEdit(detail)
+   712→   712→                      setDetail(null)
+   713→   713→                    }}
+   714→   714→                    className="h-10 flex-1 gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700"
+   715→   715→                  >
+   716→   716→                    <Pencil className="h-4 w-4" /> Edit Data
+   717→   717→                  </Button>
+   718→   718→                  <Button
+   719→   719→                    variant="outline"
+   720→   720→                    onClick={() => setConfirmDelete(detail)}
+   721→   721→                    className="h-10 gap-1.5 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+   722→   722→                  >
+   723→   723→                    <Trash2 className="h-4 w-4" />
+   724→   724→                    <span className="hidden sm:inline">Hapus</span>
+   725→   725→                  </Button>
+   726→   726→                </div>
+   727→   727→              </div>
+   728→   728→            </div>
+   729→   729→          )}
+   730→   730→        </SheetContent>
+   731→   731→      </Sheet>
+   732→   732→
+   733→   733→      <ConfirmDialog
+   734→   734→        open={!!confirmDelete}
+   735→   735→        onOpenChange={(v) => !v && setConfirmDelete(null)}
+   736→   736→        title="Hapus data pendaftar?"
+   737→   737→        desc={`Data pendaftaran ${confirmDelete?.fullName ?? ''} (${confirmDelete?.regNumber ?? ''}) akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`}
+   738→   738→        loading={deleting}
+   739→   739→        onConfirm={handleDelete}
+   740→   740→      />
+   741→   741→    </div>
+   742→   742→  )
+   743→   743→}
+   744→   744→
+   745→   745→/* ---------------- small local components ---------------- */
+   746→   746→
+   747→   747→function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+   748→   748→  return (
+   749→   749→    <div className={cn('space-y-1.5', className)}>
+   750→   750→      <Label className="text-xs font-medium text-slate-600">{label}</Label>
+   751→   751→      {children}
+   752→   752→    </div>
+   753→   753→  )
+   754→   754→}
+   755→   755→
+   756→   756→function InfoTile({ icon: Icon, label, value, mono }: { icon: React.ElementType; label: string; value: string; mono?: boolean }) {
+   757→   757→  return (
+   758→   758→    <div className="rounded-xl border border-border/70 bg-card p-3.5">
+   759→   759→      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+   760→   760→        <Icon className="h-3 w-3" /> {label}
+   761→   761→      </p>
+   762→   762→      <p className={cn('text-sm font-medium text-slate-800', mono && 'font-mono')}>{value}</p>
+   763→   763→    </div>
+   764→   764→  )
+   765→   765→}
+   766→   766→

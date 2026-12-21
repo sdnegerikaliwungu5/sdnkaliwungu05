@@ -1,0 +1,138 @@
+/* Smoke test formulir PDF (run dengan bun) */
+import { renderBukuIndukPdf } from '../src/lib/buku-induk-pdf'
+import { jsPDF } from 'jspdf'
+import { writeFileSync } from 'fs'
+
+const data = {
+  school: {
+    name: 'SDN 3 Bandung',
+    address: 'Jl. Pahlawan No. 45, Coblong',
+    city: 'Kota Bandung',
+    province: 'Jawa Barat',
+    npsn: '20212345',
+    principal: 'Dra. Siti Aminah, M.Pd.',
+    academicYear: '2025/2026',
+    kopLine1: 'PEMERINTAH KOTA BANDUNG',
+    kopLine2: 'DINAS PENDIDIKAN',
+    kopLine3: 'SDN 3 BANDUNG',
+    kopAddress: 'Jl. Pahlawan No. 45, Coblong, Kota Bandung 40132',
+    kopContact: 'Telp. (022) 2501234 · sdn3bandung@sch.id',
+    kopLogo: '',
+  },
+  subjectsByYear: {
+    '2025/2026': [
+      { id: 1, name: 'Matematika', order: 0 },
+      { id: 2, name: 'Bahasa Indonesia', order: 1 },
+      { id: 3, name: 'IPA', order: 2 },
+      { id: 4, name: 'IPS', order: 3 },
+      { id: 5, name: 'Bahasa Inggris', order: 4 },
+    ],
+  },
+  students: [
+    {
+      id: 1, nis: '2020001', nisn: '0091234567', name: 'Ahmad Faizal Ramadhan', gender: 'L',
+      className: '6A', classLevel: 6,
+      birthPlace: 'Bandung', birthDate: '2014-03-12',
+      address: 'Jl. Merdeka No. 10, Coblong, Bandung',
+      fatherName: 'Budi Santoso', motherName: 'Rina Marlina', guardianName: '', parentPhone: '081234567890',
+      status: 'Aktif', graduateYear: null, nextSchool: null, transferYear: null, transferSchool: null,
+      photo: '',
+      religion: 'Islam', nationality: 'WNI', siblings: 2,
+      fatherEducation: 'SMA', fatherAddress: 'Jl. Merdeka No. 10, Bandung',
+      motherEducation: 'SMP', motherAddress: 'Jl. Merdeka No. 10, Bandung',
+      guardianRelation: null, guardianEducation: null, guardianJob: null,
+      entryType: 'baru', prevOrigin: 'TK', prevSchoolName: 'TK Aisyiyah Bustanul Athfal', prevSchoolAddress: 'Jl. Dipatiukur 20, Bandung',
+      prevTransferSchool: null, prevTransferClass: null, entryDate: null, entryClass: null,
+      transferFromClass: null, transferAcceptDate: null, transferAcceptClass: null,
+      ijazahNumber: 'DN-05/Dlm/MI/2021',
+      ijazahScores: JSON.stringify({ Matematika: 88, 'Bahasa Indonesia': 90, IPA: 85, IPS: 87, 'Bahasa Inggris': 82 }),
+      progress: [
+        { classLevel: 1, academicYear: '2020/2021', result: 'naik', decisionDate: '2021-06-25' },
+        { classLevel: 2, academicYear: '2021/2022', result: 'naik', decisionDate: '2022-06-24' },
+        { classLevel: 3, academicYear: '2022/2023', result: 'naik', decisionDate: '2023-06-23' },
+        { classLevel: 4, academicYear: '2023/2024', result: 'naik', decisionDate: '2024-06-28' },
+        { classLevel: 5, academicYear: '2024/2025', result: 'naik', decisionDate: '2025-06-27' },
+      ],
+      history: [
+        { classLevel: 1, semester: 1, academicYear: '2020/2021', subject: 'Matematika', score: 80 },
+        { classLevel: 1, semester: 1, academicYear: '2020/2021', subject: 'Bahasa Indonesia', score: 82 },
+        { classLevel: 1, semester: 2, academicYear: '2020/2021', subject: 'Matematika', score: 83 },
+        { classLevel: 1, semester: 2, academicYear: '2020/2021', subject: 'Bahasa Indonesia', score: 85 },
+        { classLevel: 5, semester: 1, academicYear: '2024/2025', subject: 'Matematika', score: 85 },
+        { classLevel: 5, semester: 1, academicYear: '2024/2025', subject: 'IPA', score: 86 },
+        { classLevel: 5, semester: 2, academicYear: '2024/2025', subject: 'Matematika', score: 87 },
+      ],
+      attendance: [
+        { classLevel: 1, semester: 1, academicYear: '2020/2021', sick: 2, permit: 1, absent: 0 },
+        { classLevel: 1, semester: 2, academicYear: '2020/2021', sick: 1, permit: 0, absent: 1 },
+        { classLevel: 5, semester: 1, academicYear: '2024/2025', sick: 3, permit: 2, absent: 0 },
+      ],
+    },
+    {
+      id: 2, nis: '2020002', nisn: '0091234888', name: 'Siti Nurhaliza Putri', gender: 'P',
+      className: null, classLevel: null,
+      birthPlace: 'Cimahi', birthDate: '2013-08-01',
+      address: 'Jl. Cibabat 5, Cimahi',
+      fatherName: 'Agus Wijaya', motherName: 'Dewi Lestari', guardianName: 'Tante Rina',
+      guardianRelation: 'Sepupu ibu', guardianEducation: 'S1', guardianJob: 'Guru',
+      parentPhone: '081298761234',
+      status: 'Mutasi', graduateYear: null, nextSchool: null, transferYear: 2024, transferSchool: 'SDN 45 Bandung',
+      transferFromClass: 3, transferAcceptDate: '2024-08-12', transferAcceptClass: 3,
+      photo: '',
+      religion: 'Kristen Protestan', nationality: 'WNA', siblings: 1,
+      fatherEducation: 'S1', fatherAddress: 'Jl. Cibabat 5, Cimahi',
+      motherEducation: 'D3', motherAddress: 'Jl. Cibabat 5, Cimahi',
+      entryType: 'pindahan', prevOrigin: null, prevSchoolName: null, prevSchoolAddress: null,
+      prevTransferSchool: 'SD Islam Terpadu Al-Azhar', prevTransferClass: 2,
+      entryDate: '2020-07-15', entryClass: 2,
+      ijazahNumber: null, ijazahScores: null,
+      progress: [{ classLevel: 1, academicYear: '2020/2021', result: 'naik', decisionDate: '2021-06-25' }],
+      history: [],
+      attendance: [],
+    },
+    {
+      id: 3, nis: '2021003', nisn: '0091234999', name: 'Budi Setiawan Mengulang', gender: 'L',
+      className: '4A', classLevel: 4,
+      birthPlace: 'Bandung', birthDate: '2016-05-20',
+      address: 'Jl. Sukajadi No. 9, Bandung',
+      fatherName: 'Hendra Setiawan', motherName: 'Lina Kartika', guardianName: '', parentPhone: '081234001122',
+      status: 'Aktif', graduateYear: null, nextSchool: null, transferYear: null, transferSchool: null,
+      photo: '',
+      religion: 'Islam', nationality: 'WNI', siblings: 0,
+      fatherEducation: 'SMA', fatherAddress: 'Jl. Sukajadi No. 9, Bandung',
+      motherEducation: 'SMA', motherAddress: 'Jl. Sukajadi No. 9, Bandung',
+      guardianRelation: null, guardianEducation: null, guardianJob: null,
+      entryType: 'baru', prevOrigin: 'TK', prevSchoolName: 'TK Aisyiyah', prevSchoolAddress: 'Bandung',
+      prevTransferSchool: null, prevTransferClass: null, entryDate: '2023-07-17', entryClass: 1,
+      transferFromClass: null, transferAcceptDate: null, transferAcceptClass: null,
+      ijazahNumber: null, ijazahScores: null,
+      progress: [
+        { classLevel: 3, academicYear: '2026/2027', result: 'tinggal', decisionDate: '2027-06-25' },
+      ],
+      /* kelas 3 dua tahun (tinggal kelas) → dua blok daftar nilai */
+      history: [
+        { classLevel: 1, semester: 1, academicYear: '2023/2024', subject: 'Matematika', score: 81 },
+        { classLevel: 1, semester: 1, academicYear: '2023/2024', subject: 'IPA', score: 84 },
+        { classLevel: 3, semester: 1, academicYear: '2026/2027', subject: 'Matematika', score: 62 },
+        { classLevel: 3, semester: 1, academicYear: '2026/2027', subject: 'IPA', score: 66 },
+        { classLevel: 3, semester: 2, academicYear: '2026/2027', subject: 'Matematika', score: 65 },
+        { classLevel: 3, semester: 1, academicYear: '2027/2028', subject: 'Matematika', score: 71 },
+        { classLevel: 3, semester: 1, academicYear: '2027/2028', subject: 'IPA', score: 74 },
+        { classLevel: 3, semester: 2, academicYear: '2027/2028', subject: 'Matematika', score: 78 },
+        { classLevel: 3, semester: 2, academicYear: '2027/2028', subject: 'IPA', score: 77 },
+      ],
+      attendance: [
+        { classLevel: 3, semester: 1, academicYear: '2026/2027', sick: 4, permit: 1, absent: 2 },
+        { classLevel: 3, semester: 2, academicYear: '2026/2027', sick: 2, permit: 0, absent: 3 },
+        { classLevel: 3, semester: 1, academicYear: '2027/2028', sick: 1, permit: 1, absent: 0 },
+        { classLevel: 3, semester: 2, academicYear: '2027/2028', sick: 0, permit: 2, absent: 0 },
+      ],
+    },
+  ],
+  total: 3,
+}
+
+const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+renderBukuIndukPdf(doc, data as never)
+writeFileSync('/home/z/my-project/tool-results/formulir-test.pdf', Buffer.from(doc.output('arraybuffer')))
+console.log('OK — pages:', doc.getNumberOfPages())

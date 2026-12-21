@@ -1,0 +1,29 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "**1) Class level labels (in order):**\n- Kelas 1 · TA 2025/2026\n- Kelas 1 · TA 2026/2027 **(mengulang)**\n- Kelas 2 · TA .........\n- Kelas 3 · TA .........\n- Kelas 4 · TA .........\n- Kelas 5 · TA .........\n- Kelas 6 · TA .........\n\nOnly the second Kelas 1 entry carries the \"(mengulang)\" marker. Kelas 2–6 have dotted/blank TA fields.\n\n**2) First Kelas 1 table (TA 2025/2026):** Yes — header row shows columns Matematika, Bahasa Indonesia, IPA, IPS, Bahasa Inggris, plus Rata², S, I, A. Semester 1 filled (74, 73, 67, 66, 74 → 70.8, 2, 1, 0); Semester 2 shows \"*\" placeholders with a note \"* = ada nilai wajib yang kosong\".\n\n**3) Second Kelas 1 table (TA 2026/2027, mengulang):** Yes — exists and is labeled \"(mengulang)\" with the same 5 subject columns, but only Matematika and Bahasa Indonesia are filled (Smt 1: 71/71 → 71.0; Smt 2: 72/72 → 72.0). IPA, IPS, and Bahasa Inggris columns are empty.\n\n**4) 'Naik / Tidak Naik' or 'Tanggal:' text:** No — neither appears anywhere on this page. (The page ends with the \"Nilai Ijazah\" section: \"No. Ijazah :\" and an empty table with Jml/Rata columns.)\n\n**5) Layout problems:**\n- Kelas 2–6 TA years are unfilled placeholders (\".........\").\n- Second Kelas 1 table has empty subject columns (IPA, IPS, B. Inggris) — inconsistent data completeness.\n- \"Nilai Ijazah\" table is entirely empty, including its header row (no subject labels).\n- Large blank white space in the lower half of the page before the footer.\n- Otherwise, alignment and column structure look consistent across tables; footer (\"SDN 3 BANDUNG | ELOK KIRANA | NIS 2025005\", \"Halaman 2 dari 2\") renders fine.",
+        "reasoning_content": "Answer based on visible content.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797853663,
+  "id": "202612211947345bdba1d731054f86",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "202612211947345bdba1d731054f86",
+  "usage": {
+    "completion_tokens": 532,
+    "completion_tokens_details": {
+      "reasoning_tokens": 7
+    },
+    "prompt_tokens": 1430,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 1962
+  }
+}

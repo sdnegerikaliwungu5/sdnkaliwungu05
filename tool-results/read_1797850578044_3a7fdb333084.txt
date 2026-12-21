@@ -1,0 +1,873 @@
+     1→'use client'
+     2→
+     3→import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+     4→import { useQueryClient } from '@tanstack/react-query'
+     5→import { motion } from 'framer-motion'
+     6→import {
+     7→  AlertTriangle,
+     8→  BookOpenCheck,
+     9→  Check,
+    10→  ListPlus,
+    11→  Loader2,
+    12→  Plus,
+    13→  Table2,
+    14→  Users,
+    15→  Zap,
+    16→} from 'lucide-react'
+    17→import { toast } from 'sonner'
+    18→import { apiPost } from '@/lib/api'
+    19→import { EmptyState } from '@/components/shared/states'
+    20→import { Button } from '@/components/ui/button'
+    21→import { Badge } from '@/components/ui/badge'
+    22→import { HandwrittenText } from '@/components/ui/doodles'
+    23→import {
+    24→  Select,
+    25→  SelectContent,
+    26→  SelectItem,
+    27→  SelectTrigger,
+    28→  SelectValue,
+    29→} from '@/components/ui/select'
+    30→import { cn } from '@/lib/utils'
+    31→
+    32→/* ---------------- types (cermin grades-workspace / API) ---------------- */
+    33→
+    34→interface TpItem {
+    35→  id: number
+    36→  title: string
+    37→  order: number
+    38→}
+    39→
+    40→interface GradeRow {
+    41→  studentId: number
+    42→  nis: string
+    43→  name: string
+    44→  tpScores: Record<string, number | null>
+    45→  sts: number | null
+    46→  sas: number | null
+    47→  recorded: boolean
+    48→}
+    49→
+    50→interface ClassItem {
+    51→  id: number
+    52→  name: string
+    53→  level: number
+    54→  studentCount: number
+    55→}
+    56→
+    57→interface SubjectItem {
+    58→  id: number
+    59→  name: string
+    60→  order: number
+    61→  tpCount: number
+    62→}
+    63→
+    64→interface GradesResponse {
+    65→  subject: { id: number; name: string }
+    66→  semester: string
+    67→  academicYear: string
+    68→  tps: TpItem[]
+    69→  rows: GradeRow[]
+    70→}
+    71→
+    72→/** kolom yang sedang menjadi fokus input (satu TP, ASTS, atau ASAS) */
+    73→type Column = { kind: 'tp'; tp: TpItem } | { kind: 'sts' } | { kind: 'sas' }
+    74→
+    75→/** label singkat — ASTS (Asesmen Sumatif Tengah Semester) & ASAS (Asesmen Sumatif Akhir Semester) */
+    76→const SUMATIF_LABEL = { sts: 'ASTS', sas: 'ASAS' } as const
+    77→
+    78→type SaveStatus = 'idle' | 'saving' | 'error'
+    79→
+    80→/** delay autosave setelah nilai terakhir diubah */
+    81→const AUTOSAVE_DELAY = 800
+    82→
+    83→const rowVariants = {
+    84→  hidden: { opacity: 0, y: 6 },
+    85→  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
+    86→}
+    87→
+    88→/* ---------------- helpers (perilaku sama dengan mode tabel) ---------------- */
+    89→
+    90→/** parse "87,5" / "87.5" → 87.5 ; "" → null */
+    91→function parseDraftValue(v: string): number | null {
+    92→  const t = v.trim().replace(',', '.')
+    93→  if (t === '') return null
+    94→  const n = Number(t)
+    95→  if (!Number.isFinite(n)) return null
+    96→  return Math.min(100, Math.max(0, n))
+    97→}
+    98→
+    99→/** hanya angka + maksimal satu pemisah desimal (koma/titik), maks 5 karakter, clamp 0–100 */
+   100→function sanitizeScoreInput(v: string): string {
+   101→  let s = v.replace(/[^\d.,]/g, '')
+   102→  const sepCount = (s.match(/[.,]/g) ?? []).length
+   103→  if (sepCount > 1) {
+   104→    const first = s.search(/[.,]/)
+   105→    s = s.slice(0, first + 1) + s.slice(first + 1).replace(/[.,]/g, '')
+   106→  }
+   107→  s = s.slice(0, 5)
+   108→  if (s.length >= 3 && /^\d{3,}$/.test(s)) s = String(Math.min(Number(s), 100))
+   109→  return s
+   110→}
+   111→
+   112→function serverValueOf(col: Column, row: GradeRow): number | null {
+   113→  if (col.kind === 'tp') return row.tpScores[String(col.tp.id)] ?? null
+   114→  if (col.kind === 'sts') return row.sts
+   115→  return row.sas
+   116→}
+   117→
+   118→function serverString(col: Column, row: GradeRow): string {
+   119→  const v = serverValueOf(col, row)
+   120→  return v === null ? '' : String(v)
+   121→}
+   122→
+   123→function columnLabel(col: Column): string {
+   124→  if (col.kind === 'tp') return `TP ${col.tp.order + 1}`
+   125→  return SUMATIF_LABEL[col.kind]
+   126→}
+   127→
+   128→function columnKey(col: Column): string {
+   129→  return col.kind === 'tp' ? `tp:${col.tp.id}` : col.kind
+   130→}
+   131→
+   132→function columnLongTitle(col: Column): string {
+   133→  if (col.kind === 'tp') return col.tp.title
+   134→  if (col.kind === 'sts') return 'Asesmen Sumatif Tengah Semester (ulangan tengah semester)'
+   135→  return 'Asesmen Sumatif Akhir Semester (ulangan akhir semester)'
+   136→}
+   137→
+   138→/* ---------------- komponen utama ---------------- */
+   139→
+   140→/**
+   141→ * Mode "Input Cepat" modul Nilai — fokus satu kolom (TP / ASTS / ASAS) dalam satu waktu,
+   142→ * satu input besar per siswa, autosave tersinkron per siswa.
+   143→ */
+   144→export function QuickInputView({
+   145→  classes,
+   146→  subjects,
+   147→  rows,
+   148→  tps,
+   149→  classId,
+   150→  subjectId,
+   151→  semester,
+   152→  academicYear,
+   153→  queryKey,
+   154→  onClassChange,
+   155→  onSubjectChange,
+   156→  onExit,
+   157→  onAddTp,
+   158→  onManageSubjects,
+   159→  flushRef,
+   160→}: {
+   161→  classes: ClassItem[]
+   162→  subjects: SubjectItem[]
+   163→  rows: GradeRow[]
+   164→  tps: TpItem[]
+   165→  classId: string
+   166→  subjectId: string
+   167→  semester: string
+   168→  academicYear: string
+   169→  queryKey: readonly unknown[]
+   170→  onClassChange: (id: string) => void
+   171→  onSubjectChange: (id: string) => void
+   172→  onExit: () => void
+   173→  onAddTp: () => void
+   174→  onManageSubjects: () => void
+   175→  /** diisi agar induk (grades-workspace) bisa mem-flush sebelum berpindah mode */
+   176→  flushRef?: { current: (() => Promise<boolean>) | null }
+   177→}) {
+   178→  const queryClient = useQueryClient()
+   179→
+   180→  const [column, setColumn] = useState<Column | null>(() =>
+   181→    tps.length ? { kind: 'tp', tp: tps[0] } : null
+   182→  )
+   183→  /** draf teks mentah per siswa — HANYA untuk kolom aktif; entri = sel yang diedit user */
+   184→  const [drafts, setDrafts] = useState<Record<number, string>>({})
+   185→  const [statuses, setStatuses] = useState<Record<number, SaveStatus>>({})
+   186→  const [flushing, setFlushing] = useState(false)
+   187→
+   188→  const draftsRef = useRef<Record<number, string>>({})
+   189→  const timersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+   190→  const inflightRef = useRef(new Map<number, Promise<boolean>>())
+   191→  const errorToastRef = useRef(false)
+   192→  const inputRefs = useRef<(HTMLInputElement | null)[]>([])
+   193→
+   194→  /** nilai terbaru untuk logika async — selalu diperbarui setelah commit render */
+   195→  const latestRef = useRef({ column, rows, subjectId, semester, academicYear, queryKey })
+   196→  useEffect(() => {
+   197→    latestRef.current = { column, rows, subjectId, semester, academicYear, queryKey }
+   198→  })
+   199→
+   200→  /* pilih otomatis TP pertama saat tersedia, atau ganti bila TP aktif terhapus */
+   201→  useEffect(() => {
+   202→    setColumn((prev) => {
+   203→      if (!tps.length) return null
+   204→      if (!prev) return { kind: 'tp', tp: tps[0] }
+   205→      if (prev.kind === 'tp' && !tps.some((t) => t.id === prev.tp.id)) return { kind: 'tp', tp: tps[0] }
+   206→      return prev
+   207→    })
+   208→  }, [tps])
+   209→
+   210→  /* draf hanya berlaku untuk kolom aktif — bersihkan saat kolom berganti */
+   211→  useEffect(() => {
+   212→    draftsRef.current = {}
+   213→    setDrafts({})
+   214→    setStatuses({})
+   215→    for (const t of timersRef.current.values()) clearTimeout(t)
+   216→    timersRef.current.clear()
+   217→  }, [column])
+   218→
+   219→  /* ---------------- status kecil ---------------- */
+   220→
+   221→  function setStatus(studentId: number, s: SaveStatus) {
+   222→    setStatuses((prev) => (prev[studentId] === s ? prev : { ...prev, [studentId]: s }))
+   223→  }
+   224→
+   225→  const notifySaveError = useCallback(() => {
+   226→    if (errorToastRef.current) return
+   227→    errorToastRef.current = true
+   228→    toast.error('Gagal menyimpan nilai otomatis', {
+   229→      description: 'Periksa koneksi internet, lalu ubah/ketik ulang nilai yang bertanda kuning.',
+   230→    })
+   231→    window.setTimeout(() => {
+   232→      errorToastRef.current = false
+   233→    }, 8000)
+   234→  }, [])
+   235→
+   236→  /* ---------------- autosave per siswa ---------------- */
+   237→
+   238→  /** perbarui cache daftar nilai secara diam-diam (tanpa refetch) agar hitungan chip tetap akurat */
+   239→  const patchGradesCache = useCallback(
+   240→    (qk: readonly unknown[], studentId: number, col: Column, parsed: number | null) => {
+   241→      queryClient.setQueryData<GradesResponse>(qk, (old) => {
+   242→        if (!old) return old
+   243→        return {
+   244→          ...old,
+   245→          rows: old.rows.map((r) => {
+   246→            if (r.studentId !== studentId) return r
+   247→            const next: GradeRow = { ...r }
+   248→            if (col.kind === 'tp') next.tpScores = { ...r.tpScores, [String(col.tp.id)]: parsed }
+   249→            else if (col.kind === 'sts') next.sts = parsed
+   250→            else next.sas = parsed
+   251→            next.recorded =
+   252→              Object.values(next.tpScores).some((v) => v !== null) ||
+   253→              next.sts !== null ||
+   254→              next.sas !== null
+   255→            return next
+   256→          }),
+   257→        }
+   258→      })
+   259→    },
+   260→    [queryClient]
+   261→  )
+   262→
+   263→  /** POST /api/grades — hanya kolom aktif untuk satu siswa; field lain tak tersentuh */
+   264→  const postGrade = useCallback(
+   265→    async (studentId: number, col: Column, parsed: number | null): Promise<void> => {
+   266→      const { subjectId: subjId, semester: sem, academicYear: ay, queryKey: qk } = latestRef.current
+   267→      const record: {
+   268→        studentId: number
+   269→        tpScores?: Record<string, number | null>
+   270→        sts?: number | null
+   271→        sas?: number | null
+   272→      } = { studentId }
+   273→      if (col.kind === 'tp') record.tpScores = { [String(col.tp.id)]: parsed }
+   274→      else if (col.kind === 'sts') record.sts = parsed
+   275→      else record.sas = parsed
+   276→      await apiPost('/grades', {
+   277→        subjectId: Number(subjId),
+   278→        semester: sem,
+   279→        academicYear: ay,
+   280→        records: [record],
+   281→      })
+   282→      patchGradesCache(qk, studentId, col, parsed)
+   283→    },
+   284→    [patchGradesCache]
+   285→  )
+   286→
+   287→  /**
+   288→   * Satu loop penyimpanan per siswa: kirim nilai terbaru, lalu cek ulang — bila nilai
+   289→   * berubah lagi selama proses kirim, ulangi. Konvergen saat draf = nilai server.
+   290→   */
+   291→  const runSaveLoop = useCallback(
+   292→    async (studentId: number): Promise<boolean> => {
+   293→      const { column: col } = latestRef.current
+   294→      if (!col) return true
+   295→      const row = latestRef.current.rows.find((r) => r.studentId === studentId)
+   296→      if (!row) return true
+   297→      let server = serverValueOf(col, row)
+   298→      try {
+   299→        for (;;) {
+   300→          const raw = draftsRef.current[studentId]
+   301→          if (raw === undefined) return true // draf tak ada (kolom berganti) — anggap tersinkron
+   302→          const parsed = parseDraftValue(raw)
+   303→          if (parsed === server) {
+   304→            setStatus(studentId, 'idle')
+   305→            return true
+   306→          }
+   307→          setStatus(studentId, 'saving')
+   308→          await postGrade(studentId, col, parsed)
+   309→          server = parsed
+   310→        }
+   311→      } catch {
+   312→        setStatus(studentId, 'error')
+   313→        notifySaveError()
+   314→        return false
+   315→      }
+   316→    },
+   317→    [notifySaveError, postGrade]
+   318→  )
+   319→
+   320→  /** jamin satu proses kirim per siswa (single-flight) */
+   321→  const startRunner = useCallback(
+   322→    (studentId: number): Promise<boolean> => {
+   323→      const existing = inflightRef.current.get(studentId)
+   324→      if (existing) return existing // loop aktif otomatis menyimpan ulang nilai terbaru
+   325→      const p = runSaveLoop(studentId).finally(() => {
+   326→        if (inflightRef.current.get(studentId) === p) inflightRef.current.delete(studentId)
+   327→      })
+   328→      inflightRef.current.set(studentId, p)
+   329→      return p
+   330→    },
+   331→    [runSaveLoop]
+   332→  )
+   333→
+   334→  /** debounce autosave ~800ms setelah nilai terakhir berubah */
+   335→  const scheduleSave = useCallback(
+   336→    (studentId: number, delay = AUTOSAVE_DELAY) => {
+   337→      const prev = timersRef.current.get(studentId)
+   338→      if (prev) clearTimeout(prev)
+   339→      timersRef.current.set(
+   340→        studentId,
+   341→        setTimeout(() => {
+   342→          timersRef.current.delete(studentId)
+   343→          void startRunner(studentId)
+   344→        }, delay)
+   345→      )
+   346→    },
+   347→    [startRunner]
+   348→  )
+   349→
+   350→  function setDraftValue(studentId: number, raw: string) {
+   351→    draftsRef.current = { ...draftsRef.current, [studentId]: raw }
+   352→    setDrafts(draftsRef.current)
+   353→  }
+   354→
+   355→  /** jadwalkan ulang siswa yang masih kotor (dipakai bila flush gagal agar tak ada nilai terlantar) */
+   356→  const rescheduleRemaining = useCallback(
+   357→    () => {
+   358→      const { column: col, rows: currentRows } = latestRef.current
+   359→      if (!col) return
+   360→      for (const row of currentRows) {
+   361→        const raw = draftsRef.current[row.studentId]
+   362→        if (raw === undefined) continue
+   363→        if (parseDraftValue(raw) === serverValueOf(col, row)) continue
+   364→        scheduleSave(row.studentId, 1500)
+   365→      }
+   366→    },
+   367→    [scheduleSave]
+   368→  )
+   369→
+   370→  /**
+   371→   * Flush semua nilai tertunda: batalkan debounce, kirim sekarang, tunggu selesai.
+   372→   * Mengembalikan false bila ada yang gagal (toast sudah ditampilkan).
+   373→   */
+   374→  const flush = useCallback(async (): Promise<boolean> => {
+   375→    for (const t of timersRef.current.values()) clearTimeout(t)
+   376→    timersRef.current.clear()
+   377→    const { column: col, rows: currentRows, subjectId: subjId } = latestRef.current
+   378→    if (!col || !subjId) return true
+   379→    const jobs: Promise<boolean>[] = []
+   380→    for (const row of currentRows) {
+   381→      const inflight = inflightRef.current.get(row.studentId)
+   382→      if (inflight) {
+   383→        jobs.push(inflight)
+   384→        continue
+   385→      }
+   386→      const raw = draftsRef.current[row.studentId]
+   387→      if (raw === undefined) continue // tidak diedit
+   388→      if (parseDraftValue(raw) === serverValueOf(col, row)) continue // kembali ke nilai server → batal
+   389→      jobs.push(startRunner(row.studentId))
+   390→    }
+   391→    if (!jobs.length) return true
+   392→    const results = await Promise.all(jobs)
+   393→    const ok = results.every(Boolean)
+   394→    if (!ok) rescheduleRemaining()
+   395→    return ok
+   396→  }, [rescheduleRemaining, startRunner])
+   397→
+   398→  /* paparkan flush ke induk (grades-workspace) agar bisa dipanggil sebelum berpindah mode */
+   399→  useEffect(() => {
+   400→    if (flushRef) flushRef.current = flush
+   401→  }, [flush, flushRef])
+   402→
+   403→  /* saat komponen ditutup mendadak (pindah modul dsb.) — nilai yang baru diketik tetap dikirim */
+   404→  useEffect(() => {
+   405→    return () => {
+   406→      const { column: col, rows: currentRows, subjectId: subjId } = latestRef.current
+   407→      if (!col || !subjId) return
+   408→      for (const row of currentRows) {
+   409→        if (inflightRef.current.has(row.studentId)) continue // sedang dikirim — biarkan selesai
+   410→        const raw = draftsRef.current[row.studentId]
+   411→        if (raw === undefined) continue
+   412→        if (parseDraftValue(raw) === serverValueOf(col, row)) continue
+   413→        void startRunner(row.studentId)
+   414→      }
+   415→    }
+   416→  }, [startRunner])
+   417→
+   418→  /* ---------------- interaksi ---------------- */
+   419→
+   420→  function handleInput(studentId: number, raw: string) {
+   421→    setDraftValue(studentId, sanitizeScoreInput(raw))
+   422→    scheduleSave(studentId)
+   423→  }
+   424→
+   425→  async function handleSelectColumn(next: Column) {
+   426→    if (!column || columnKey(next) === columnKey(column) || flushing) return
+   427→    setFlushing(true)
+   428→    const ok = await flush()
+   429→    setFlushing(false)
+   430→    if (!ok) return // gagal menyimpan — tetap di kolom lama agar nilai tidak hilang
+   431→    setColumn(next)
+   432→  }
+   433→
+   434→  async function handleClassChange(next: string) {
+   435→    if (next === classId || flushing) return
+   436→    setFlushing(true)
+   437→    const ok = await flush()
+   438→    setFlushing(false)
+   439→    if (!ok) return
+   440→    onClassChange(next)
+   441→  }
+   442→
+   443→  async function handleSubjectChange(next: string) {
+   444→    if (next === subjectId || flushing) return
+   445→    setFlushing(true)
+   446→    const ok = await flush()
+   447→    setFlushing(false)
+   448→    if (!ok) return
+   449→    onSubjectChange(next)
+   450→  }
+   451→
+   452→  async function handleExit() {
+   453→    if (flushing) return
+   454→    setFlushing(true)
+   455→    const ok = await flush()
+   456→    setFlushing(false)
+   457→    if (!ok) return
+   458→    onExit()
+   459→  }
+   460→
+   461→  /* navigasi keyboard ala spreadsheet — satu kolom, pindah baris */
+   462→  function focusRow(idx: number) {
+   463→    const el = inputRefs.current[idx]
+   464→    if (el) {
+   465→      el.focus()
+   466→      el.select()
+   467→      el.scrollIntoView({ block: 'nearest' })
+   468→    }
+   469→  }
+   470→
+   471→  function handleRowKeyDown(e: React.KeyboardEvent<HTMLInputElement>, idx: number) {
+   472→    const total = rows.length
+   473→    if (!total) return
+   474→    if (e.key === 'Enter') {
+   475→      e.preventDefault()
+   476→      focusRow(e.shiftKey ? (idx - 1 + total) % total : (idx + 1) % total)
+   477→    } else if (e.key === 'ArrowDown') {
+   478→      e.preventDefault()
+   479→      if (idx < total - 1) focusRow(idx + 1)
+   480→    } else if (e.key === 'ArrowUp') {
+   481→      e.preventDefault()
+   482→      if (idx > 0) focusRow(idx - 1)
+   483→    }
+   484→  }
+   485→
+   486→  /* ---------------- hitungan progres ---------------- */
+   487→
+   488→  const subjectLabel = subjects.find((s) => String(s.id) === subjectId)?.name ?? 'mapel ini'
+   489→  const classLabel = classes.find((c) => String(c.id) === classId)?.name ?? ''
+   490→
+   491→  const filledCount = useMemo(() => {
+   492→    if (!column) return 0
+   493→    let n = 0
+   494→    for (const r of rows) {
+   495→      const raw = drafts[r.studentId] ?? serverString(column, r)
+   496→      if (parseDraftValue(raw) !== null) n++
+   497→    }
+   498→    return n
+   499→  }, [rows, drafts, column])
+   500→
+   501→  const total = rows.length
+   502→  const pct = total ? Math.round((filledCount / total) * 100) : 0
+   503→  const allFilled = total > 0 && filledCount === total
+   504→
+   505→  const statusList = Object.values(statuses)
+   506→  const anySaving = statusList.includes('saving')
+   507→  const anyError = statusList.includes('error')
+   508→
+   509→  /* ---------------- render ---------------- */
+   510→
+   511→  const headerCard = (
+   512→    <div className="mb-3 rounded-2xl border border-green-200/80 bg-gradient-to-br from-green-50/90 to-card p-3.5 shadow-sm">
+   513→      <div className="flex flex-wrap items-center justify-between gap-2.5">
+   514→        <div className="flex items-center gap-2.5">
+   515→          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-600 text-white shadow-md shadow-green-600/25">
+   516→            <Zap className="h-5 w-5" />
+   517→          </span>
+   518→          <div>
+   519→            <p className="text-sm font-bold text-slate-800">Input Cepat</p>
+   520→            <p className="text-xs text-muted-foreground">
+   521→              fokus satu kolom · tersimpan otomatis{' '}
+   522→              <HandwrittenText className="text-xs text-green-600">tanpa perlu tombol simpan</HandwrittenText>
+   523→            </p>
+   524→          </div>
+   525→        </div>
+   526→        <Button
+   527→          variant="outline"
+   528→          size="sm"
+   529→          onClick={handleExit}
+   530→          disabled={flushing}
+   531→          className="h-11 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted sm:h-9"
+   532→          title="Kembali ke tampilan tabel"
+   533→        >
+   534→          <Table2 className="h-4 w-4" />
+   535→          <span className="hidden sm:inline">Lihat Tabel</span>
+   536→        </Button>
+   537→      </div>
+   538→    </div>
+   539→  )
+   540→
+   541→  const selectorCard = (
+   542→    <div className="mb-3 rounded-2xl border border-border/80 bg-card p-2.5 shadow-sm">
+   543→      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+   544→        <Select value={classId} onValueChange={handleClassChange} disabled={flushing}>
+   545→          <SelectTrigger
+   546→            className="h-11 w-full rounded-xl border-border bg-background text-sm font-medium sm:w-[170px]"
+   547→            aria-label="Pilih kelas"
+   548→          >
+   549→            <SelectValue placeholder="Pilih Kelas" />
+   550→          </SelectTrigger>
+   551→          <SelectContent>
+   552→            {classes.map((c) => (
+   553→              <SelectItem key={c.id} value={String(c.id)}>
+   554→                Kelas {c.name} ({c.studentCount})
+   555→              </SelectItem>
+   556→            ))}
+   557→          </SelectContent>
+   558→        </Select>
+   559→        <Select value={subjectId} onValueChange={handleSubjectChange} disabled={flushing}>
+   560→          <SelectTrigger
+   561→            className="h-11 w-full rounded-xl border-border bg-background text-sm font-medium sm:w-[230px]"
+   562→            aria-label="Pilih mata pelajaran"
+   563→          >
+   564→            <SelectValue placeholder="Mata Pelajaran" />
+   565→          </SelectTrigger>
+   566→          <SelectContent>
+   567→            {subjects.map((s) => (
+   568→              <SelectItem key={s.id} value={String(s.id)}>
+   569→                {s.name} · {s.tpCount} TP
+   570→              </SelectItem>
+   571→            ))}
+   572→          </SelectContent>
+   573→        </Select>
+   574→        <div className="col-span-2 flex justify-center sm:ml-auto sm:justify-end">
+   575→          <Badge className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700">
+   576→            Semester {semester} ({semester === '1' ? 'Ganjil' : 'Genap'}) · TA {academicYear}
+   577→          </Badge>
+   578→        </div>
+   579→      </div>
+   580→    </div>
+   581→  )
+   582→
+   583→  if (!tps.length) {
+   584→    return (
+   585→      <div>
+   586→        {headerCard}
+   587→        {selectorCard}
+   588→        <EmptyState
+   589→          icon={ListPlus}
+   590→          title={`Belum ada TP untuk ${subjectLabel}`}
+   591→          desc="TP (Tujuan Pembelajaran) menjadi kolom nilai sumatif. Tambahkan TP terlebih dahulu, lalu kembali ke mode ini untuk input cepat."
+   592→          action={
+   593→            <div className="flex flex-wrap justify-center gap-2">
+   594→              <Button
+   595→                size="sm"
+   596→                className="h-11 gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700 sm:h-9"
+   597→                onClick={onAddTp}
+   598→              >
+   599→                <Plus className="h-4 w-4" /> Tambah TP
+   600→              </Button>
+   601→              <Button
+   602→                variant="outline"
+   603→                size="sm"
+   604→                className="h-11 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted sm:h-9"
+   605→                onClick={onManageSubjects}
+   606→              >
+   607→                <BookOpenCheck className="h-4 w-4" /> Kelola Mapel
+   608→              </Button>
+   609→            </div>
+   610→          }
+   611→        />
+   612→      </div>
+   613→    )
+   614→  }
+   615→
+   616→  if (!rows.length) {
+   617→    return (
+   618→      <div>
+   619→        {headerCard}
+   620→        {selectorCard}
+   621→        <EmptyState
+   622→          icon={Users}
+   623→          title={classLabel ? `Belum ada siswa di kelas ${classLabel}` : 'Belum ada siswa di kelas ini'}
+   624→          desc="Pilih kelas lain di atas, atau tambahkan siswa terlebih dahulu lewat menu Buku Induk."
+   625→        />
+   626→      </div>
+   627→    )
+   628→  }
+   629→
+   630→  if (!column) return null // satu frame transisi sebelum TP pertama terpilih otomatis
+   631→
+   632→  return (
+   633→    <div>
+   634→      {headerCard}
+   635→      {selectorCard}
+   636→
+   637→      {/* Bar kolom + progres — menempel di bawah topbar saat daftar siswa digulir */}
+   638→      <div className="sticky top-14 z-20 mb-3 rounded-2xl border border-border/80 bg-card/95 p-2.5 shadow-sm backdrop-blur">
+   639→        {/* chips kolom */}
+   640→        <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+   641→          {tps.map((tp) => {
+   642→            const col: Column = { kind: 'tp', tp }
+   643→            const active = column.kind === 'tp' && column.tp.id === tp.id
+   644→            const filled = rows.filter((r) =>
+   645→              active
+   646→                ? parseDraftValue(drafts[r.studentId] ?? serverString(col, r)) !== null
+   647→                : serverValueOf(col, r) !== null
+   648→            ).length
+   649→            return (
+   650→              <ColumnChip
+   651→                key={tp.id}
+   652→                active={active}
+   653→                label={`TP ${tp.order + 1}`}
+   654→                title={tp.title}
+   655→                filled={filled}
+   656→                total={total}
+   657→                disabled={flushing}
+   658→                onClick={() => void handleSelectColumn(col)}
+   659→              />
+   660→            )
+   661→          })}
+   662→          {(['sts', 'sas'] as const).map((k) => {
+   663→            const col: Column = { kind: k }
+   664→            const active = column.kind === k
+   665→            const filled = rows.filter((r) =>
+   666→              active
+   667→                ? parseDraftValue(drafts[r.studentId] ?? serverString(col, r)) !== null
+   668→                : serverValueOf(col, r) !== null
+   669→            ).length
+   670→            return (
+   671→              <ColumnChip
+   672→                key={k}
+   673→                active={active}
+   674→                label={SUMATIF_LABEL[k]}
+   675→                title={k === 'sts' ? 'Asesmen Sumatif Tengah Semester' : 'Asesmen Sumatif Akhir Semester'}
+   676→                badge="Ulangan"
+   677→                filled={filled}
+   678→                total={total}
+   679→                disabled={flushing}
+   680→                onClick={() => void handleSelectColumn(col)}
+   681→              />
+   682→            )
+   683→          })}
+   684→        </div>
+   685→
+   686→        {/* ringkasan kolom aktif + progres */}
+   687→        <div className="mt-2 flex items-center justify-between gap-2 px-0.5">
+   688→          <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-600">
+   689→            <span className="shrink-0 rounded-lg bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700">
+   690→              {columnLabel(column)}
+   691→            </span>
+   692→            <span className="truncate text-muted-foreground" title={columnLongTitle(column)}>
+   693→              {columnLongTitle(column)}
+   694→            </span>
+   695→          </p>
+   696→          <div className="flex shrink-0 items-center gap-2.5">
+   697→            {allFilled ? (
+   698→              <HandwrittenText className="text-sm font-semibold text-green-600">
+   699→                semua nilai lengkap, mantap! ✓
+   700→              </HandwrittenText>
+   701→            ) : (
+   702→              <span className="text-xs font-semibold tabular-nums text-slate-600">
+   703→                {filledCount}/{total} <span className="font-normal text-muted-foreground">terisi</span>
+   704→              </span>
+   705→            )}
+   706→            {anyError ? (
+   707→              <span className="flex items-center gap-1 text-[11px] font-medium text-amber-600" title="Ada nilai yang gagal tersimpan">
+   708→                <AlertTriangle className="h-3.5 w-3.5" />
+   709→                <span className="hidden sm:inline">belum tersimpan</span>
+   710→              </span>
+   711→            ) : anySaving ? (
+   712→              <span className="flex items-center gap-1 text-[11px] font-medium text-green-600">
+   713→                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+   714→                <span className="hidden sm:inline">menyimpan…</span>
+   715→              </span>
+   716→            ) : (
+   717→              <span className="flex items-center gap-1 text-[11px] text-muted-foreground" title="Nilai tersimpan otomatis">
+   718→                <Check className="h-3.5 w-3.5 text-green-500" />
+   719→                <span className="hidden sm:inline">tersimpan otomatis</span>
+   720→              </span>
+   721→            )}
+   722→          </div>
+   723→        </div>
+   724→
+   725→        {/* bar progres */}
+   726→        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-green-100/70" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+   727→          <div
+   728→            className={cn(
+   729→              'h-full rounded-full transition-all duration-300 ease-out',
+   730→              allFilled ? 'bg-green-600' : 'bg-green-500'
+   731→            )}
+   732→            style={{ width: `${pct}%` }}
+   733→          />
+   734→        </div>
+   735→      </div>
+   736→
+   737→      {/* daftar siswa — satu input besar per baris */}
+   738→      <div className="space-y-2 pb-2">
+   739→        {rows.map((r, i) => {
+   740→          const raw = drafts[r.studentId] ?? serverString(column, r)
+   741→          const filled = parseDraftValue(raw) !== null
+   742→          const status = statuses[r.studentId]
+   743→          return (
+   744→            <motion.div
+   745→              key={r.studentId}
+   746→              variants={rowVariants}
+   747→              initial="hidden"
+   748→              animate="show"
+   749→              transition={{ delay: Math.min(i * 0.025, 0.35) }}
+   750→              className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-2.5 pr-3 shadow-sm sm:px-4"
+   751→            >
+   752→              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-bold tabular-nums text-slate-500">
+   753→                {i + 1}
+   754→              </span>
+   755→              <div className="min-w-0 flex-1">
+   756→                <p className="truncate text-sm font-semibold text-slate-800">{r.name}</p>
+   757→                <p className="font-mono text-[11px] text-muted-foreground">{r.nis}</p>
+   758→              </div>
+   759→              <div className="flex shrink-0 items-center gap-2">
+   760→                {status === 'error' ? (
+   761→                  <span
+   762→                    className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500"
+   763→                    title="Gagal tersimpan — ubah nilainya untuk mencoba lagi"
+   764→                    aria-label={`Nilai ${r.name} belum tersimpan`}
+   765→                  />
+   766→                ) : status === 'saving' ? (
+   767→                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-green-600" aria-label="Menyimpan" />
+   768→                ) : filled ? (
+   769→                  <Check className="h-4 w-4 shrink-0 text-green-500" aria-label="Sudah terisi" />
+   770→                ) : null}
+   771→                <input
+   772→                  ref={(el) => {
+   773→                    inputRefs.current[i] = el
+   774→                  }}
+   775→                  type="text"
+   776→                  inputMode="decimal"
+   777→                  value={raw}
+   778→                  onChange={(e) => handleInput(r.studentId, e.target.value)}
+   779→                  onKeyDown={(e) => handleRowKeyDown(e, i)}
+   780→                  onFocus={(e) => e.currentTarget.select()}
+   781→                  placeholder="–"
+   782→                  disabled={flushing}
+   783→                  aria-label={`Nilai ${columnLabel(column)} — ${r.name}`}
+   784→                  className={cn(
+   785→                    'h-11 w-[88px] shrink-0 rounded-xl border text-center text-base font-semibold tabular-nums transition-all placeholder:text-slate-300 focus:border-green-400 focus:outline-none focus:ring-2 focus:ring-green-100',
+   786→                    filled
+   787→                      ? 'border-green-300 bg-green-50/60 text-slate-800'
+   788→                      : 'border-border bg-white text-slate-800'
+   789→                  )}
+   790→                />
+   791→              </div>
+   792→            </motion.div>
+   793→          )
+   794→        })}
+   795→        <p className="px-1 pt-1 text-center text-[11px] text-muted-foreground">
+   796→          Ketik nilai (0–100, boleh koma) — pindah baris dengan{' '}
+   797→          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold">Enter</kbd>
+   798→          . Nilai tersimpan otomatis.
+   799→        </p>
+   800→      </div>
+   801→    </div>
+   802→  )
+   803→}
+   804→
+   805→/* ---------------- chip kolom ---------------- */
+   806→
+   807→function ColumnChip({
+   808→  active,
+   809→  label,
+   810→  title,
+   811→  badge,
+   812→  filled,
+   813→  total,
+   814→  disabled,
+   815→  onClick,
+   816→}: {
+   817→  active: boolean
+   818→  label: string
+   819→  title: string
+   820→  badge?: string
+   821→  filled: number
+   822→  total: number
+   823→  disabled?: boolean
+   824→  onClick: () => void
+   825→}) {
+   826→  const complete = filled >= total && total > 0
+   827→  return (
+   828→    <button
+   829→      type="button"
+   830→      onClick={onClick}
+   831→      disabled={disabled}
+   832→      aria-pressed={active}
+   833→      title={title}
+   834→      className={cn(
+   835→        'flex min-h-[52px] w-[150px] shrink-0 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60',
+   836→        active
+   837→          ? 'border-green-600 bg-green-600 text-white shadow-md shadow-green-600/25'
+   838→          : 'border-border/80 bg-card text-slate-700 hover:border-green-300 hover:bg-green-50/40'
+   839→      )}
+   840→    >
+   841→      <span className="flex w-full items-center gap-1.5">
+   842→        <span className="text-xs font-bold">{label}</span>
+   843→        {badge && (
+   844→          <span
+   845→            className={cn(
+   846→              'rounded px-1 py-px text-[9px] font-bold uppercase tracking-wide',
+   847→              active ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'
+   848→            )}
+   849→          >
+   850→            {badge}
+   851→          </span>
+   852→        )}
+   853→        <span
+   854→          className={cn(
+   855→            'ml-auto text-[10px] font-semibold tabular-nums',
+   856→            active ? 'text-white/85' : complete ? 'text-green-600' : 'text-slate-400'
+   857→          )}
+   858→        >
+   859→          {filled}/{total}
+   860→        </span>
+   861→      </span>
+   862→      <span
+   863→        className={cn(
+   864→          'w-full truncate text-[10px] leading-tight',
+   865→          active ? 'text-white/75' : 'text-muted-foreground'
+   866→        )}
+   867→      >
+   868→        {title}
+   869→      </span>
+   870→    </button>
+   871→  )
+   872→}
+   873→

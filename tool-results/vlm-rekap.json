@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "1) Yes — Ahmad Faizal's row is expanded (chevron up) showing chips: \"1 Desember 2026 · Hadir\", \"15 Desember 2026 · Sakit\", \"16 Desember 2026 · Alpha\".\n\n2) Yes — badges show: \"Desember 2026 · Kelas 6A\", \"8 siswa\", \"3 hari terekam\", \"H 8\", \"S 1\", \"I 0\", \"A 1\", plus \"80% kehadiran\".\n\n3) No obvious visual defects; layout, colors, and alignment look consistent. (Minor note: a % kehadiran of 80% vs Ahmad's 33% is plausible, not a defect.)",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1797834547,
+  "id": "20261221142903b2c37aec9b334383",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261221142903b2c37aec9b334383",
+  "usage": {
+    "completion_tokens": 156,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 1065,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 1221
+  }
+}

@@ -1,0 +1,114 @@
+
+== PHASE 1: guru (sari) — real seeded state ==
+    sidebar modules for guru: ['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman']
+[P1] PASS — login as guru OK (dashboard visible) | modules=['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman']
+[P1] FAIL — sidebar shows 'Pengaturan' for guru | sidebar=['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman']
+    screenshot: /home/z/my-project/tool-results/verify1/p1-guru-sidebar.png
+    screenshot: /home/z/my-project/tool-results/verify1/p1-guru-usermenu-bounce.png
+[P1] FAIL — user-menu 'Profil & Pengaturan' opens settings | landed on: Dashboard (access-guard redirected)
+    console errors [guru real state]: none
+    http >=400 [guru real state]: none
+    pageerrors [guru real state]: none
+[P1] PASS — no unexpected console/JS errors [guru real state] | js_errors=[] pageerrors=[]
+
+== PHASE 2: guru — session patched (allowedModules += 'settings', client-side only) ==
+[P2] PASS — sidebar now shows 'Pengaturan' | sidebar=['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman', 'Pengaturan']
+    screenshot: /home/z/my-project/tool-results/verify1/p2-guru-settings-desktop.png
+    headings for guru: ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P2] PASS — settings page renders (no blank/error screen) | headings=['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P2] PASS — guru: exactly 3 sections, correct order | expected ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko'], got ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P2] PASS — guru: forbidden sections absent from page text | found: []
+[P2] PASS — Menu Bawah picker chips present | 7 chips
+[P2] PASS — Menu Bawah chip toggles (aria-pressed true -> false) | chip: Dashboard  posisi 1
+[P2] PASS — Menu Bawah 'Simpan Menu Bawah' enables when dirty
+[P2] PASS — Menu Bawah chip toggles back (state restored) | reverted to true
+    Profil Saya inputs: [{"ph": "", "disabled": true, "value": "sari@sdn3bandung.sch.id"}, {"ph": "", "disabled": true, "value": "Guru"}, {"ph": "Nama Anda", "disabled": false, "value": "Sari Rahayu"}, {"ph": "cth. Guru Kelas 6A", "disabled": false, "value": "Guru Kelas 6A"}, {"ph": "08xxxxxxxxxx", "disabled": false, "value": "081234567801"}]
+[P2] PASS — email locked (disabled) | {'ph': '', 'disabled': True, 'value': 'sari@sdn3bandung.sch.id'}
+[P2] PASS — role locked & shows 'Guru' | {'ph': '', 'disabled': True, 'value': 'Guru'}
+[P2] PASS — Nama field present | original name='Sari Rahayu'
+[P2] PASS — Nama editable + 'Simpan' enables on dirty (NOT clicked) | save enabled after edit=True, after revert=False
+    console errors [guru settings]: ["Failed to load resource: the server responded with a status of 403 (Forbidden)", "Failed to load resource: the server responded with a status of 403 (Forbidden)"]
+    http >=400 [guru settings]: ["403 /api/users", "403 /api/users"]
+    pageerrors [guru settings]: none
+    (note: 2 console line(s) are network 403 logs from expected API gating: ['403 /api/users', '403 /api/users'])
+[P2] PASS — no unexpected console/JS errors [guru settings] | js_errors=[] pageerrors=[]
+    layout[guru-desktop]: {"viewport": {"w": 1440, "h": 900}, "scrollY": 496, "docH": 1597, "scrollW": 1440, "footer": {"top": 1556, "bottom": 1597, "h": 41, "vtop": 1060, "vbottom": 1101, "visible": true}, "main": {"top": 57, "bottom": 1556, "h": 1499, "vtop": -439, "vbottom": 1060}, "bottomNav": {"top": 496, "bottom": 496, "h": 0, "vtop": 0, "vbottom": 0}}
+[P2] PASS — [guru-desktop] no horizontal overflow | scrollW=1440 vw=1440
+[P2] PASS — [guru-desktop] footer visible
+[P2] PASS — [guru-desktop] footer at document bottom | footer.bottom=1597 docH=1597
+[P2] PASS — [guru-desktop] footer no overlap with content | main.bottom=1556 footer.top=1556
+    screenshot: /home/z/my-project/tool-results/verify1/p2-guru-settings-desktop-full.png
+
+== PHASE 3: admin (hendra) ==
+[P3] PASS — login as admin OK | 14 modules: ['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Data Guru', 'Keuangan', 'Tabungan', 'Perpustakaan', 'Inventaris', 'Surat Sekolah', 'PPDB', 'Pengumuman', 'Pengaturan']
+    screenshot: /home/z/my-project/tool-results/verify1/p3-admin-settings-desktop.png
+    headings for admin: ['Profil Sekolah', 'Tahun Ajaran & PPDB', 'Lanjut ke Tahun Ajaran Berikutnya KHUSUS OPERATOR', 'Akun & Hak Akses', 'Kop Surat Sekolah', 'Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P3] PASS — admin: all 8 sections in expected order | expected ['Profil Sekolah', 'Tahun Ajaran & PPDB', 'Lanjut ke Tahun Ajaran Berikutnya', 'Akun & Hak Akses', 'Kop Surat Sekolah', 'Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko'], got ['Profil Sekolah', 'Tahun Ajaran & PPDB', 'Lanjut ke Tahun Ajaran Berikutnya KHUSUS OPERATOR', 'Akun & Hak Akses', 'Kop Surat Sekolah', 'Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+    accounts list:
+      SR |  | Sari Rahayu |  | sari@sdn3bandung.sch.id · Guru Kelas 6A |  | Guru | 6 modul terpilih | Semua kelas
+      HG |  | Hendra Gunawan | Anda |  | admin@sdn3bandung.sch.id · Operator Sekolah |  | Admin Sekolah | Semua modul
+      RJ |  | Ratna Juwita |  | ratna@sdn3bandung.sch.id · Guru Kelas 2A |  | Guru | 5 modul terpilih | Semua kelas
+    screenshot: /home/z/my-project/tool-results/verify1/p3-admin-accounts.png
+    (no kepsek account exists — label fix verified at code level only)
+    console errors [admin settings]: none
+    http >=400 [admin settings]: none
+    pageerrors [admin settings]: none
+[P3] PASS — no unexpected console/JS errors [admin settings] | js_errors=[] pageerrors=[]
+    layout[admin-desktop]: {"viewport": {"w": 1440, "h": 900}, "scrollY": 0, "docH": 4126, "scrollW": 1440, "footer": {"top": 4085, "bottom": 4126, "h": 41, "vtop": 4085, "vbottom": 4126, "visible": true}, "main": {"top": 57, "bottom": 4085, "h": 4028, "vtop": 57, "vbottom": 4085}, "bottomNav": {"top": 0, "bottom": 0, "h": 0, "vtop": 0, "vbottom": 0}}
+[P3] PASS — [admin-desktop] no horizontal overflow | scrollW=1440 vw=1440
+[P3] PASS — [admin-desktop] footer visible
+[P3] PASS — [admin-desktop] footer at document bottom | footer.bottom=4126 docH=4126
+[P3] PASS — [admin-desktop] footer no overlap with content | main.bottom=4085 footer.top=4085
+
+== PHASE 4: grant 'Pengaturan' to sari via admin UI -> real guru flow -> restore ==
+    screenshot: /home/z/my-project/tool-results/verify1/p4-grant-dialog.png
+    granted: Pengaturan module -> sari (via Akun & Hak Akses edit dialog)
+  -- guru (sari) real flow after grant --
+[P4] PASS — sidebar shows 'Pengaturan' for guru (after grant) | sidebar=['Dashboard', 'Buku Induk', 'Absensi', 'Nilai', 'Rapor', 'Pengumuman', 'Pengaturan']
+    screenshot: /home/z/my-project/tool-results/verify1/p4-guru-settings-desktop.png
+    headings for guru: ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P4] PASS — settings page renders (no blank/error screen) | headings=['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P4] PASS — guru: exactly 3 sections, correct order | expected ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko'], got ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+[P4] PASS — guru: forbidden sections absent from page text | found: []
+[P4] PASS — Menu Bawah picker chips present | 7 chips
+[P4] PASS — Menu Bawah chip toggles (aria-pressed true -> false) | chip: Dashboard  posisi 1
+[P4] PASS — Menu Bawah 'Simpan Menu Bawah' enables when dirty
+[P4] PASS — Menu Bawah chip toggles back (state restored) | reverted to true
+    Profil Saya inputs: [{"ph": "", "disabled": true, "value": "sari@sdn3bandung.sch.id"}, {"ph": "", "disabled": true, "value": "Guru"}, {"ph": "Nama Anda", "disabled": false, "value": "Sari Rahayu"}, {"ph": "cth. Guru Kelas 6A", "disabled": false, "value": "Guru Kelas 6A"}, {"ph": "08xxxxxxxxxx", "disabled": false, "value": "081234567801"}]
+[P4] PASS — email locked (disabled) | {'ph': '', 'disabled': True, 'value': 'sari@sdn3bandung.sch.id'}
+[P4] PASS — role locked & shows 'Guru' | {'ph': '', 'disabled': True, 'value': 'Guru'}
+[P4] PASS — Nama field present | original name='Sari Rahayu'
+[P4] PASS — Nama editable + 'Simpan' enables on dirty (NOT clicked) | save enabled after edit=True, after revert=False
+    console errors [guru settings (real)]: ["Failed to load resource: the server responded with a status of 403 (Forbidden)", "Failed to load resource: the server responded with a status of 403 (Forbidden)"]
+    http >=400 [guru settings (real)]: ["403 /api/users", "403 /api/users"]
+    pageerrors [guru settings (real)]: none
+    (note: 2 console line(s) are network 403 logs from expected API gating: ['403 /api/users', '403 /api/users'])
+[P4] PASS — no unexpected console/JS errors [guru settings (real)] | js_errors=[] pageerrors=[]
+    layout[guru-desktop-after-grant]: {"viewport": {"w": 1440, "h": 900}, "scrollY": 496, "docH": 1597, "scrollW": 1440, "footer": {"top": 1556, "bottom": 1597, "h": 41, "vtop": 1060, "vbottom": 1101, "visible": true}, "main": {"top": 57, "bottom": 1556, "h": 1499, "vtop": -439, "vbottom": 1060}, "bottomNav": {"top": 496, "bottom": 496, "h": 0, "vtop": 0, "vbottom": 0}}
+[P4] PASS — [guru-desktop-after-grant] no horizontal overflow | scrollW=1440 vw=1440
+[P4] PASS — [guru-desktop-after-grant] footer visible
+[P4] PASS — [guru-desktop-after-grant] footer at document bottom | footer.bottom=1597 docH=1597
+[P4] PASS — [guru-desktop-after-grant] footer no overlap with content | main.bottom=1556 footer.top=1556
+  -- restore: remove 'Pengaturan' from sari --
+    restored: Pengaturan module removed from sari
+
+== PHASE 5: mobile 375x812 — guru settings ==
+    screenshot: /home/z/my-project/tool-results/verify1/p5-guru-settings-mobile.png
+[P5] PASS — mobile: guru sections render | ['Menu Bawah (Ponsel)', 'Profil Saya', 'Tentang Lahseko']
+    console errors [guru mobile]: ["Failed to load resource: the server responded with a status of 403 (Forbidden)", "Failed to load resource: the server responded with a status of 403 (Forbidden)"]
+    http >=400 [guru mobile]: ["403 /api/users", "403 /api/users"]
+    pageerrors [guru mobile]: none
+    (note: 2 console line(s) are network 403 logs from expected API gating: ['403 /api/users', '403 /api/users'])
+[P5] PASS — no unexpected console/JS errors [guru mobile] | js_errors=[] pageerrors=[]
+    layout[guru-mobile]: {"viewport": {"w": 375, "h": 812}, "scrollY": 0, "docH": 1924, "scrollW": 375, "footer": {"top": 0, "bottom": 0, "h": 0, "vtop": 0, "vbottom": 0, "visible": false}, "main": {"top": 57, "bottom": 1924, "h": 1867, "vtop": 57, "vbottom": 1924}, "bottomNav": {"top": 744, "bottom": 812, "h": 68, "vtop": 744, "vbottom": 812}}
+[P5] PASS — [guru-mobile] no horizontal overflow | scrollW=375 vw=375
+[P5] PASS — [guru-mobile] desktop footer hidden on mobile
+[P5] PASS — [guru-mobile] bottom-nav present & main content area clears it | main.bottom=1924 nav.top=744 docH=1924
+
+================ SUMMARY ================
+P1: 2/4 passed — FAILED: ["sidebar shows 'Pengaturan' for guru", "user-menu 'Profil & Pengaturan' opens settings"]
+P2: 17/17 passed
+P3: 7/7 passed
+P4: 17/17 passed
+P5: 5/5 passed
+TOTAL: 48/50 passed, 2 failed
