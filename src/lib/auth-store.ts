@@ -43,7 +43,10 @@ export const useAuthUI = create<AuthUIState>()(
       hydrated: false,
       mobileNav: ['dashboard', 'students', 'attendance', 'grades'],
       login: (user) => set({ user, view: 'app', activeModule: 'dashboard' }),
-      logout: () => set({ user: null, view: 'home', activeModule: 'dashboard' }),
+      logout: () => {
+        void fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+        set({ user: null, view: 'home', activeModule: 'dashboard' })
+      },
       openWorkspace: (moduleKey) => set({ view: 'app', activeModule: moduleKey }),
       openLogin: () => set({ view: 'login' }),
       goHome: () => set({ view: 'home', activeModule: 'dashboard' }),

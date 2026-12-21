@@ -1,4 +1,4 @@
-import { createHash } from 'crypto'
+import { hashPassword } from '@/lib/password'
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, requireAdminUser, requireUser, parseAllowedClasses } from '@/lib/api-helpers'
 
@@ -27,7 +27,7 @@ function parseAllowedClassesInput(v: unknown): string | null | undefined {
 }
 
 function sha256(v: string): string {
-  return createHash('sha256').update(v).digest('hex')
+  return hashPassword(v)
 }
 
 function publicUser(u: { id: string; email: string; name: string; role: string; jabatan: string | null; phone: string | null; allowedModules: string | null; allowedClasses: string | null; createdAt: Date }) {

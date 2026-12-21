@@ -1,6 +1,8 @@
-import { createHash } from 'crypto'
+import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, parseAllowedClasses } from '@/lib/api-helpers'
+import { bad, handleDbError, parseAllowedClasses } from '@/lib/api-helpers'
+import { hashPassword, verifyPassword, needsRehash } from '@/lib/password'
+import { createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from '@/lib/session'
 
 export async function POST(req: Request) {
   try {
@@ -11,12 +13,16 @@ export async function POST(req: Request) {
     if (!email || !password) return bad('Email dan password wajib diisi')
 
     const user = await db.user.findUnique({ where: { email } })
-    const hash = createHash('sha256').update(password).digest('hex')
-    if (!user || user.password !== hash) {
+    if (!user || !verifyPassword(password, user.password)) {
       return bad('Email atau password salah', 401)
     }
 
-    return ok({
+    // tingkatkan hash lama (SHA-256) ke scrypt secara otomatis
+    if (needsRehash(user.password)) {
+      await db.user.update({ where: { id: user.id }, data: { password: hashPassword(password) } })
+    }
+
+    const res = NextResponse.json({
       user: {
         id: user.id,
         name: user.name,
@@ -28,6 +34,14 @@ export async function POST(req: Request) {
         allowedClasses: user.allowedClasses === null ? null : parseAllowedClasses(user.allowedClasses),
       },
     })
+    res.cookies.set(SESSION_COOKIE, await createSessionToken(user.id), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: SESSION_MAX_AGE,
+    })
+    return res
   } catch (e) {
     return handleDbError(e)
   }

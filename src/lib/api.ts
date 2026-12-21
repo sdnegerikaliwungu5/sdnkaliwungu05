@@ -13,6 +13,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   })
   const body = await res.json().catch(() => ({}))
+  if (res.status === 401 && userId) useAuthUI.getState().logout()
   if (!res.ok) {
     throw new Error((body as { error?: string })?.error || 'Terjadi kesalahan, coba lagi')
   }
@@ -34,6 +35,7 @@ export async function apiDownload(path: string, filename: string): Promise<void>
   const res = await fetch(`/api${path}`, {
     headers: userId ? { 'x-user-id': userId } : {},
   })
+  if (res.status === 401 && userId) useAuthUI.getState().logout()
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string }
     throw new Error(body?.error || 'Gagal mengunduh file')

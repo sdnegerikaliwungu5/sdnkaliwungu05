@@ -1,4 +1,4 @@
-import { createHash } from 'crypto'
+import { hashPassword } from '@/lib/password'
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, requireAdminUser, parseAllowedClasses } from '@/lib/api-helpers'
 
@@ -28,7 +28,7 @@ function parseAllowedClassesInput(v: unknown): string | null | undefined {
 }
 
 function sha256(v: string): string {
-  return createHash('sha256').update(v).digest('hex')
+  return hashPassword(v)
 }
 
 /** Bentuk aman user untuk dikirim ke klien (tanpa password) */
