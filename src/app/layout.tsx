@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Caveat } from "next/font/google";
+import { Plus_Jakarta_Sans, Caveat, Baloo_2 } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -14,30 +14,33 @@ const caveat = Caveat({
   weight: ["400", "500", "600", "700"],
 });
 
+const baloo = Baloo_2({
+  variable: "--font-baloo",
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+});
+
 export const metadata: Metadata = {
-  title: "Lahseko — Kelola Sekolah Lebih Mudah",
+  title: "SD Negeri Kaliwungu 05 Kedungreja — Cilacap",
   description:
-    "School ERP yang ramah dan mudah digunakan. Kelola data siswa, absensi, nilai, rapor, tabungan, perpustakaan, keuangan, dan banyak lagi dalam satu platform.",
+    "Situs resmi SD Negeri Kaliwungu 05 Kedungreja, Kabupaten Cilacap: informasi sekolah, pengumuman terbaru, dan pendaftaran murid baru (PPDB) online.",
   keywords: [
-    "Lahseko",
-    "manajemen sekolah",
-    "school ERP",
-    "sekolah",
-    "pendidikan",
-    "Indonesia",
-    "data siswa",
-    "absensi",
-    "nilai",
-    "rapor",
+    "SD Negeri Kaliwungu 05",
+    "SDN Kaliwungu 05 Kedungreja",
+    "SD Kedungreja",
+    "PPDB SD Cilacap",
+    "pendaftaran murid baru",
+    "sekolah dasar Cilacap",
   ],
-  authors: [{ name: "Lahseko" }],
+  authors: [{ name: "SD Negeri Kaliwungu 05 Kedungreja" }],
   // Ikon situs memakai file convention: src/app/icon.png & apple-icon.png
-  // (mark "l" resmi dari logo Lahseko — jelas terbaca di ukuran kecil)
   openGraph: {
-    title: "Lahseko — Kelola Sekolah Lebih Mudah",
+    title: "SD Negeri Kaliwungu 05 Kedungreja — Cilacap",
     description:
-      "School ERP yang ramah dan mudah digunakan. Satu platform untuk semua kebutuhan sekolah.",
+      "Informasi sekolah, pengumuman, dan pendaftaran murid baru (PPDB) online SD Negeri Kaliwungu 05 Kedungreja.",
     type: "website",
+    locale: "id_ID",
+    siteName: "SD Negeri Kaliwungu 05 Kedungreja",
   },
 };
 
@@ -55,7 +58,7 @@ export default function RootLayout({
   return (
     <html lang="id" suppressHydrationWarning>
       <body
-        className={`${jakarta.variable} ${caveat.variable} font-sans antialiased bg-background text-foreground`}
+        className={`${jakarta.variable} ${caveat.variable} ${baloo.variable} font-sans antialiased bg-background text-foreground`}
       >
         {children}
         <Toaster position="top-center" richColors closeButton />
