@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, parseId, asString } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, parseId, asString, asInt, classAccessError } from '@/lib/api-helpers'
+import { setClassSubject } from '@/lib/class-subjects'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -9,6 +10,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const id = parseId((await params).id)
     if (!id) return bad('ID tidak valid')
     const b = await req.json()
+
+    // default tingkat (diatur di Buku Induk)
+    if (Array.isArray(b.levels)) {
+      const levels = [1, 2, 3, 4, 5, 6].filter((n) => b.levels.includes(n))
+      if (!(await db.subject.findUnique({ where: { id } }))) return bad('Mata pelajaran tidak ditemukan', 404)
+      return ok(await db.subject.update({ where: { id }, data: { levels: levels.join(',') } }))
+    }
+
     const name = asString(b.name)
     if (!name) return bad('Nama mata pelajaran wajib diisi')
     if (name.length > 80) return bad('Nama mata pelajaran terlalu panjang (maks. 80 karakter)')
@@ -30,10 +39,20 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 /** DELETE /api/subjects/[id] — hapus mapel + seluruh TP, nilai, dan riwayat terkait (cascade) */
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const id = parseId((await params).id)
     if (!id) return bad('ID tidak valid')
+
+    // ?classId= → hanya lepas dari kelas itu; TP & nilai tetap tersimpan
+    const classId = asInt(new URL(req.url).searchParams.get('classId'))
+    if (classId) {
+      const err = await classAccessError(req, classId)
+      if (err) return bad(err, 403)
+      if (!(await db.subject.findUnique({ where: { id } }))) return bad('Mata pelajaran tidak ditemukan', 404)
+      await setClassSubject(classId, id, false)
+      return ok({ success: true, deleted: { tp: 0, nilai: 0 } })
+    }
 
     const subject = await db.subject.findUnique({
       where: { id },

@@ -1,3 +1,4 @@
+import { subjectsForClass } from '@/lib/class-subjects'
 import { db } from '@/lib/db'
 import { ok, handleDbError } from '@/lib/api-helpers'
 
@@ -100,14 +101,14 @@ export async function GET() {
     /* ---- grade completion (semester ini) ---- */
     const semester = school?.semester ?? '1'
     const academicYear = school?.academicYear ?? '2025/2026'
-    const [tpScoreRows, sgRows, activeStudentIds, subjectCount, tps] = await Promise.all([
+    const [tpScoreRows, sgRows, activeStudents, rooms, tps] = await Promise.all([
       db.tpScore.findMany({ where: { value: { not: null } }, select: { studentId: true, tpId: true } }),
       db.subjectGrade.findMany({
         where: { semester, academicYear, OR: [{ sts: { not: null } }, { sas: { not: null } }] },
         select: { studentId: true, subjectId: true },
       }),
-      db.student.findMany({ where: { status: 'Aktif' }, select: { id: true } }),
-      db.subject.count({ where: { academicYear } }),
+      db.student.findMany({ where: { status: 'Aktif' }, select: { id: true, classId: true } }),
+      db.classroom.findMany({ select: { id: true } }),
       db.learningObjective.findMany({ select: { id: true, subjectId: true } }),
     ])
     // pasangan (siswa, mapel) yang sudah punya nilai apa pun (TP / STS / SAS)
@@ -115,7 +116,10 @@ export async function GET() {
     const gradedPairs = new Set<string>()
     for (const r of tpScoreRows) gradedPairs.add(`${r.studentId}:${tpSubject.get(r.tpId) ?? 0}`)
     for (const r of sgRows) gradedPairs.add(`${r.studentId}:${r.subjectId}`)
-    const expected = activeStudentIds.length * Math.max(subjectCount, 1)
+    const perClass = new Map(
+      await Promise.all(rooms.map(async (r) => [r.id, (await subjectsForClass(r.id, academicYear)).length] as const))
+    )
+    const expected = activeStudents.reduce((n, s) => n + (perClass.get(s.classId ?? 0) ?? 0), 0)
     const gradeCompletion = expected ? Math.min(100, Math.round((gradedPairs.size / expected) * 100)) : 0
 
     return ok({

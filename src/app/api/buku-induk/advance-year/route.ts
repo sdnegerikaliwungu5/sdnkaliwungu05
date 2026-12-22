@@ -194,7 +194,13 @@ export async function POST(req: Request) {
       let subjectsCopied = 0
       for (const s of currentSubjects) {
         if (existingNames.has(s.name)) continue
-        await tx.subject.create({ data: { name: s.name, academicYear: next, order: s.order } })
+        const copy = await tx.subject.create({
+          data: { name: s.name, category: s.category, academicYear: next, order: s.order, levels: s.levels },
+        })
+        const own = await tx.classSubject.findMany({ where: { subjectId: s.id } })
+        for (const o of own) {
+          await tx.classSubject.create({ data: { classId: o.classId, subjectId: copy.id, active: o.active } })
+        }
         subjectsCopied++
       }
 

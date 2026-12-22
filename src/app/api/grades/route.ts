@@ -22,7 +22,7 @@ export async function GET(req: Request) {
 
     const subject = await db.subject.findUnique({
       where: { id: subjectId },
-      include: { objectives: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+      include: { objectives: { where: { classId }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
     })
     if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
 
@@ -108,24 +108,26 @@ export async function POST(req: Request) {
       include: { objectives: true },
     })
     if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
-    const validTpIds = new Set(subject.objectives.map((t) => t.id))
+    const tpClass = new Map(subject.objectives.map((t) => [t.id, t.classId]))
 
     const studentIds = records.map((r) => Number(r.studentId)).filter((n) => Number.isInteger(n) && n > 0)
     const students = studentIds.length
-      ? await db.student.findMany({ where: { id: { in: studentIds } }, select: { id: true } })
+      ? await db.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, classId: true } })
       : []
-    const validStudentIds = new Set(students.map((s) => s.id))
+    const studentClass = new Map(students.map((s) => [s.id, s.classId]))
 
     const ops: Promise<unknown>[] = []
     let saved = 0
 
     for (const r of records) {
       const studentId = Number(r.studentId)
-      if (!validStudentIds.has(studentId)) continue
+      if (!studentClass.has(studentId)) continue
 
       const hasSts = r.sts !== undefined
       const hasSas = r.sas !== undefined
-      const tpEntries = Object.entries(r.tpScores ?? {}).filter(([k]) => validTpIds.has(Number(k)))
+      const tpEntries = Object.entries(r.tpScores ?? {}).filter(
+        ([k]) => tpClass.has(Number(k)) && tpClass.get(Number(k)) === studentClass.get(studentId)
+      )
 
       if (hasSts || hasSas) {
         const data: Record<string, number | null> = {}

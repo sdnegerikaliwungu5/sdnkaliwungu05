@@ -44,7 +44,7 @@ interface SummaryResponse {
   totalLulus: number
   totalMutasi: number
   classes: { id: number; name: string; level: number; homeroomTeacher: string | null; studentCount: number }[]
-  subjects: { id: number; name: string; order: number; tpCount: number; gradeCount: number }[]
+  subjects: { id: number; name: string; levels: number[]; order: number; tpCount: number; gradeCount: number }[]
 }
 
 const stagger = {
@@ -105,6 +105,16 @@ export function RingkasanView({
       toast.error(e instanceof Error ? e.message : 'Gagal menambah mapel')
     } finally {
       setAddingSubject(false)
+    }
+  }
+
+  async function toggleLevel(s: SummaryResponse['subjects'][number], level: number) {
+    const levels = s.levels.includes(level) ? s.levels.filter((n) => n !== level) : [...s.levels, level]
+    try {
+      await apiPatch(`/subjects/${s.id}`, { levels })
+      invalidateSubjects()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
     }
   }
 
@@ -288,8 +298,24 @@ export function RingkasanView({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-800">{s.name}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {s.tpCount} TP · {s.gradeCount} riwayat nilai
+                    {s.gradeCount} riwayat nilai · default di kelas:
                   </p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={s.levels.includes(n)}
+                        aria-label={`${s.name} default di kelas ${n}`}
+                        onClick={() => toggleLevel(s, n)}
+                        className={`h-6 w-6 rounded-md border text-[11px] font-semibold ${
+                          s.levels.includes(n) ? 'border-green-600 bg-green-600 text-white' : 'border-border text-slate-400'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <button
                   onClick={() => {

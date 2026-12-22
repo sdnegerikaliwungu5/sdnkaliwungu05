@@ -1,0 +1,48 @@
+import { db } from '@/lib/db'
+
+/**
+ * Migrasi otomatis mapel/TP per kelas (aman dijalankan berulang).
+ * Hanya menambah tabel/kolom, lalu SEKALI menyalin TP lama ke tiap rombel
+ * dan memindahkan nilai siswa ke salinan TP di rombelnya.
+ */
+export async function migrateClassSubjects() {
+  const ddl = [
+    'ALTER TABLE "Subject" ADD COLUMN "levels" TEXT',
+    'ALTER TABLE "LearningObjective" ADD COLUMN "classId" INTEGER',
+    'CREATE TABLE IF NOT EXISTS "ClassSubject" ("classId" INTEGER NOT NULL, "subjectId" INTEGER NOT NULL, "active" BOOLEAN NOT NULL, PRIMARY KEY ("classId", "subjectId"), FOREIGN KEY ("subjectId") REFERENCES "Subject" ("id") ON DELETE CASCADE ON UPDATE CASCADE)',
+    'CREATE TABLE IF NOT EXISTS "_Migrasi" ("id" TEXT NOT NULL PRIMARY KEY)',
+  ]
+  for (const sql of ddl) {
+    try {
+      await db.$executeRawUnsafe(sql)
+    } catch (e) {
+      if (!String(e).includes('duplicate column')) throw e
+    }
+  }
+
+  const done = await db.$queryRawUnsafe<unknown[]>(`SELECT "id" FROM "_Migrasi" WHERE "id" = 'tp-per-kelas'`)
+  if (done.length) return
+
+  if (!(await db.classroom.count())) return // tunggu sampai ada rombel
+
+  await db.$transaction(
+    async (tx) => {
+      // penanda unik: instance lain yang berjalan bersamaan akan gagal & dibatalkan
+      await tx.$executeRawUnsafe(`INSERT INTO "_Migrasi" ("id") VALUES ('tp-per-kelas')`)
+      const rooms = await tx.classroom.findMany({ select: { id: true } })
+      const old = await tx.learningObjective.findMany({ where: { classId: null } })
+      for (const tp of old) {
+        for (const room of rooms) {
+          const copy = await tx.learningObjective.create({
+            data: { subjectId: tp.subjectId, classId: room.id, title: tp.title, order: tp.order },
+          })
+          await tx.tpScore.updateMany({
+            where: { tpId: tp.id, student: { classId: room.id } },
+            data: { tpId: copy.id },
+          })
+        }
+      }
+    },
+    { maxWait: 10_000, timeout: 60_000 }
+  )
+}
