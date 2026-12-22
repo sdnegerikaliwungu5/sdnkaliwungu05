@@ -1,5 +1,9 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, requireUser } from '@/lib/api-helpers'
+import { parseIds } from '@/lib/class-subjects'
+import { closeSemester } from '@/lib/semester-close'
+
+export const maxDuration = 60
 
 /** Siswa + kelas saat ini (ringkas untuk daftar konfirmasi). */
 interface StuckStudent {
@@ -87,8 +91,12 @@ export async function GET() {
 }
 
 /**
- * POST /api/buku-induk/advance-year — lanjut ke tahun pelajaran berikutnya.
- * WAJIB body { confirm: true } — tanpa persetujuan, tidak ada perubahan.
+ * POST /api/buku-induk/advance-year — lanjut ke semester / tahun berikutnya.
+ * WAJIB body { confirm: true, semester, year } — semester & tahun harus sama
+ * dengan yang berjalan, agar tombol tidak terjalankan dua kali.
+ *
+ * Kedua semester: daftar nilai diarsipkan, nilai rapor dikirim ke Buku Induk.
+ * Semester 1: hanya pindah ke semester 2.
  *
  * Efek (setelah dikonfirmasi):
  * - Siswa aktif kelas 1–5 berkeputusan "naik" naik satu tingkat (dipetakan ke
@@ -115,8 +123,17 @@ export async function POST(req: Request) {
 
     const preview = await analyzeAdvance()
     if (preview.invalid) return bad('Format tahun pelajaran sekolah tidak valid')
-    const { current, next, graduateYear } = preview
+    const { current, next, graduateYear, semester } = preview
+    if (b.semester !== semester || b.year !== current) {
+      return bad('Semester / tahun pelajaran sudah berubah. Muat ulang halaman lalu periksa kembali.', 409)
+    }
     if (next === current) return bad('Sudah berada di tahun pelajaran tersebut')
+
+    const closed = await closeSemester(current, semester)
+    if (semester !== '2') {
+      await db.school.update({ where: { id: 'school' }, data: { semester: '2' } })
+      return ok({ success: true, mode: 'semester' as const, ...closed, newYear: current })
+    }
 
     const result = await db.$transaction(async (tx) => {
       const classrooms = await tx.classroom.findMany({ orderBy: [{ level: 'asc' }, { name: 'asc' }] })
@@ -192,6 +209,7 @@ export async function POST(req: Request) {
       })
       const existingNames = new Set(existingNew.map((s) => s.name))
       let subjectsCopied = 0
+      const newIds = new Map<number, number>()
       for (const s of currentSubjects) {
         if (existingNames.has(s.name)) continue
         const copy = await tx.subject.create({
@@ -201,7 +219,18 @@ export async function POST(req: Request) {
         for (const o of own) {
           await tx.classSubject.create({ data: { classId: o.classId, subjectId: copy.id, active: o.active } })
         }
+        newIds.set(s.id, copy.id)
         subjectsCopied++
+      }
+
+      // urutan mapel per rombel ikut dipindahkan ke mapel TA baru
+      for (const c of classrooms) {
+        const ids = parseIds(c.subjectOrder)
+        if (!ids.length) continue
+        await tx.classroom.update({
+          where: { id: c.id },
+          data: { subjectOrder: JSON.stringify(ids.map((id) => newIds.get(id) ?? id)) },
+        })
       }
 
       await tx.school.update({
@@ -221,9 +250,9 @@ export async function POST(req: Request) {
         tidakLulus,
         belum,
       }
-    })
+    }, { maxWait: 10_000, timeout: 60_000 })
 
-    return ok({ success: true, ...result })
+    return ok({ success: true, mode: 'tahun' as const, ...closed, ...result })
   } catch (e) {
     return handleDbError(e)
   }

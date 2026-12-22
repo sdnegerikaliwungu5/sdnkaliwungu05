@@ -14,6 +14,14 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "PpdbApplicant" ADD COLUMN "academicYear" TEXT',
     // pendaftar lama: tahun diambil dari nomor pendaftaran (PPDB-2027-001 → 2027/2028)
     `UPDATE "PpdbApplicant" SET "academicYear" = substr("regNumber", 6, 4) || '/' || (substr("regNumber", 6, 4) + 1) WHERE "academicYear" IS NULL AND "regNumber" GLOB 'PPDB-[0-9][0-9][0-9][0-9]-*'`,
+    'ALTER TABLE "School" ADD COLUMN "letterFormat" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "letterDigits" INTEGER NOT NULL DEFAULT 3',
+    'ALTER TABLE "School" ADD COLUMN "letterStart" INTEGER NOT NULL DEFAULT 1',
+    'ALTER TABLE "School" ADD COLUMN "letterStartYear" INTEGER',
+    'ALTER TABLE "Classroom" ADD COLUMN "subjectOrder" TEXT',
+    'ALTER TABLE "LearningObjective" ADD COLUMN "period" TEXT',
+    'CREATE TABLE IF NOT EXISTS "ArsipNilai" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "classId" INTEGER NOT NULL, "className" TEXT NOT NULL, "classLevel" INTEGER NOT NULL, "subjectName" TEXT NOT NULL, "order" INTEGER NOT NULL DEFAULT 0, "tps" TEXT NOT NULL, "rows" TEXT NOT NULL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    'CREATE UNIQUE INDEX IF NOT EXISTS "ArsipNilai_academicYear_semester_classId_subjectName_key" ON "ArsipNilai" ("academicYear", "semester", "classId", "subjectName")',
     'CREATE TABLE IF NOT EXISTS "_Migrasi" ("id" TEXT NOT NULL PRIMARY KEY)',
   ]
   for (const sql of ddl) {

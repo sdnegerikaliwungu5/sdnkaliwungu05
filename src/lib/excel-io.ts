@@ -403,6 +403,8 @@ export { fmtDateDisplay as displayCell }
  */
 
 export interface ParsedAttendanceImport {
+  month: string // YYYY-MM dari isi file
+  className: string // nama rombel dari isi file
   /** baris siswa: NIS (boleh kosong utk format baru) → sel per tanggal ISO */
   rows: { nis: string; name: string; cells: Record<string, string> }[]
   /** kolom tanggal ISO yang terbaca dari header */
@@ -427,8 +429,46 @@ export function normalizeAttCode(v: unknown): 'H' | 'S' | 'I' | 'A' | null {
   return (ATT_STATUS_MAP[s] as 'H' | 'S' | 'I' | 'A' | undefined) ?? null
 }
 
+/**
+ * Identitas file: baris "KELAS : 2A" dan "BULAN JANUARI 2027" di atas tabel.
+ * Template lama belum punya baris KELAS — diambil dari sheet Petunjuk.
+ */
+function readAttendanceIdentity(wb: XLSX.WorkBook, grid: unknown[][]) {
+  const headerIdx = grid.findIndex((row) => row.some((c) => norm(c) === 'namasiswa'))
+  const titles = grid.slice(0, Math.max(headerIdx, 0)).flat().map((c) => String(c ?? '').trim())
+
+  let month = ''
+  let className = ''
+  for (const t of titles) {
+    const bulan = t.match(/^BULAN\s*:?\s+([A-Za-z]+)\s+(\d{4})$/i)
+    if (bulan) {
+      const i = BULAN_ID.indexOf(bulan[1].toLowerCase())
+      if (i >= 0) month = `${bulan[2]}-${String(i + 1).padStart(2, '0')}`
+    }
+    const kelas = t.match(/^KELAS\s*:\s*(.+)$/i)
+    if (kelas) className = kelas[1].trim()
+  }
+
+  const guide = wb.Sheets['Petunjuk']
+  if (!className && guide) {
+    for (const row of XLSX.utils.sheet_to_json<unknown[]>(guide, { header: 1, defval: '' })) {
+      const old = row.map(String).join(' ').match(/Kelas\s+(.+?)\s+·\s+\d{4}-\d{2}/)
+      if (old) className = old[1].trim()
+    }
+  }
+
+  if (!month || !className) {
+    throw new Error(
+      'Identitas kelas / bulan tidak ada di file. Pastikan ada baris "KELAS : …" dan "BULAN … (tahun)" di atas tabel, atau unduh template terbaru.'
+    )
+  }
+  return { month, className }
+}
+
+const BULAN_ID = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember']
+
 /** Baca file daftar hadir → baris + tanggal + libur terdeteksi + sel tak valid */
-export async function parseAttendanceImport(file: File, month: string): Promise<ParsedAttendanceImport> {
+export async function parseAttendanceImport(file: File): Promise<ParsedAttendanceImport> {
   const buf = await file.arrayBuffer()
   const wb = XLSX.read(buf, { type: 'array', cellDates: true })
   const sheetName = wb.SheetNames.find((n) => norm(n).includes('daftarhadir') || norm(n).includes('bulanan')) ?? wb.SheetNames[0]
@@ -438,6 +478,7 @@ export async function parseAttendanceImport(file: File, month: string): Promise<
   const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: null })
   if (!grid.length) throw new Error('Sheet kosong — tidak ada data yang bisa dibaca')
 
+  const { month, className } = readAttendanceIdentity(wb, grid)
   const [y, m] = month.split('-').map(Number)
   const lastDay = new Date(y, m, 0).getDate()
 
@@ -525,5 +566,5 @@ export async function parseAttendanceImport(file: File, month: string): Promise<
     rows.push({ nis, name, cells })
   }
 
-  return { rows, dates: dateCols.map((d) => d.iso), invalid, holidays }
+  return { month, className, rows, dates: dateCols.map((d) => d.iso), invalid, holidays }
 }

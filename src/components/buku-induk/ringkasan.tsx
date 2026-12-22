@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { OrderButtons, swapIds } from '@/components/shared/order-buttons'
 
 interface SummaryResponse {
   academicYear: string
@@ -106,6 +107,22 @@ export function RingkasanView({
       toast.error(e instanceof Error ? e.message : 'Gagal menambah mapel')
     } finally {
       setAddingSubject(false)
+    }
+  }
+
+  const [ordering, setOrdering] = useState(false)
+  async function moveSubject(from: number, to: number) {
+    if (!data) return
+    setOrdering(true)
+    try {
+      await apiPost('/subjects/reorder', { ids: swapIds(data.subjects, from, to) })
+      await queryClient.invalidateQueries({ queryKey: ['buku-summary'] })
+      invalidateSubjects()
+      queryClient.invalidateQueries({ queryKey: ['student-detail'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengubah urutan')
+    } finally {
+      setOrdering(false)
     }
   }
 
@@ -267,7 +284,7 @@ export function RingkasanView({
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
               <BookOpen className="h-4 w-4 text-green-600" /> Mata Pelajaran
             </h2>
-            <p className="text-xs text-muted-foreground">berlaku untuk TA {data.academicYear} — dipakai nilai & buku induk</p>
+            <p className="text-xs text-muted-foreground">berlaku untuk TA {data.academicYear} — atur urutan dengan tombol ▲▼</p>
           </div>
 
           <div className="mb-3 flex gap-2">
@@ -290,12 +307,12 @@ export function RingkasanView({
           </div>
 
           <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-            {data.subjects.map((s) => (
+            {data.subjects.map((s, i) => (
               <li
                 key={s.id}
                 className="group flex items-center gap-2.5 rounded-xl border border-border/60 bg-background/60 px-3 py-2"
               >
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-green-500" />
+                <OrderButtons label={s.name} index={i} total={data.subjects.length} disabled={ordering} onMove={moveSubject} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-800">{s.name}</p>
                   <p className="text-[11px] text-muted-foreground">
@@ -355,7 +372,7 @@ export function RingkasanView({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-slate-800">
-              Akhir tahun ajaran? Lanjutkan ke TA {nextYear}
+              {data.semester === '1' ? 'Akhir semester? Lanjutkan ke Semester 2' : `Akhir tahun ajaran? Lanjutkan ke TA ${nextYear}`}
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
               Naik kelas & kelulusan kelas 6 kini dikelola lewat <b>Pengaturan</b> — dilengkapi konfirmasi ketik agar aman.

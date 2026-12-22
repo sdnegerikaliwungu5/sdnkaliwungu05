@@ -17,6 +17,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (b.status !== undefined) data.status = asString(b.status) ?? 'draft'
     if (b.date !== undefined) data.date = asDateOrNull(b.date) ?? undefined
 
+    if (asString(b.number)) data.number = asString(b.number)
+
     const letter = await db.letter.update({ where: { id }, data })
     return ok(letter)
   } catch (e) {

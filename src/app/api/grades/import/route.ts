@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asInt, classAccessError } from '@/lib/api-helpers'
 import { clampScore } from '@/lib/grade-math'
 import * as XLSX from 'xlsx'
+import { tpInPeriod } from '@/lib/tp-period'
 
 /**
  * POST /api/grades/import (multipart/form-data)
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
 
     const subject = await db.subject.findUnique({
       where: { id: subjectId },
-      include: { objectives: { where: { classId }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+      include: { objectives: { where: { classId, ...tpInPeriod(academicYear, semester) }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
     })
     if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
 

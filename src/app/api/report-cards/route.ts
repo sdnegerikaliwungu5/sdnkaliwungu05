@@ -11,6 +11,7 @@ import {
   semesterRange,
 } from '@/lib/grade-math'
 import { subjectsForClass } from '@/lib/class-subjects'
+import { tpInPeriod } from '@/lib/tp-period'
 
 /**
  * GET /api/report-cards?classId=N&semester=1&year=2025/2026&period=tengah|akhir
@@ -54,7 +55,7 @@ export async function GET(req: Request) {
       await Promise.all([
         subjectsForClass(classId, academicYear),
         db.learningObjective.findMany({
-          where: { classId, subject: { academicYear } },
+          where: { classId, subject: { academicYear }, ...tpInPeriod(academicYear, semester) },
           orderBy: [{ order: 'asc' }, { id: 'asc' }],
           select: { id: true, subjectId: true, title: true },
         }),

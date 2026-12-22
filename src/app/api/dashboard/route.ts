@@ -2,6 +2,7 @@ import { ppdbYearOf } from '@/lib/ppdb'
 import { subjectsForClass } from '@/lib/class-subjects'
 import { db } from '@/lib/db'
 import { ok, handleDbError } from '@/lib/api-helpers'
+import { tpInPeriod } from '@/lib/tp-period'
 
 function toISO(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -110,12 +111,15 @@ export async function GET() {
       }),
       db.student.findMany({ where: { status: 'Aktif' }, select: { id: true, classId: true } }),
       db.classroom.findMany({ select: { id: true } }),
-      db.learningObjective.findMany({ select: { id: true, subjectId: true } }),
+      db.learningObjective.findMany({ where: tpInPeriod(academicYear, semester), select: { id: true, subjectId: true } }),
     ])
     // pasangan (siswa, mapel) yang sudah punya nilai apa pun (TP / STS / SAS)
     const tpSubject = new Map(tps.map((t) => [t.id, t.subjectId]))
     const gradedPairs = new Set<string>()
-    for (const r of tpScoreRows) gradedPairs.add(`${r.studentId}:${tpSubject.get(r.tpId) ?? 0}`)
+    for (const r of tpScoreRows) {
+      const subjectId = tpSubject.get(r.tpId)
+      if (subjectId) gradedPairs.add(`${r.studentId}:${subjectId}`)
+    }
     for (const r of sgRows) gradedPairs.add(`${r.studentId}:${r.subjectId}`)
     const perClass = new Map(
       await Promise.all(rooms.map(async (r) => [r.id, (await subjectsForClass(r.id, academicYear)).length] as const))

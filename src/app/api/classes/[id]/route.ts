@@ -30,7 +30,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
-/** DELETE /api/classes/[id] — hanya bila tidak ada siswa aktif */
+/**
+ * DELETE /api/classes/[id] — hapus rombel saja. Data siswa (biodata, nilai,
+ * kehadiran, tabungan, arsip) tidak diubah; siswanya menjadi "belum punya kelas".
+ */
 export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const user = await requireUser(req)
@@ -38,10 +41,9 @@ export async function DELETE(req: Request, { params }: Ctx) {
     const id = parseId((await params).id)
     if (!id) return bad('ID tidak valid')
     if (!(await db.classroom.findUnique({ where: { id } }))) return bad('Rombel tidak ditemukan', 404)
-    const active = await db.student.count({ where: { classId: id, status: 'Aktif' } })
-    if (active) return bad(`Masih ada ${active} siswa aktif. Pindahkan dulu ke rombel lain.`, 409)
     await db.$transaction([
       db.student.updateMany({ where: { classId: id }, data: { classId: null } }),
+      db.classSubject.deleteMany({ where: { classId: id } }),
       db.classroom.delete({ where: { id } }),
     ])
     return ok({ success: true })

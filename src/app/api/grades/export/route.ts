@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { bad, handleDbError, asInt, classAccessError } from '@/lib/api-helpers'
 import { finalGrade, DEFAULT_WEIGHTS, type RaporWeights } from '@/lib/grade-math'
 import * as XLSX from 'xlsx'
+import { tpInPeriod } from '@/lib/tp-period'
 
 /**
  * GET /api/grades/export?classId=N&subjectId=N&semester=1&year=2025/2026
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
       db.classroom.findUnique({ where: { id: classId } }),
       db.subject.findUnique({
         where: { id: subjectId },
-        include: { objectives: { where: { classId }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+        include: { objectives: { where: { classId, ...tpInPeriod(academicYear, semester) }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
       }),
     ])
     if (!classroom) return bad('Kelas tidak ditemukan', 404)
