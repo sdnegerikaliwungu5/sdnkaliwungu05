@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, parseId, asString, asInt, classAccessError } from '@/lib/api-helpers'
-import { setClassSubject } from '@/lib/class-subjects'
+import { setClassSubject, setTemplateLevels } from '@/lib/class-subjects'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -14,8 +14,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     // default tingkat (diatur di Buku Induk)
     if (Array.isArray(b.levels)) {
       const levels = [1, 2, 3, 4, 5, 6].filter((n) => b.levels.includes(n))
-      if (!(await db.subject.findUnique({ where: { id } }))) return bad('Mata pelajaran tidak ditemukan', 404)
-      return ok(await db.subject.update({ where: { id }, data: { levels: levels.join(',') } }))
+      const updated = await setTemplateLevels(id, levels)
+      return updated ? ok(updated) : bad('Mata pelajaran tidak ditemukan', 404)
     }
 
     const name = asString(b.name)
@@ -38,7 +38,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
-/** DELETE /api/subjects/[id] — hapus mapel + seluruh TP, nilai, dan riwayat terkait (cascade) */
+/** DELETE /api/subjects/[id] — lepas dari kelas (?classId) atau dari template; nilai tidak dihapus */
 export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const id = parseId((await params).id)
@@ -54,29 +54,9 @@ export async function DELETE(req: Request, { params }: Ctx) {
       return ok({ success: true, deleted: { tp: 0, nilai: 0 } })
     }
 
-    const subject = await db.subject.findUnique({
-      where: { id },
-      include: {
-        _count: {
-          select: {
-            objectives: true,
-            subjectGrades: true,
-            gradeRecords: true,
-          },
-        },
-      },
-    })
-    if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
-
-    await db.subject.delete({ where: { id } })
-    return ok({
-      success: true,
-      deleted: {
-        tp: subject._count.objectives,
-        nilai: subject._count.subjectGrades,
-        riwayat: subject._count.gradeRecords,
-      },
-    })
+    // tanpa classId (Buku Induk) → hanya keluar dari template
+    if (!(await setTemplateLevels(id, []))) return bad('Mata pelajaran tidak ditemukan', 404)
+    return ok({ success: true, deleted: { tp: 0, nilai: 0 } })
   } catch (e) {
     return handleDbError(e)
   }

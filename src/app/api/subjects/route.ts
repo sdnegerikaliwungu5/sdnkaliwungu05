@@ -65,6 +65,10 @@ export async function POST(req: Request) {
     const dup = await db.subject.findUnique({ where: { name_academicYear: { name, academicYear } } })
     if (dup) {
       const already = classId && (await subjectsForClass(classId, academicYear)).some((s) => s.id === dup.id)
+      if (!classId && dup.levels === '') {
+        // pernah dikeluarkan dari template / dibuat guru → masukkan ke template
+        return ok(await db.subject.update({ where: { id: dup.id }, data: { levels: null } }), 201)
+      }
       if (!classId || already) return bad(`Mata pelajaran "${name}" sudah ada`, 409)
       await setClassSubject(classId, dup.id, true) // pakai mapel yang ada untuk kelas ini
       return ok(dup, 201)
