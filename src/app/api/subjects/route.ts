@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, asString } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, asString, asInt, classAccessError } from '@/lib/api-helpers'
+import { parseLevels, setClassSubject, subjectsForClass } from '@/lib/class-subjects'
 
 /**
  * GET /api/subjects?year= — mata pelajaran suatu tahun pelajaran
@@ -12,10 +13,17 @@ export async function GET(req: Request) {
     const school = await db.school.findUnique({ where: { id: 'school' }, select: { academicYear: true } })
     const academicYear = yearParam && /^\d{4}\/\d{4}$/.test(yearParam) ? yearParam : school?.academicYear ?? '2025/2026'
 
+    const classId = asInt(url.searchParams.get('classId'))
+    const inClass = classId ? (await subjectsForClass(classId, academicYear)).map((s) => s.id) : null
+
     const subjects = await db.subject.findMany({
-      where: { academicYear },
+      where: { academicYear, ...(inClass ? { id: { in: inClass } } : {}) },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
-      include: { _count: { select: { objectives: true, gradeRecords: true, subjectGrades: true } } },
+      include: {
+        _count: {
+          select: { objectives: classId ? { where: { classId } } : true, gradeRecords: true, subjectGrades: true },
+        },
+      },
     })
     return ok(
       subjects.map((s) => ({
@@ -24,6 +32,7 @@ export async function GET(req: Request) {
         category: s.category,
         academicYear: s.academicYear,
         order: s.order,
+        levels: parseLevels(s.levels),
         tpCount: s._count.objectives,
         gradeCount: s._count.gradeRecords,
         sgCount: s._count.subjectGrades,
@@ -46,8 +55,20 @@ export async function POST(req: Request) {
     const academicYear =
       typeof b.year === 'string' && /^\d{4}\/\d{4}$/.test(b.year) ? b.year : school?.academicYear ?? '2025/2026'
 
+    const classId = asInt(b.classId)
+    if (classId) {
+      const err = await classAccessError(req, classId)
+      if (err) return bad(err, 403)
+      if (!(await db.classroom.findUnique({ where: { id: classId } }))) return bad('Kelas tidak ditemukan', 404)
+    }
+
     const dup = await db.subject.findUnique({ where: { name_academicYear: { name, academicYear } } })
-    if (dup) return bad(`Mata pelajaran "${name}" sudah ada di TA ${academicYear}`, 409)
+    if (dup) {
+      const already = classId && (await subjectsForClass(classId, academicYear)).some((s) => s.id === dup.id)
+      if (!classId || already) return bad(`Mata pelajaran "${name}" sudah ada`, 409)
+      await setClassSubject(classId, dup.id, true) // pakai mapel yang ada untuk kelas ini
+      return ok(dup, 201)
+    }
 
     const category = b.category === 'mulok' ? 'mulok' : 'wajib'
 
@@ -56,7 +77,11 @@ export async function POST(req: Request) {
       orderBy: { order: 'desc' },
       select: { order: true },
     })
-    const subject = await db.subject.create({ data: { name, academicYear, category, order: (last?.order ?? -1) + 1 } })
+    // dibuat dari sebuah kelas → hanya untuk kelas itu; dari Buku Induk → default semua tingkat
+    const subject = await db.subject.create({
+      data: { name, academicYear, category, order: (last?.order ?? -1) + 1, levels: classId ? '' : null },
+    })
+    if (classId) await setClassSubject(classId, subject.id, true)
     return ok(subject, 201)
   } catch (e) {
     return handleDbError(e)

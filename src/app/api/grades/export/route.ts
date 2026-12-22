@@ -25,7 +25,7 @@ export async function GET(req: Request) {
       db.classroom.findUnique({ where: { id: classId } }),
       db.subject.findUnique({
         where: { id: subjectId },
-        include: { objectives: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+        include: { objectives: { where: { classId }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
       }),
     ])
     if (!classroom) return bad('Kelas tidak ditemukan', 404)

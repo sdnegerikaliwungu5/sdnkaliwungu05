@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, asString, asInt, classAccessError } from '@/lib/api-helpers'
 
 /**
  * POST /api/tps — { subjectId, title } → tambah TP (tujuan pembelajaran) baru.
@@ -10,6 +10,10 @@ export async function POST(req: Request) {
     const b = await req.json()
     const subjectId = asInt(b.subjectId)
     const title = asString(b.title)
+    const classId = asInt(b.classId)
+    if (!classId) return bad('classId wajib diisi')
+    const err = await classAccessError(req, classId)
+    if (err) return bad(err, 403)
     if (!subjectId) return bad('subjectId wajib diisi')
     if (!title) return bad('Deskripsi TP wajib diisi')
     if (title.length > 200) return bad('Deskripsi TP terlalu panjang (maks. 200 karakter)')
@@ -18,12 +22,12 @@ export async function POST(req: Request) {
     if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
 
     const last = await db.learningObjective.findFirst({
-      where: { subjectId },
+      where: { subjectId, classId },
       orderBy: { order: 'desc' },
       select: { order: true },
     })
     const tp = await db.learningObjective.create({
-      data: { subjectId, title, order: (last?.order ?? -1) + 1 },
+      data: { subjectId, classId, title, order: (last?.order ?? -1) + 1 },
     })
     return ok(tp)
   } catch (e) {

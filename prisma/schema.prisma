@@ -180,7 +180,9 @@ model Subject {
   category   String   @default("wajib") // wajib | mulok (Muatan Lokal)
   academicYear String @default("2025/2026")
   order      Int      @default(0)
+  levels     String?  // tingkat default, cth "1,2"; null = semua tingkat, "" = tidak ada
   createdAt  DateTime @default(now())
+  classSettings ClassSubject[]
   objectives LearningObjective[]
   subjectGrades SubjectGrade[]
   gradeRecords GradeRecord[]
@@ -194,9 +196,20 @@ model LearningObjective {
   subjectId Int
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   title     String
+  classId   Int?     // rombel pemilik TP
   order     Int      @default(0)
   createdAt DateTime @default(now())
   scores    TpScore[]
+}
+
+/** Pengecualian mapel per rombel: active=true ditambahkan, false dilepas */
+model ClassSubject {
+  classId   Int
+  subjectId Int
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  active    Boolean
+
+  @@id([classId, subjectId])
 }
 
 /** Nilai sumatif siswa per TP (kolom bertambah tiap TP baru) */

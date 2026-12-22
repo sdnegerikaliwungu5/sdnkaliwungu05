@@ -243,8 +243,7 @@ export function GradesWorkspace() {
     queryKey: ['school'],
     queryFn: () => apiGet<SchoolSettings>('/settings'),
   })
-  const subjectsQ = useQuery({ queryKey: ['subjects'], queryFn: () => apiGet<SubjectItem[]>('/subjects') })
-  const weightsQ = useQuery({
+    const weightsQ = useQuery({
     queryKey: ['rapor-config'],
     queryFn: () => apiGet<RaporWeights>('/report-cards/config'),
   })
@@ -254,6 +253,11 @@ export function GradesWorkspace() {
   const academicYear = settingsQ.data?.academicYear ?? '2025/2026'
 
   const effectiveClassId = classId || (classesQ.data?.length ? String(classesQ.data[0].id) : '')
+  const subjectsQ = useQuery({
+    queryKey: ['subjects', effectiveClassId],
+    queryFn: () => apiGet<SubjectItem[]>(`/subjects${qs({ classId: effectiveClassId })}`),
+    enabled: !!effectiveClassId,
+  })
   const effectiveSubjectId =
     subjectId && subjectsQ.data?.some((s) => String(s.id) === subjectId)
       ? subjectId
@@ -511,7 +515,7 @@ export function GradesWorkspace() {
     mutationFn: (payload: { title: string; tpId?: number }) =>
       payload.tpId
         ? apiPatch<TpItem>(`/tps/${payload.tpId}`, { title: payload.title })
-        : apiPost<TpItem>('/tps', { subjectId: Number(effectiveSubjectId), title: payload.title }),
+        : apiPost<TpItem>('/tps', { classId: Number(effectiveClassId), subjectId: Number(effectiveSubjectId), title: payload.title }),
     onSuccess: (tp, vars) => {
       toast.success(
         vars.tpId ? `TP ${tp.order + 1} diperbarui` : `TP ${tp.order + 1} ditambahkan — kolom nilai baru siap diisi`
@@ -534,9 +538,9 @@ export function GradesWorkspace() {
 
   const deleteSubjectMutation = useMutation({
     mutationFn: (subjectIdToDelete: number) =>
-      apiDelete<{ deleted: { tp: number; nilai: number } }>(`/subjects/${subjectIdToDelete}`),
+      apiDelete<{ deleted: { tp: number; nilai: number } }>(`/subjects/${subjectIdToDelete}?classId=${effectiveClassId}`),
     onSuccess: (_res, subjectIdToDelete) => {
-      toast.success('Mata pelajaran dihapus')
+      toast.success('Mata pelajaran dilepas dari kelas ini')
       setDeleteDialog(null)
       if (String(subjectIdToDelete) === effectiveSubjectId) setSubjectId('')
       invalidateAll()
@@ -1085,6 +1089,7 @@ export function GradesWorkspace() {
 
       {/* Dialogs */}
       <ManageSubjectsDialog
+        classId={Number(effectiveClassId)}
         open={manageOpen}
         onOpenChange={setManageOpen}
         subjects={subjectsQ.data ?? []}
@@ -1107,12 +1112,12 @@ export function GradesWorkspace() {
       <ConfirmDialog
         open={!!deleteDialog}
         onOpenChange={(v) => !v && setDeleteDialog(null)}
-        title={deleteDialog?.kind === 'tp' ? `Hapus TP ${deleteDialog.tp.order + 1}?` : `Hapus mapel ${deleteDialog?.kind === 'subject' ? deleteDialog.subject.name : ''}?`}
+        title={deleteDialog?.kind === 'tp' ? `Hapus TP ${deleteDialog.tp.order + 1}?` : `Lepas mapel ${deleteDialog?.kind === 'subject' ? deleteDialog.subject.name : ''} dari kelas ini?`}
         desc={
           deleteDialog?.kind === 'tp'
             ? `"${deleteDialog.tp.title}" — ${deleteDialog.nilai} nilai sumatif pada kolom ini juga akan terhapus. Tindakan tidak bisa dibatalkan.`
             : deleteDialog?.kind === 'subject'
-              ? `Menghapus ${deleteDialog.subject.name} juga menghapus ${deleteDialog.tp} TP dan seluruh nilainya (ASTS/ASAS & sumatif). Tindakan tidak bisa dibatalkan.`
+              ? `${deleteDialog.subject.name} dilepas dari kelas ini saja. TP dan nilai tetap tersimpan dan muncul lagi bila mapel ditambahkan kembali.`
               : ''
         }
         confirmLabel="Ya, hapus"
@@ -1311,6 +1316,7 @@ function ScoreInput({
 
 /** Dialog kelola mata pelajaran (tambah / ganti nama / hapus) */
 function ManageSubjectsDialog({
+  classId,
   open,
   onOpenChange,
   subjects,
@@ -1319,6 +1325,7 @@ function ManageSubjectsDialog({
   activeSubjectId,
   onRequestDelete,
 }: {
+  classId: number
   open: boolean
   onOpenChange: (v: boolean) => void
   subjects: SubjectItem[]
@@ -1351,7 +1358,7 @@ function ManageSubjectsDialog({
     }
     setBusy(true)
     try {
-      const created = await apiPost<SubjectItem>('/subjects', { name, category: newCategory })
+      const created = await apiPost<SubjectItem>('/subjects', { name, category: newCategory, classId })
       toast.success(`Mapel "${created.name}" ditambahkan`)
       setNewName('')
       // tunggu daftar mapel ter-refresh agar mapel baru langsung terpilih tanpa fallback ke mapel pertama
@@ -1391,7 +1398,7 @@ function ManageSubjectsDialog({
         <DialogHeader className="text-left">
           <DialogTitle className="text-base">Kelola Mata Pelajaran</DialogTitle>
           <DialogDescription>
-            Mata pelajaran dipakai di modul Nilai dan Rapor. Menghapus mapel juga menghapus semua TP dan nilainya.
+            Daftar ini khusus kelas yang dipilih. Melepas mapel tidak menghapus TP dan nilai. Ganti nama berlaku untuk semua kelas. Mapel default diatur di Buku Induk.
           </DialogDescription>
         </DialogHeader>
 

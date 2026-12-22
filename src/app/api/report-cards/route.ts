@@ -10,6 +10,7 @@ import {
   finalGrade,
   semesterRange,
 } from '@/lib/grade-math'
+import { subjectsForClass } from '@/lib/class-subjects'
 
 /**
  * GET /api/report-cards?classId=N&semester=1&year=2025/2026&period=tengah|akhir
@@ -51,13 +52,9 @@ export async function GET(req: Request) {
 
     const [subjects, tps, tpScores, subjectGrades, attendance, school, raporConfig, notes, progress] =
       await Promise.all([
-        db.subject.findMany({
-          where: { academicYear },
-          orderBy: [{ order: 'asc' }, { id: 'asc' }],
-          select: { id: true, name: true, category: true },
-        }),
+        subjectsForClass(classId, academicYear),
         db.learningObjective.findMany({
-          where: { subject: { academicYear } },
+          where: { classId, subject: { academicYear } },
           orderBy: [{ order: 'asc' }, { id: 'asc' }],
           select: { id: true, subjectId: true, title: true },
         }),

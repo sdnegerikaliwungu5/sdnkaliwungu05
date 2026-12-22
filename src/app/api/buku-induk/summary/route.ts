@@ -1,3 +1,4 @@
+import { parseLevels } from '@/lib/class-subjects'
 import { db } from '@/lib/db'
 import { ok, handleDbError } from '@/lib/api-helpers'
 
@@ -55,6 +56,7 @@ export async function GET() {
         id: s.id,
         name: s.name,
         order: s.order,
+        levels: parseLevels(s.levels),
         tpCount: s._count.objectives,
         gradeCount: s._count.gradeRecords,
       })),

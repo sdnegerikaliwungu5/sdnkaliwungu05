@@ -155,7 +155,7 @@ export async function POST(req: Request) {
               select: { order: true },
             })
             subject = await db.subject.create({
-              data: { name: subjectKey, academicYear, order: (last?.order ?? -1) + 1 },
+              data: { name: subjectKey, levels: '', academicYear, order: (last?.order ?? -1) + 1 },
             })
             subjectMap.set(subjectKey.toLowerCase(), subject)
           }

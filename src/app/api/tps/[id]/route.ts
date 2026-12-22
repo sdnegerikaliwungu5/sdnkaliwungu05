@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, parseId, asString, asInt } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, parseId, asString, asInt, classAccessError } from '@/lib/api-helpers'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -10,6 +10,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const id = parseId((await params).id)
     if (!id) return bad('ID tidak valid')
+    const owner = await db.learningObjective.findUnique({ where: { id }, select: { classId: true } })
+    const err = await classAccessError(req, owner?.classId ?? 0)
+    if (err) return bad(err, 403)
     const b = await req.json()
 
     const data: Record<string, unknown> = {}
@@ -33,13 +36,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
 /**
  * DELETE /api/tps/[id] → hapus TP beserta seluruh nilai sumatifnya (cascade).
  */
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const id = parseId((await params).id)
     if (!id) return bad('ID tidak valid')
 
     const tp = await db.learningObjective.findUnique({ where: { id }, include: { _count: { select: { scores: true } } } })
     if (!tp) return bad('TP tidak ditemukan', 404)
+
+    const err = await classAccessError(req, tp.classId ?? 0)
+    if (err) return bad(err, 403)
 
     await db.learningObjective.delete({ where: { id } })
     return ok({ success: true, deleted: { nilai: tp._count.scores } })
