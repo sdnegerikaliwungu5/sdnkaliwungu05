@@ -55,6 +55,7 @@ export async function GET() {
       subjects: subjects.map((s) => ({
         id: s.id,
         name: s.name,
+        category: s.category,
         order: s.order,
         levels: parseLevels(s.levels),
         tpCount: s._count.objectives,

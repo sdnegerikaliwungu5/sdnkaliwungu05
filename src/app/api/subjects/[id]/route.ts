@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, parseId, asString, asInt, classAccessError } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, parseId, asString, asInt, classAccessError, requireUser } from '@/lib/api-helpers'
 import { setClassSubject } from '@/lib/class-subjects'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -9,6 +9,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const id = parseId((await params).id)
     if (!id) return bad('ID tidak valid')
+    // nama, kelompok, dan kelas default hanya diatur dari Buku Induk, bukan oleh guru
+    if ((await requireUser(req))?.role === 'guru') {
+      return bad('Nama mata pelajaran hanya dapat diubah dari Buku Induk', 403)
+    }
     const b = await req.json()
 
     // default tingkat (diatur di Buku Induk)
