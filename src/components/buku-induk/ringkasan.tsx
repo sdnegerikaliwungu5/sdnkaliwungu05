@@ -33,7 +33,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { OrderButtons, swapIds } from '@/components/shared/order-buttons'
+import { OrderNumber } from '@/components/shared/order-number'
 
 interface SummaryResponse {
   academicYear: string
@@ -76,7 +76,7 @@ export function RingkasanView({
 
   /* ---- kelola mapel ---- */
   const { openWorkspace } = useAuthUI()
-  const [newSubject, setNewSubject] = useState('')
+  const [addForm, setAddForm] = useState<{ name: string; category: string; number: string } | null>(null)
   const [addingSubject, setAddingSubject] = useState(false)
   const [editSubject, setEditSubject] = useState<SummaryResponse['subjects'][number] | null>(null)
   const [editName, setEditName] = useState('')
@@ -92,16 +92,22 @@ export function RingkasanView({
   }
 
   async function handleAddSubject() {
-    const name = newSubject.trim()
+    if (!addForm) return
+    const name = addForm.name.trim()
+    const number = Number(addForm.number)
     if (!name) {
       toast.error('Nama mata pelajaran wajib diisi')
       return
     }
+    if (!Number.isInteger(number) || number < 1 || number > 999) {
+      toast.error('Nomor urut harus 1–999')
+      return
+    }
     setAddingSubject(true)
     try {
-      await apiPost('/subjects', { name })
+      await apiPost('/subjects', { name, category: addForm.category, number })
       toast.success('Mata pelajaran ditambahkan', { description: `${name} — TA ${data?.academicYear}` })
-      setNewSubject('')
+      setAddForm(null)
       invalidateSubjects()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal menambah mapel')
@@ -111,11 +117,10 @@ export function RingkasanView({
   }
 
   const [ordering, setOrdering] = useState(false)
-  async function moveSubject(from: number, to: number) {
-    if (!data) return
+  async function setNumber(id: number, number: number) {
     setOrdering(true)
     try {
-      await apiPost('/subjects/reorder', { ids: swapIds(data.subjects, from, to) })
+      await apiPost('/subjects/reorder', { id, number })
       await queryClient.invalidateQueries({ queryKey: ['buku-summary'] })
       invalidateSubjects()
       queryClient.invalidateQueries({ queryKey: ['student-detail'] })
@@ -284,35 +289,27 @@ export function RingkasanView({
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
               <BookOpen className="h-4 w-4 text-green-600" /> Mata Pelajaran
             </h2>
-            <p className="text-xs text-muted-foreground">berlaku untuk TA {data.academicYear} — atur urutan dengan tombol ▲▼</p>
+            <p className="text-xs text-muted-foreground">berlaku untuk TA {data.academicYear} — ketik nomor untuk mengatur urutan</p>
           </div>
 
-          <div className="mb-3 flex gap-2">
-            <Input
-              value={newSubject}
-              onChange={(e) => setNewSubject(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddSubject()}
-              placeholder="cth. Pendidikan Pancasila"
-              className="h-9 rounded-xl bg-background"
-            />
-            <Button
-              size="sm"
-              onClick={handleAddSubject}
-              disabled={addingSubject}
-              className="h-9 shrink-0 gap-1 rounded-xl bg-green-600 text-white shadow-sm hover:bg-green-700"
-            >
-              {addingSubject ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              Tambah
-            </Button>
-          </div>
+          <Button
+            size="sm"
+            onClick={() =>
+              setAddForm({ name: '', category: 'wajib', number: String(Math.max(0, ...data.subjects.map((s) => s.order)) + 1) })
+            }
+            className="mb-3 h-9 w-full gap-1 rounded-xl bg-green-600 text-white shadow-sm hover:bg-green-700"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Mata Pelajaran
+          </Button>
 
           <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-            {data.subjects.map((s, i) => (
+            {data.subjects.map((s) => (
               <li
                 key={s.id}
                 className="group flex items-center gap-2.5 rounded-xl border border-border/60 bg-background/60 px-3 py-2"
               >
-                <OrderButtons label={s.name} index={i} total={data.subjects.length} disabled={ordering} onMove={moveSubject} />
+                <OrderNumber label={s.name} value={s.order} disabled={ordering} onCommit={(n) => setNumber(s.id, n)} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-800">{s.name}</p>
                   <p className="text-[11px] text-muted-foreground">
@@ -389,6 +386,70 @@ export function RingkasanView({
           </Button>
         </div>
       </motion.div>
+
+      {/* Dialog tambah mapel */}
+      <Dialog open={!!addForm} onOpenChange={(v) => !v && setAddForm(null)}>
+        <DialogContent aria-describedby={undefined} className="max-w-sm rounded-2xl">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-base">Tambah Mata Pelajaran</DialogTitle>
+          </DialogHeader>
+          {addForm && (
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleAddSubject()
+              }}
+            >
+              <label className="block text-xs font-semibold text-slate-600">
+                Nama mata pelajaran
+                <Input
+                  autoFocus
+                  maxLength={80}
+                  value={addForm.name}
+                  onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
+                  placeholder="cth. Pendidikan Pancasila"
+                  className="mt-1 h-10 rounded-xl"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-600">
+                Kelompok
+                <select
+                  value={addForm.category}
+                  onChange={(e) => setAddForm({ ...addForm, category: e.target.value })}
+                  className="mt-1 block h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal"
+                >
+                  <option value="wajib">Mata Pelajaran Wajib</option>
+                  <option value="mulok">Muatan Lokal</option>
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-slate-600">
+                Nomor urut
+                <Input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={addForm.number}
+                  onChange={(e) => setAddForm({ ...addForm, number: e.target.value })}
+                  className="mt-1 h-10 rounded-xl"
+                />
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Bila nomor sudah dipakai, mapel lama pemilik nomor itu pindah ke urutan terakhir.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setAddForm(null)} className="h-9 rounded-xl">
+                  Batal
+                </Button>
+                <Button type="submit" disabled={addingSubject} className="h-9 gap-1.5 rounded-xl bg-green-600 hover:bg-green-700">
+                  {addingSubject && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Tambah
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog edit mapel */}
       <Dialog open={!!editSubject} onOpenChange={(v) => !v && setEditSubject(null)}>

@@ -2,6 +2,8 @@ import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, asInt, classAccessError } from '@/lib/api-helpers'
 import { parseLevels, setClassSubject, subjectsForClass } from '@/lib/class-subjects'
 import { tpInPeriod } from '@/lib/tp-period'
+import { setSchoolNumber } from '@/lib/school-order'
+import { numberItems } from '@/lib/subject-order'
 
 /**
  * GET /api/subjects?year= — mata pelajaran suatu tahun pelajaran
@@ -15,7 +17,8 @@ export async function GET(req: Request) {
     const academicYear = yearParam && /^\d{4}\/\d{4}$/.test(yearParam) ? yearParam : school?.academicYear ?? '2025/2026'
 
     const classId = asInt(url.searchParams.get('classId'))
-    const inClass = classId ? (await subjectsForClass(classId, academicYear)).map((s) => s.id) : null
+    const classList = classId ? await subjectsForClass(classId, academicYear) : null
+    const inClass = classList?.map((s) => s.id) ?? null
 
     const subjects = await db.subject.findMany({
       where: { academicYear, ...(inClass ? { id: { in: inClass } } : {}) },
@@ -28,8 +31,10 @@ export async function GET(req: Request) {
     })
     // ?classId= → pakai urutan mapel milik rombel tersebut
     if (inClass) subjects.sort((a, b) => inClass.indexOf(a.id) - inClass.indexOf(b.id))
+    const numbers = classList ? new Map(classList.map((s) => [s.id, s.no])) : numberItems(subjects)
     return ok(
       subjects.map((s) => ({
+        no: numbers.get(s.id),
         id: s.id,
         name: s.name,
         category: s.category,
@@ -46,7 +51,7 @@ export async function GET(req: Request) {
   }
 }
 
-/** POST /api/subjects — { name, year? } → tambah mapel (default TA berjalan) */
+/** POST /api/subjects — { name, category?, number?, year? } → tambah mapel (default TA berjalan) */
 export async function POST(req: Request) {
   try {
     const b = await req.json()
@@ -65,19 +70,23 @@ export async function POST(req: Request) {
       if (!(await db.classroom.findUnique({ where: { id: classId } }))) return bad('Kelas tidak ditemukan', 404)
     }
 
+    const category = b.category === 'mulok' ? 'mulok' : 'wajib'
+    const number = !classId ? asInt(b.number) : null
+    if (number !== null && (number < 1 || number > 999)) return bad('Nomor urut harus 1–999')
+
     const dup = await db.subject.findUnique({ where: { name_academicYear: { name, academicYear } } })
     if (dup) {
       const already = classId && (await subjectsForClass(classId, academicYear)).some((s) => s.id === dup.id)
       if (!classId && dup.levels === '') {
         // pernah dikeluarkan dari template / dibuat guru → masukkan ke template
-        return ok(await db.subject.update({ where: { id: dup.id }, data: { levels: null } }), 201)
+        await db.subject.update({ where: { id: dup.id }, data: { levels: null, category } })
+        if (number) await setSchoolNumber(academicYear, dup.id, number, true)
+        return ok(dup, 201)
       }
       if (!classId || already) return bad(`Mata pelajaran "${name}" sudah ada`, 409)
       await setClassSubject(classId, dup.id, true) // pakai mapel yang ada untuk kelas ini
       return ok(dup, 201)
     }
-
-    const category = b.category === 'mulok' ? 'mulok' : 'wajib'
 
     const last = await db.subject.findFirst({
       where: { academicYear },
@@ -86,9 +95,10 @@ export async function POST(req: Request) {
     })
     // dibuat dari sebuah kelas → hanya untuk kelas itu; dari Buku Induk → default semua tingkat
     const subject = await db.subject.create({
-      data: { name, academicYear, category, order: (last?.order ?? -1) + 1, levels: classId ? '' : null },
+      data: { name, academicYear, category, order: Math.max(0, last?.order ?? 0) + 1, levels: classId ? '' : null },
     })
     if (classId) await setClassSubject(classId, subject.id, true)
+    if (number) await setSchoolNumber(academicYear, subject.id, number, true)
     return ok(subject, 201)
   } catch (e) {
     return handleDbError(e)

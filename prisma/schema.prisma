@@ -439,7 +439,9 @@ model InventoryItem {
 
 model Letter {
   id         Int      @id @default(autoincrement())
-  number     String   @unique
+  number     String
+  sequence   Int?
+  numberTemplate String?
   title      String
   type       String // keterangan | izin | pemberitahuan | undangan | rekomendasi
   recipient  String

@@ -7,9 +7,10 @@ import { toast } from 'sonner'
 import { apiGet, apiPut } from '@/lib/api'
 import { useAuthUI } from '@/lib/auth-store'
 import { toISODate } from '@/lib/format'
-import { formatLetterNumber, LETTER_TOKENS } from '@/lib/letter-number'
+import { formatLetterNumber } from '@/lib/letter-number'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NumberTemplateInput } from '@/components/letters/number-template-input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 interface Settings {
@@ -64,19 +65,12 @@ export function NumberFormatButton() {
           <DialogHeader className="text-left">
             <DialogTitle className="text-base">Format Nomor Surat</DialogTitle>
             <DialogDescription>
-              Ketik bagian tetap apa adanya, lalu sisipkan bagian otomatis di posisi mana pun. {'{NOMOR}'} wajib satu kali.
+              Ketik bagian tetap apa adanya, klik posisi di teks, lalu sisipkan bagian otomatis. {'{NOMOR}'} wajib satu kali.
             </DialogDescription>
           </DialogHeader>
           {form && (
             <div className="space-y-3">
-              <Input aria-label="Format nomor" value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })} className="h-10 rounded-xl font-mono text-sm" />
-              <div className="flex flex-wrap gap-1.5">
-                {LETTER_TOKENS.map((t) => (
-                  <button key={t} type="button" onClick={() => setForm({ ...form, format: form.format + t })} className="rounded-lg bg-rose-50 px-2 py-1 font-mono text-xs text-rose-700 hover:bg-rose-100">
-                    + {t}
-                  </button>
-                ))}
-              </div>
+              <NumberTemplateInput value={form.format} onChange={(format) => setForm({ ...form, format })} />
               <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
                 <label>
                   Jumlah digit nomor

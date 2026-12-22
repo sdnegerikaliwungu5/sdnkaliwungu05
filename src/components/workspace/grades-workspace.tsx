@@ -60,12 +60,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { OrderButtons, swapIds } from '@/components/shared/order-buttons'
+import { OrderNumber } from '@/components/shared/order-number'
 import { ArsipNilaiView } from '@/components/grades/archive-view'
 
 /* ---------------- types & api ---------------- */
 
 interface SubjectItem {
+  no: number
   id: number
   name: string
   category?: string
@@ -1376,10 +1377,10 @@ function ManageSubjectsDialog({
     queryClient.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
-  async function handleMove(from: number, to: number) {
+  async function handleNumber(id: number, number: number) {
     setBusy(true)
     try {
-      await apiPost('/subjects/reorder', { classId, ids: swapIds(subjects, from, to) })
+      await apiPost('/subjects/reorder', { classId, id, number })
       await refreshSubjects()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal mengubah urutan')
@@ -1416,7 +1417,7 @@ function ManageSubjectsDialog({
         <DialogHeader className="text-left">
           <DialogTitle className="text-base">Kelola Mata Pelajaran</DialogTitle>
           <DialogDescription>
-            Daftar dan urutan ini khusus kelas yang dipilih (atur dengan ▲▼). Melepas mapel tidak menghapus TP dan nilai. Ganti nama dan mapel default diatur di Buku Induk.
+            Daftar dan urutan ini khusus kelas yang dipilih (ketik nomor urutnya; pemilik lama nomor itu pindah ke urutan terakhir). Melepas mapel tidak menghapus TP dan nilai. Ganti nama dan mapel default diatur di Buku Induk.
           </DialogDescription>
         </DialogHeader>
 
@@ -1426,7 +1427,7 @@ function ManageSubjectsDialog({
               Belum ada mata pelajaran — tambahkan di bawah.
             </p>
           )}
-          {subjects.map((s, i) => (
+          {subjects.map((s) => (
             <div
               key={s.id}
               className={cn(
@@ -1434,7 +1435,7 @@ function ManageSubjectsDialog({
                 s.id === activeSubjectId ? 'border-green-300 bg-green-50/50' : 'border-border/80 bg-card hover:bg-muted/40'
               )}
             >
-                  <OrderButtons label={s.name} index={i} total={subjects.length} disabled={busy} onMove={handleMove} />
+                  <OrderNumber label={s.name} value={s.no} disabled={busy} onCommit={(n) => handleNumber(s.id, n)} />
                   <button
                     type="button"
                     className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-700"
