@@ -45,8 +45,8 @@ interface YearsResponse {
 }
 
 const SORT_OPTIONS = [
-  { value: 'nis-asc', label: 'NIS Terkecil' },
   { value: 'nis-desc', label: 'NIS Terbesar' },
+  { value: 'nis-asc', label: 'NIS Terkecil' },
   { value: 'name-asc', label: 'Nama A–Z' },
   { value: 'name-desc', label: 'Nama Z–A' },
 ]
@@ -67,7 +67,7 @@ export function LulusView({
   const [q, setQ] = useState('')
   const debouncedQ = useDebounced(q)
   const [yearFilter, setYearFilter] = useState('all')
-  const [sort, setSort] = useState('nis-asc')
+  const [sort, setSort] = useState('nis-desc')
   const [page, setPage] = useState(1)
 
   const yearsQ = useQuery({ queryKey: ['student-years'], queryFn: () => apiGet<YearsResponse>('/students/years') })

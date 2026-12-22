@@ -436,7 +436,15 @@ export function SettingsWorkspace() {
           )}
 
           {/* ── Lanjut ke TA berikutnya (dipindah dari Buku Induk, konfirmasi ketik) ── */}
-          {!isGuru && <AdvanceYearSection />}
+          {!isGuru && (
+            <AdvanceYearSection
+              onAdvanced={async () => {
+                // segarkan form agar tombol Simpan tidak mengembalikan semester lama
+                const res = await settingsQ.refetch()
+                if (res.data) setYearForm(toYearForm(res.data))
+              }}
+            />
+          )}
 
           {/* ── Akun & hak akses (operator/admin) ── */}
           <UserAccountsSection />

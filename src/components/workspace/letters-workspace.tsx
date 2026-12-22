@@ -47,6 +47,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { NumberFormatButton } from '@/components/letters/number-format-dialog'
 
 /* ---------------- types & api ---------------- */
 
@@ -125,6 +126,7 @@ const EMPTY_FORM = {
   date: toISODate(),
   content: '',
   status: 'draft' as LetterStatus,
+  number: '', // kosong = otomatis
 }
 
 type LetterForm = typeof EMPTY_FORM
@@ -238,6 +240,7 @@ export function LettersWorkspace() {
       date: l.date ? l.date.slice(0, 10) : toISODate(),
       content: l.content,
       status: l.status,
+      number: l.number,
     })
     setFormOpen(true)
   }
@@ -252,12 +255,13 @@ export function LettersWorkspace() {
       if (editing) {
         await apiPatch(`/letters/${editing.id}`, form)
         toast.success('Surat diperbarui', { description: form.title })
-        if (detail?.id === editing.id) setDetail({ ...detail, ...form })
+        if (detail?.id === editing.id) setDetail({ ...detail, ...form, number: form.number.trim() || detail.number })
       } else {
         await apiPost('/letters', form)
         toast.success('Surat baru dibuat', { description: form.title })
       }
       setFormOpen(false)
+      queryClient.invalidateQueries({ queryKey: ['letter-format'] })
       queryClient.invalidateQueries({ queryKey: ['letters'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     } catch (e) {
@@ -293,6 +297,7 @@ export function LettersWorkspace() {
       toast.success('Surat dihapus', { description: confirmDelete.number })
       setConfirmDelete(null)
       setDetail(null)
+      queryClient.invalidateQueries({ queryKey: ['letter-format'] })
       queryClient.invalidateQueries({ queryKey: ['letters'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     } catch (e) {
@@ -307,6 +312,7 @@ export function LettersWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="letters" subtitle="Buat, kelola, dan cetak surat resmi sekolah">
+        <NumberFormatButton />
         <Button
           size="sm"
           onClick={openCreate}
@@ -597,9 +603,14 @@ export function LettersWorkspace() {
                 className="h-10 rounded-xl"
               />
             </Field>
-            <p className="flex items-end text-xs text-muted-foreground">
-              Nomor surat dibuat otomatis (cth. <span className="mx-1 font-mono">421.2/106/SDN3-2025</span>).
-            </p>
+            <Field label="Nomor Surat">
+              <Input
+                value={form.number}
+                onChange={(e) => setForm((f) => ({ ...f, number: e.target.value }))}
+                placeholder={editing ? '' : 'Otomatis sesuai format'}
+                className="h-10 rounded-xl font-mono text-sm"
+              />
+            </Field>
             <Field label="Isi Surat" className="sm:col-span-2">
               <Textarea
                 value={form.content}

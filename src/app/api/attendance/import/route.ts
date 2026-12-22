@@ -1,10 +1,11 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, studentAccessError } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, studentAccessError, asInt } from '@/lib/api-helpers'
 import { cellStr, normalizeAttendanceStatus } from '@/lib/import-normalize'
 
 /**
  * POST /api/attendance/import — import daftar hadir (sudah diparse dari Excel di klien).
- * Body: { records: [{ nis?, name?, date: 'YYYY-MM-DD', status }], holidays?: [{date, name}] }
+ * Body: { classId?, records: [{ nis?, name?, date: 'YYYY-MM-DD', status }], holidays?: [{date, name}] }
+ * classId = kelas yang tertulis di file; pencocokan nama didahulukan di kelas itu.
  *
  * Aturan:
  * - Siswa dicocokkan lewat NIS bila ada; jika kosong/tidak ketemu, dicocokkan lewat
@@ -84,7 +85,10 @@ export async function POST(req: Request) {
     }
 
     /* ---- cocokkan NIS / nama → siswa (ambang seluruh sekolah, case-insensitive) ---- */
-    const students = await db.student.findMany({ select: { id: true, nis: true, name: true } })
+    const classId = asInt(b?.classId)
+    const students = await db.student.findMany({ select: { id: true, nis: true, name: true, classId: true } })
+    // siswa kelas pada file didahulukan bila ada nama yang sama
+    students.sort((x, y) => Number(y.classId === classId) - Number(x.classId === classId))
     const idByNis = new Map<string, number>()
     const idByName = new Map<string, number>()
     for (const s of students) {

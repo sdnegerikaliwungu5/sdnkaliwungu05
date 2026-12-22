@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, asDateOrNull } from '@/lib/api-helpers'
+import { nextLetterNumber } from '@/lib/letter-sequence'
 
 /** GET /api/letters?q=&type=&status= */
 export async function GET(req: Request) {
@@ -31,10 +32,9 @@ export async function POST(req: Request) {
     const type = asString(b.type)
     if (!title || !recipient || !type) return bad('Judul, penerima, dan jenis surat wajib diisi')
 
-    // auto number: 421.2/XXX/SDN3-YYYY
-    const year = new Date().getFullYear()
-    const count = await db.letter.count()
-    const number = asString(b.number) ?? `421.2/${String(count + 101).padStart(3, '0')}/SDN3-${year}`
+    // nomor otomatis mengikuti format sekolah; boleh diisi manual
+    const date = asDateOrNull(b.date) ?? new Date().toISOString().slice(0, 10)
+    const number = asString(b.number) ?? (await nextLetterNumber(date))
 
     const letter = await db.letter.create({
       data: {
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
         recipient,
         content: asString(b.content) ?? '',
         status: asString(b.status) ?? 'draft',
-        date: asDateOrNull(b.date) ?? new Date().toISOString().slice(0, 10),
+        date,
       },
     })
     return ok(letter, 201)

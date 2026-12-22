@@ -55,6 +55,11 @@ model School {
   kopAddress    String? // alamat di bawah nama sekolah
   kopContact    String? // telp / email / website
   kopLogo       String? // data URL logo (default: logo Lahseko)
+  // Format nomor surat, cth. "421.2/{NOMOR}/SD/{ROMAWI}/{TAHUN}"; null = bawaan
+  letterFormat    String?
+  letterDigits    Int     @default(3) // lebar nomor urut (001)
+  letterStart     Int     @default(1) // nomor urut awal pada letterStartYear
+  letterStartYear Int?
   updatedAt     DateTime @updatedAt
 }
 
@@ -85,6 +90,7 @@ model Classroom {
   homeroomTeacherId Int?
   homeroomTeacher   Teacher? @relation(fields: [homeroomTeacherId], references: [id])
   students          Student[]
+  subjectOrder      String? // JSON id mapel: urutan khusus rombel di menu Nilai
 }
 
 model Student {
@@ -198,6 +204,7 @@ model LearningObjective {
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   title     String
   classId   Int?     // rombel pemilik TP
+  period    String?  // "2025/2026|1" — TP berlaku per semester
   order     Int      @default(0)
   createdAt DateTime @default(now())
   scores    TpScore[]
@@ -244,6 +251,23 @@ model SubjectGrade {
 
   @@unique([studentId, subjectId, semester, academicYear])
   @@index([subjectId])
+}
+
+/** Arsip Buku Daftar Nilai — salinan beku daftar nilai per semester, rombel, dan mapel */
+model ArsipNilai {
+  id           Int      @id @default(autoincrement())
+  academicYear String
+  semester     String
+  classId      Int
+  className    String
+  classLevel   Int
+  subjectName  String
+  order        Int      @default(0)
+  tps          String // JSON: judul TP
+  rows         String // JSON: baris nilai siswa
+  createdAt    DateTime @default(now())
+
+  @@unique([academicYear, semester, classId, subjectName])
 }
 
 // ---------- Buku Induk ----------

@@ -60,6 +60,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { OrderButtons, swapIds } from '@/components/shared/order-buttons'
+import { ArsipNilaiView } from '@/components/grades/archive-view'
 
 /* ---------------- types & api ---------------- */
 
@@ -194,6 +196,33 @@ function gradeBadgeClass(v: number | null): string {
 /* ---------------- workspace ---------------- */
 
 export function GradesWorkspace() {
+  const [view, setView] = useState<'nilai' | 'arsip'>('nilai')
+  return (
+    <div>
+      <nav aria-label="Bagian Nilai" className="no-print mb-4 flex gap-1.5 overflow-x-auto">
+        {([['nilai', 'Daftar Nilai'], ['arsip', 'Arsip Buku Daftar Nilai']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setView(key)}
+            className={cn(
+              'shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium',
+              view === key ? 'bg-green-600 text-white' : 'border border-border bg-card text-slate-600 hover:bg-muted'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {/* disembunyikan, bukan dilepas, agar draf nilai yang belum disimpan tidak hilang */}
+      <div className={cn(view !== 'nilai' && 'hidden')}>
+        <DaftarNilaiView />
+      </div>
+      {view === 'arsip' && <ArsipNilaiView />}
+    </div>
+  )
+}
+
+function DaftarNilaiView() {
   const queryClient = useQueryClient()
 
   const [classId, setClassId] = useState('')
@@ -1347,6 +1376,18 @@ function ManageSubjectsDialog({
     queryClient.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
+  async function handleMove(from: number, to: number) {
+    setBusy(true)
+    try {
+      await apiPost('/subjects/reorder', { classId, ids: swapIds(subjects, from, to) })
+      await refreshSubjects()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal mengubah urutan')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleAdd() {
     const name = newName.trim()
     if (!name) {
@@ -1375,7 +1416,7 @@ function ManageSubjectsDialog({
         <DialogHeader className="text-left">
           <DialogTitle className="text-base">Kelola Mata Pelajaran</DialogTitle>
           <DialogDescription>
-            Daftar ini khusus kelas yang dipilih. Melepas mapel tidak menghapus TP dan nilai. Ganti nama dan mapel default diatur di Buku Induk.
+            Daftar dan urutan ini khusus kelas yang dipilih (atur dengan ▲▼). Melepas mapel tidak menghapus TP dan nilai. Ganti nama dan mapel default diatur di Buku Induk.
           </DialogDescription>
         </DialogHeader>
 
@@ -1385,7 +1426,7 @@ function ManageSubjectsDialog({
               Belum ada mata pelajaran — tambahkan di bawah.
             </p>
           )}
-          {subjects.map((s) => (
+          {subjects.map((s, i) => (
             <div
               key={s.id}
               className={cn(
@@ -1393,7 +1434,7 @@ function ManageSubjectsDialog({
                 s.id === activeSubjectId ? 'border-green-300 bg-green-50/50' : 'border-border/80 bg-card hover:bg-muted/40'
               )}
             >
-                  <BookOpenCheck className="h-4 w-4 shrink-0 text-green-600" />
+                  <OrderButtons label={s.name} index={i} total={subjects.length} disabled={busy} onMove={handleMove} />
                   <button
                     type="button"
                     className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-700"

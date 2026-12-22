@@ -1104,7 +1104,12 @@ function ImportAbsensiView() {
     if (!file) return
     setParsing(true)
     try {
-      const result = await parseAttendanceImport(file, month)
+      const result = await parseAttendanceImport(file)
+      // kelas & bulan mengikuti isi file, bukan pilihan dropdown
+      const room = classesQ.data?.find((c) => c.name.toLowerCase() === result.className.toLowerCase())
+      if (!room) throw new Error(`Kelas "${result.className}" pada file tidak ada di daftar kelas Anda`)
+      setClassId(String(room.id))
+      setMonth(result.month)
       if (!result.rows.length && !result.holidays.length) {
         toast.info('Tidak ada isian absensi pada file', {
           description: 'Pastikan sel tanggal sudah diisi kode H/S/I/A.',
@@ -1113,7 +1118,7 @@ function ImportAbsensiView() {
         return
       }
       setParsed(result)
-      toast.success(`File terbaca: ${result.rows.length} siswa`, {
+      toast.success(`File Kelas ${room.name} · ${monthLabel(result.month)}: ${result.rows.length} siswa`, {
         description: `${result.rows.reduce((a, r) => a + Object.keys(r.cells).length, 0)} sel absensi terisi${
           result.holidays.length ? ` · ${result.holidays.length} hari libur terdeteksi` : ''
         }${result.invalid.length ? ` · ${result.invalid.length} sel tidak valid` : ''}.`,
@@ -1144,7 +1149,7 @@ function ImportAbsensiView() {
         savedHolidays: number
         errors: { nis: string; message: string }[]
         total: number
-      }>('/attendance/import', { records, holidays })
+      }>('/attendance/import', { classId: Number(effectiveClassId), records, holidays })
       if (res.saved > 0 || res.savedHolidays > 0) {
         toast.success(`Import daftar hadir berhasil: ${res.saved} sel absensi`, {
           description: [
@@ -1190,7 +1195,13 @@ function ImportAbsensiView() {
           <b className="mx-1 text-slate-700">A</b>(tanpa keterangan) hanya pada hari efektif.
         </p>
         <div className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <Select value={effectiveClassId || undefined} onValueChange={setClassId}>
+          <Select
+            value={effectiveClassId || undefined}
+            onValueChange={(v) => {
+              setClassId(v)
+              setParsed(null)
+            }}
+          >
             <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[170px]">
               <SelectValue placeholder="Pilih Kelas" />
             </SelectTrigger>
@@ -1275,6 +1286,12 @@ function ImportAbsensiView() {
           </p>
         </div>
       </div>
+
+      {parsed && (
+        <p className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5 text-sm font-semibold text-cyan-800">
+          Akan diimpor ke Kelas {parsed.className} · {monthLabel(parsed.month)} (sesuai isi file)
+        </p>
+      )}
 
       {/* Langkah 3: pratinjau & impor */}
       {parsed && (

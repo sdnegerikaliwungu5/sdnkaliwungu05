@@ -44,6 +44,9 @@ interface PreviewResponse {
 
 interface AdvanceResult extends PreviewResponse {
   success: boolean
+  mode: 'semester' | 'tahun'
+  sheets: number
+  grades: number
   promoted: number
   graduated: number
   subjectsCopied: number
@@ -63,7 +66,7 @@ function nameList(students: AdvanceStudent[]): string {
  * (kelas 6). Siswa tinggal kelas / tidak lulus / belum diputuskan tetap di
  * kelasnya — daftarnya ditampilkan sebagai konfirmasi sebelum eksekusi.
  */
-export function AdvanceYearSection() {
+export function AdvanceYearSection({ onAdvanced }: { onAdvanced?: () => void }) {
   const queryClient = useQueryClient()
   const previewQ = useQuery({
     queryKey: ['advance-preview'],
@@ -77,11 +80,14 @@ export function AdvanceYearSection() {
   const data = previewQ.data
 
   // muat ulang pratinjau tiap kali dialog dibuka agar daftar keputusan mutakhir
+  const { refetch } = previewQ
   useEffect(() => {
-    if (open) previewQ.refetch()
-  }, [open, previewQ])
+    if (open) refetch()
+  }, [open, refetch])
 
   const nextYear = data?.next ?? ''
+  const toSemester = data?.semester === '1'
+  const actionTitle = toSemester ? 'Lanjut ke Semester Berikutnya' : 'Lanjut ke Tahun Ajaran Berikutnya'
   const naikCount = data?.naik.length ?? 0
   const lulusCount = data?.lulus.length ?? 0
   const repeatCount = (data?.tinggal.length ?? 0) + (data?.tidakLulus.length ?? 0)
@@ -92,20 +98,36 @@ export function AdvanceYearSection() {
   async function handleAdvance() {
     setAdvancing(true)
     try {
-      const res = await apiPost<AdvanceResult>('/buku-induk/advance-year', { confirm: true })
+      const res = await apiPost<AdvanceResult>('/buku-induk/advance-year', {
+        confirm: true,
+        semester: data?.semester,
+        year: data?.current,
+      })
+      if (res.mode === 'semester') {
+        toast.success('Sekarang Semester 2', {
+          description: `${res.sheets} daftar nilai diarsipkan · ${res.grades} nilai rapor dikirim ke Buku Induk`,
+          duration: 10000,
+        })
+        setOpen(false)
+        setTyped('')
+        queryClient.invalidateQueries()
+        onAdvanced?.()
+        return
+      }
       const tinggalTxt = res.tinggal.length ? ` · tinggal kelas: ${nameList(res.tinggal)}` : ''
       const tlTxt = res.tidakLulus.length ? ` · tidak lulus: ${nameList(res.tidakLulus)}` : ''
       const belumTxt = res.belum.length ? ` · belum diputuskan: ${res.belum.length} siswa` : ''
       toast.success(`Tahun pelajaran baru: ${res.newYear}`, {
         description:
           `${res.promoted} siswa naik kelas · ${res.graduated} lulusan ${res.graduateYear} · ` +
-          `${res.subjectsCopied} mapel disalin` +
+          `${res.subjectsCopied} mapel disalin · ${res.sheets} daftar nilai diarsipkan` +
           `${tinggalTxt}${tlTxt}${belumTxt}`,
         duration: 10000,
       })
       setOpen(false)
       setTyped('')
       queryClient.invalidateQueries()
+      onAdvanced?.()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal melanjutkan tahun ajaran')
     } finally {
@@ -126,19 +148,21 @@ export function AdvanceYearSection() {
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-sm font-bold text-amber-900">
-            Lanjut ke Tahun Ajaran Berikutnya
+            {actionTitle}
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
               Khusus Operator
             </span>
           </h2>
           <p className="mt-0.5 text-xs leading-relaxed text-amber-800/80">
-            {data
+            {data && toSemester
+              ? `Semester 1 TA ${data.current} berjalan. Daftar nilai dipindahkan ke Arsip Buku Daftar Nilai dan nilai rapor dikirim ke Buku Induk.`
+              : data
               ? `Tahun pelajaran berjalan: TA ${data.current}. Hanya ${naikCount} siswa berkeputusan naik dan ${lulusCount} lulusan kelas 6 yang dipindahkan ke TA ${nextYear}${
                   repeatCount > 0 ? ` — ${repeatCount} siswa tinggal kelas / tidak lulus tetap di kelasnya` : ''
                 }${belumCount > 0 ? ` — ${belumCount} siswa belum ada keputusan` : ''}.`
               : 'Memuat ringkasan keputusan siswa…'}
           </p>
-          <p className="mt-1.5 text-[11px] text-amber-700/70">
+          <p className={cn('mt-1.5 text-[11px] text-amber-700/70', toSemester && 'hidden')}>
             Keputusan naik / lulus diatur lewat menu Rapor → Keputusan (semester genap). Aksi krusial —
             dilakukan sekali di akhir tahun ajaran, dengan konfirmasi ketik.
           </p>
@@ -149,7 +173,7 @@ export function AdvanceYearSection() {
           className="h-10 shrink-0 gap-1.5 rounded-xl bg-amber-600 text-white shadow-md shadow-amber-600/25 hover:bg-amber-700"
         >
           <CalendarClock className="h-4 w-4" />
-          Lanjutkan ke {nextYear || '…'}
+          {toSemester ? 'Lanjut ke Semester 2' : `Lanjutkan ke ${nextYear || '…'}`}
         </Button>
       </div>
 
@@ -164,12 +188,20 @@ export function AdvanceYearSection() {
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
                 <School className="h-4.5 w-4.5" />
               </span>
-              Lanjut ke TA {nextYear}?
+              {toSemester ? 'Lanjut ke Semester 2?' : `Lanjut ke TA ${nextYear}?`}
             </DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-3 text-sm">
                 <p>Tindakan berikut akan dijalankan sekaligus:</p>
                 <ul className="space-y-1.5">
+                  <li className="flex items-start gap-2">
+                    <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
+                    <span>
+                      Daftar nilai semester {data?.semester} disimpan ke <b>Arsip Buku Daftar Nilai</b>, dan nilai rapor
+                      serta rekap kehadiran dikirim ke <b>Buku Induk</b>. Pastikan nilai sudah lengkap.
+                    </span>
+                  </li>
+                  {!toSemester && (<>
                   <li className="flex items-start gap-2">
                     <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                     <span>
@@ -190,8 +222,10 @@ export function AdvanceYearSection() {
                       berubah menjadi <b>{nextYear}</b>, semester diatur ulang ke 1.
                     </span>
                   </li>
+                  </>)}
                 </ul>
 
+                {!toSemester && (<>
                 {/* Siswa yang TIDAK ikut naik — sesuai permintaan: konfirmasi eksplisit */}
                 {(data?.tinggal.length ?? 0) > 0 && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3">
@@ -250,6 +284,8 @@ export function AdvanceYearSection() {
                   tersimpan per tahun pelajaran.
                 </p>
 
+                </>)}
+
                 <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
                   <p className="flex items-start gap-1.5 text-xs font-semibold text-rose-700">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -281,7 +317,7 @@ export function AdvanceYearSection() {
               )}
             >
               {advancing && <Loader2 className="h-4 w-4 animate-spin" />}
-              {typedOk ? `Ya, Lanjutkan ke ${nextYear}` : 'Ketik LANJUTKAN dulu'}
+              {typedOk ? (toSemester ? 'Ya, Lanjut ke Semester 2' : `Ya, Lanjutkan ke ${nextYear}`) : 'Ketik LANJUTKAN dulu'}
             </Button>
           </div>
         </DialogContent>

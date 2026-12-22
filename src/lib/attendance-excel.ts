@@ -122,6 +122,7 @@ export interface BulananSheetInput {
   students: AttendanceExcelStudent[]
   school: ExcelSchoolInfo
   homeroom: ExcelHomeroomInfo | null
+  className: string // identitas kelas di file — dibaca saat import
 }
 
 function addBulananSheet(wb: ExcelJS.Workbook, input: BulananSheetInput, withMarks: boolean) {
@@ -162,6 +163,7 @@ function addBulananSheet(wb: ExcelJS.Workbook, input: BulananSheetInput, withMar
   title(1, 'DAFTAR HADIR MURID', 14)
   title(2, school.name, 12)
   title(3, `TAHUN AJARAN ${school.academicYear}`, 11, false)
+  title(4, `KELAS : ${input.className}`, 11)
   title(5, `BULAN ${MONTH_LABEL[m - 1]?.toUpperCase() ?? month} ${y}`, 12)
 
   /* kepala tabel */
@@ -365,6 +367,7 @@ function addPetunjukSheet(wb: ExcelJS.Workbook, className: string, month: string
     ['4', 'Nama siswa sudah terisi otomatis dari daftar kelas — jangan mengubah kolom NAMA SISWA dan L/P.'],
     ['5', 'Kolom S / I / H / JLH boleh dikosongkan — dihitung otomatis pada hasil export.'],
     ['6', 'Setelah selesai mengisi, simpan file lalu unggah di menu Absensi → Import Daftar Hadir.'],
+    ['7', 'Jangan mengubah baris KELAS dan BULAN di bagian atas — file otomatis masuk ke kelas & bulan tersebut saat di-import.'],
   ]
   lines.forEach(([a, b], i) => {
     const ca = ws.getCell(i + 1, 1)
@@ -381,7 +384,7 @@ function addPetunjukSheet(wb: ExcelJS.Workbook, className: string, month: string
 
 /** Template import: siswa terisi, kolom libur merah + keterangan, tanpa nilai. */
 export function buildTemplateWorkbook(
-  input: BulananSheetInput & { className: string }
+  input: BulananSheetInput
 ): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Lahseko'
@@ -392,7 +395,7 @@ export function buildTemplateWorkbook(
 
 /** Hasil export: 3 sheet (Bulanan + Persentase Bulanan + Persentase Semester). */
 export function buildExportWorkbook(
-  input: BulananSheetInput & { className: string },
+  input: BulananSheetInput,
   semester: {
     from: string
     to: string

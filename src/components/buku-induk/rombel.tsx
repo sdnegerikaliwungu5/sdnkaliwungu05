@@ -8,6 +8,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api'
 import { useAuthUI } from '@/lib/auth-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import type { BukuStudent } from '@/components/buku-induk/types'
 
 interface Room {
@@ -31,6 +32,7 @@ export function RombelView() {
   const [target, setTarget] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState<Room | null>(null)
 
   const roomsQ = useQuery({ queryKey: ['classes'], queryFn: () => apiGet<Room[]>('/classes') })
   const teachersQ = useQuery({
@@ -74,9 +76,10 @@ export function RombelView() {
     if (done) setForm(EMPTY)
   }
 
-  async function remove(r: Room) {
-    if (!window.confirm(`Hapus rombel ${r.name}?`)) return
-    if (await run(() => apiDelete(`/classes/${r.id}`), 'Rombel dihapus')) {
+  async function remove() {
+    if (!deleting) return
+    if (await run(() => apiDelete(`/classes/${deleting.id}`), 'Rombel dihapus')) {
+      setDeleting(null)
       setForm(EMPTY)
       setSource('none')
       setPicked([])
@@ -93,6 +96,20 @@ export function RombelView() {
 
   return (
     <div className="space-y-4">
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(v) => !v && setDeleting(null)}
+        title={`Hapus rombel ${deleting?.name ?? ''}?`}
+        desc={
+          deleting?.studentCount
+            ? `Data ${deleting.studentCount} siswa (biodata, nilai, kehadiran, tabungan) tidak dihapus. Mereka menjadi "belum punya kelas" dan bisa ditempatkan lagi lewat Atur Anggota Rombel. TP semester ini melekat pada rombel lama, jadi nilai berjalan tidak tampil di rombel baru.`
+            : 'Data siswa tidak dihapus.'
+        }
+        confirmLabel="Ya, hapus rombel"
+        loading={busy}
+        onConfirm={remove}
+      />
+
       {canEdit && (
         <form onSubmit={save} className={box}>
           <h3 className="mb-3 text-sm font-semibold">{form.id ? 'Ubah Rombel' : 'Tambah Rombel'}</h3>
@@ -132,7 +149,7 @@ export function RombelView() {
                 {canEdit && (
                   <>
                     <Button variant="ghost" size="sm" aria-label={`Ubah rombel ${r.name}`} onClick={() => setForm({ id: r.id, name: r.name, level: String(r.level), teacher: r.homeroomTeacher ? String(r.homeroomTeacher.id) : '' })}><Pencil className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="sm" aria-label={`Hapus rombel ${r.name}`} disabled={busy} onClick={() => remove(r)}><Trash2 className="h-4 w-4 text-rose-600" /></Button>
+                    <Button variant="ghost" size="sm" aria-label={`Hapus rombel ${r.name}`} disabled={busy} onClick={() => setDeleting(r)}><Trash2 className="h-4 w-4 text-rose-600" /></Button>
                   </>
                 )}
               </li>

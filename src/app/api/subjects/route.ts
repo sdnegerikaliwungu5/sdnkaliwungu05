@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, asInt, classAccessError } from '@/lib/api-helpers'
 import { parseLevels, setClassSubject, subjectsForClass } from '@/lib/class-subjects'
+import { tpInPeriod } from '@/lib/tp-period'
 
 /**
  * GET /api/subjects?year= — mata pelajaran suatu tahun pelajaran
@@ -10,7 +11,7 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url)
     const yearParam = url.searchParams.get('year')?.trim()
-    const school = await db.school.findUnique({ where: { id: 'school' }, select: { academicYear: true } })
+    const school = await db.school.findUnique({ where: { id: 'school' }, select: { academicYear: true, semester: true } })
     const academicYear = yearParam && /^\d{4}\/\d{4}$/.test(yearParam) ? yearParam : school?.academicYear ?? '2025/2026'
 
     const classId = asInt(url.searchParams.get('classId'))
@@ -21,10 +22,12 @@ export async function GET(req: Request) {
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
       include: {
         _count: {
-          select: { objectives: classId ? { where: { classId } } : true, gradeRecords: true, subjectGrades: true },
+          select: { objectives: { where: { ...(classId ? { classId } : {}), ...tpInPeriod(academicYear, school?.semester ?? '1') } }, gradeRecords: true, subjectGrades: true },
         },
       },
     })
+    // ?classId= → pakai urutan mapel milik rombel tersebut
+    if (inClass) subjects.sort((a, b) => inClass.indexOf(a.id) - inClass.indexOf(b.id))
     return ok(
       subjects.map((s) => ({
         id: s.id,

@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, asInt, classAccessError } from '@/lib/api-helpers'
+import { tpInPeriod, tpPeriod } from '@/lib/tp-period'
 
 /**
  * POST /api/tps — { subjectId, title } → tambah TP (tujuan pembelajaran) baru.
@@ -21,13 +22,16 @@ export async function POST(req: Request) {
     const subject = await db.subject.findUnique({ where: { id: subjectId } })
     if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
 
+    const school = await db.school.findUnique({ where: { id: 'school' } })
+    const year = school?.academicYear ?? '2025/2026'
+    const semester = school?.semester ?? '1'
     const last = await db.learningObjective.findFirst({
-      where: { subjectId, classId },
+      where: { subjectId, classId, ...tpInPeriod(year, semester) },
       orderBy: { order: 'desc' },
       select: { order: true },
     })
     const tp = await db.learningObjective.create({
-      data: { subjectId, classId, title, order: (last?.order ?? -1) + 1 },
+      data: { subjectId, classId, title, order: (last?.order ?? -1) + 1, period: tpPeriod(year, semester) },
     })
     return ok(tp)
   } catch (e) {
