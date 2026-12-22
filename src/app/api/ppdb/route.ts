@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { ppdbYearOf } from '@/lib/ppdb'
 import { ok, bad, handleDbError, asString, asDateOrNull } from '@/lib/api-helpers'
 
 /** GET /api/ppdb?q=&status= */
@@ -8,7 +9,14 @@ export async function GET(req: Request) {
     const q = url.searchParams.get('q')?.trim() ?? ''
     const status = url.searchParams.get('status') ?? ''
 
-    const where: Record<string, unknown> = {}
+    const school = await db.school.findUnique({ where: { id: 'school' } })
+    const activeYear = ppdbYearOf(school)
+    const yearParam = url.searchParams.get('year') ?? ''
+    const year = /^\d{4}\/\d{4}$/.test(yearParam) ? yearParam : activeYear
+    const used = await db.ppdbApplicant.findMany({ distinct: ['academicYear'], select: { academicYear: true } })
+    const years = [...new Set([activeYear, ...used.map((u) => u.academicYear).filter((y): y is string => !!y)])].sort().reverse()
+
+    const where: Record<string, unknown> = { academicYear: year }
     if (q) {
       where.OR = [{ fullName: { contains: q } }, { regNumber: { contains: q } }, { parentName: { contains: q } }]
     }
@@ -21,7 +29,7 @@ export async function GET(req: Request) {
       menunggu: applicants.filter((a) => a.status === 'Menunggu').length,
       ditolak: applicants.filter((a) => a.status === 'Ditolak').length,
     }
-    return ok({ data: applicants, summary })
+    return ok({ data: applicants, summary, year, years })
   } catch (e) {
     return handleDbError(e)
   }
@@ -35,11 +43,12 @@ export async function POST(req: Request) {
     if (!fullName || !gender) return bad('Nama lengkap dan jenis kelamin wajib diisi')
 
     const count = await db.ppdbApplicant.count()
-    const year = new Date().getFullYear() + 1
+    const academicYear = ppdbYearOf(await db.school.findUnique({ where: { id: 'school' } }))
     const applicant = await db.ppdbApplicant.create({
       data: {
-        regNumber: asString(b.regNumber) ?? `PPDB-${year}-${String(count + 1).padStart(3, '0')}`,
+        regNumber: asString(b.regNumber) ?? `PPDB-${academicYear.split('/')[0]}-${String(count + 1).padStart(3, '0')}`,
         fullName,
+        academicYear,
         nisn: asString(b.nisn) ?? null,
         birthPlace: asString(b.birthPlace) ?? null,
         birthDate: asDateOrNull(b.birthDate),

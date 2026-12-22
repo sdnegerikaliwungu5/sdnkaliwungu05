@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { ppdbYearOf } from '@/lib/ppdb'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +36,7 @@ export async function GET() {
         principal: school?.principal ?? null,
         academicYear: school?.academicYear ?? null,
         ppdbOpen: school?.ppdbOpen ?? false,
+        ppdbYear: ppdbYearOf(school),
         ppdbAnnounce: school?.ppdbAnnounce ?? null,
       },
       stats: { students, male, female: students - male, teachers, classes },

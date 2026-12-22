@@ -30,6 +30,7 @@ export interface SchoolSettings {
   semester: string
   ppdbOpen: boolean
   ppdbAnnounce: string | null
+  ppdbYear: string | null
   kopLine1: string | null
   kopLine2: string | null
   kopLine3: string | null

@@ -44,7 +44,7 @@ interface SummaryResponse {
   totalLulus: number
   totalMutasi: number
   classes: { id: number; name: string; level: number; homeroomTeacher: string | null; studentCount: number }[]
-  subjects: { id: number; name: string; levels: number[]; order: number; tpCount: number; gradeCount: number }[]
+  subjects: { id: number; name: string; category: string; levels: number[]; order: number; tpCount: number; gradeCount: number }[]
 }
 
 const stagger = {
@@ -79,6 +79,7 @@ export function RingkasanView({
   const [addingSubject, setAddingSubject] = useState(false)
   const [editSubject, setEditSubject] = useState<SummaryResponse['subjects'][number] | null>(null)
   const [editName, setEditName] = useState('')
+  const [editCategory, setEditCategory] = useState('wajib')
   const [deleteSubject, setDeleteSubject] = useState<SummaryResponse['subjects'][number] | null>(null)
   const [deletingSubject, setDeletingSubject] = useState(false)
 
@@ -126,7 +127,7 @@ export function RingkasanView({
       return
     }
     try {
-      await apiPatch(`/subjects/${editSubject.id}`, { name })
+      await apiPatch(`/subjects/${editSubject.id}`, { name, category: editCategory })
       toast.success('Mata pelajaran diperbarui', { description: `${editSubject.name} → ${name}` })
       setEditSubject(null)
       invalidateSubjects()
@@ -140,7 +141,7 @@ export function RingkasanView({
     setDeletingSubject(true)
     try {
       await apiDelete(`/subjects/${deleteSubject.id}`)
-      toast.success('Mata pelajaran dihapus', { description: deleteSubject.name })
+      toast.success('Dikeluarkan dari template', { description: deleteSubject.name })
       setDeleteSubject(null)
       invalidateSubjects()
     } catch (e) {
@@ -321,16 +322,17 @@ export function RingkasanView({
                   onClick={() => {
                     setEditSubject(s)
                     setEditName(s.name)
+                    setEditCategory(s.category)
                   }}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-muted hover:text-slate-700"
-                  title="Edit nama"
+                  title="Edit nama / kelompok"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
                 <button
                   onClick={() => setDeleteSubject(s)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                  title="Hapus mapel"
+                  title="Keluarkan dari template"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -384,6 +386,15 @@ export function RingkasanView({
             placeholder="Nama mata pelajaran"
             className="h-10 rounded-xl"
           />
+          <select
+            value={editCategory}
+            onChange={(e) => setEditCategory(e.target.value)}
+            aria-label="Kelompok mata pelajaran"
+            className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
+          >
+            <option value="wajib">Mata Pelajaran Wajib</option>
+            <option value="mulok">Muatan Lokal</option>
+          </select>
           <div className="mt-1 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setEditSubject(null)} className="h-9 rounded-xl">
               Batal
@@ -399,8 +410,9 @@ export function RingkasanView({
       <ConfirmDialog
         open={!!deleteSubject}
         onOpenChange={(v) => !v && setDeleteSubject(null)}
-        title={`Hapus mapel ${deleteSubject?.name ?? ''}?`}
-        desc={`Seluruh TP, nilai, dan ${deleteSubject?.gradeCount ?? 0} riwayat nilai buku induk yang terkait mapel ini akan ikut terhapus permanen. Tindakan ini tidak dapat dibatalkan.`}
+        title={`Keluarkan ${deleteSubject?.name ?? ''} dari template?`}
+        confirmLabel="Ya, keluarkan"
+        desc="Nilai dan TP yang sudah diinput tidak dihapus. Kelas yang sudah memakainya tetap punya mapel ini; melepasnya dilakukan lewat menu Nilai."
         loading={deletingSubject}
         onConfirm={handleDeleteSubject}
       />

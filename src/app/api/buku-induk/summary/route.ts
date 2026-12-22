@@ -52,9 +52,10 @@ export async function GET() {
         homeroomTeacher: c.homeroomTeacher?.name ?? null,
         studentCount: c._count.students,
       })),
-      subjects: subjects.map((s) => ({
+      subjects: subjects.filter((s) => s.levels !== '').map((s) => ({
         id: s.id,
         name: s.name,
+        category: s.category,
         order: s.order,
         levels: parseLevels(s.levels),
         tpCount: s._count.objectives,

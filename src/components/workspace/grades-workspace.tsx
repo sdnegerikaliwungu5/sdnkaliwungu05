@@ -1337,9 +1337,6 @@ function ManageSubjectsDialog({
   const queryClient = useQueryClient()
   const [newName, setNewName] = useState('')
   const [newCategory, setNewCategory] = useState<'wajib' | 'mulok'>('wajib')
-  const [renaming, setRenaming] = useState<SubjectItem | null>(null)
-  const [renameValue, setRenameValue] = useState('')
-  const [renameCategory, setRenameCategory] = useState<'wajib' | 'mulok'>('wajib')
   const [busy, setBusy] = useState(false)
 
   /** segarkan daftar mapel & data turunannya (nilai, rapor, dashboard) */
@@ -1372,33 +1369,13 @@ function ManageSubjectsDialog({
     }
   }
 
-  async function handleRename() {
-    if (!renaming) return
-    const name = renameValue.trim()
-    if (!name) {
-      toast.info('Nama tidak boleh kosong')
-      return
-    }
-    setBusy(true)
-    try {
-      await apiPatch(`/subjects/${renaming.id}`, { name, category: renameCategory })
-      toast.success('Nama mapel diperbarui')
-      setRenaming(null)
-      await refreshSubjects()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal mengubah nama')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <Dialog open={open} onOpenChange={(v) => !locked && onOpenChange(v)}>
       <DialogContent className="max-w-md rounded-2xl">
         <DialogHeader className="text-left">
           <DialogTitle className="text-base">Kelola Mata Pelajaran</DialogTitle>
           <DialogDescription>
-            Daftar ini khusus kelas yang dipilih. Melepas mapel tidak menghapus TP dan nilai. Ganti nama berlaku untuk semua kelas. Mapel default diatur di Buku Induk.
+            Daftar ini khusus kelas yang dipilih. Melepas mapel tidak menghapus TP dan nilai. Ganti nama dan mapel default diatur di Buku Induk.
           </DialogDescription>
         </DialogHeader>
 
@@ -1416,45 +1393,6 @@ function ManageSubjectsDialog({
                 s.id === activeSubjectId ? 'border-green-300 bg-green-50/50' : 'border-border/80 bg-card hover:bg-muted/40'
               )}
             >
-              {renaming?.id === s.id ? (
-                <>
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <Input
-                      autoFocus
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleRename()}
-                      className="h-9 rounded-lg text-sm"
-                      maxLength={80}
-                    />
-                    <Select
-                      value={renameCategory}
-                      onValueChange={(v: string) => setRenameCategory(v === 'mulok' ? 'mulok' : 'wajib')}
-                    >
-                      <SelectTrigger className="h-8 rounded-lg text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="wajib">Mata Pelajaran Wajib</SelectItem>
-                        <SelectItem value="mulok">Muatan Lokal</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Button size="sm" className="h-9 shrink-0 rounded-lg bg-green-600 hover:bg-green-700" onClick={handleRename} disabled={busy}>
-                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-9 shrink-0 rounded-lg"
-                    onClick={() => setRenaming(null)}
-                    disabled={busy}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </>
-              ) : (
-                <>
                   <BookOpenCheck className="h-4 w-4 shrink-0 text-green-600" />
                   <button
                     type="button"
@@ -1475,19 +1413,6 @@ function ManageSubjectsDialog({
                   </button>
                   <button
                     type="button"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-green-100 hover:text-green-700"
-                    onClick={() => {
-                      setRenaming(s)
-                      setRenameValue(s.name)
-                      setRenameCategory(s.category === 'mulok' ? 'mulok' : 'wajib')
-                    }}
-                    title="Ganti nama / kelompok"
-                    aria-label={`Ubah ${s.name}`}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-100 hover:text-red-600"
                     onClick={() => onRequestDelete(s, s.tpCount, 0)}
                     title="Hapus mapel"
@@ -1495,8 +1420,6 @@ function ManageSubjectsDialog({
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
-                </>
-              )}
             </div>
           ))}
         </div>

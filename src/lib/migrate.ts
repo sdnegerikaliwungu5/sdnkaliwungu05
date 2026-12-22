@@ -10,6 +10,10 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "Subject" ADD COLUMN "levels" TEXT',
     'ALTER TABLE "LearningObjective" ADD COLUMN "classId" INTEGER',
     'CREATE TABLE IF NOT EXISTS "ClassSubject" ("classId" INTEGER NOT NULL, "subjectId" INTEGER NOT NULL, "active" BOOLEAN NOT NULL, PRIMARY KEY ("classId", "subjectId"), FOREIGN KEY ("subjectId") REFERENCES "Subject" ("id") ON DELETE CASCADE ON UPDATE CASCADE)',
+    'ALTER TABLE "School" ADD COLUMN "ppdbYear" TEXT',
+    'ALTER TABLE "PpdbApplicant" ADD COLUMN "academicYear" TEXT',
+    // pendaftar lama: tahun diambil dari nomor pendaftaran (PPDB-2027-001 → 2027/2028)
+    `UPDATE "PpdbApplicant" SET "academicYear" = substr("regNumber", 6, 4) || '/' || (substr("regNumber", 6, 4) + 1) WHERE "academicYear" IS NULL AND "regNumber" GLOB 'PPDB-[0-9][0-9][0-9][0-9]-*'`,
     'CREATE TABLE IF NOT EXISTS "_Migrasi" ("id" TEXT NOT NULL PRIMARY KEY)',
   ]
   for (const sql of ddl) {

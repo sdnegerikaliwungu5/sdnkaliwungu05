@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { ppdbYearOf } from '@/lib/ppdb'
 
 export const dynamic = 'force-dynamic'
 
@@ -88,13 +89,15 @@ export async function POST(req: Request) {
     const previousSchool = clean(b.previousSchool, 100)
     const notes = clean(b.notes, 300)
 
+    const academicYear = ppdbYearOf(school)
+
     // --- batas penyalahgunaan (berbasis database, berlaku di semua server) ---
     const hourAgo = new Date(Date.now() - 3_600_000)
     const dayAgo = new Date(Date.now() - 86_400_000)
     const [lastHour, samePhone, duplicate] = await Promise.all([
       db.ppdbApplicant.count({ where: { createdAt: { gte: hourAgo } } }),
       db.ppdbApplicant.count({ where: { parentPhone: phone, createdAt: { gte: dayAgo } } }),
-      db.ppdbApplicant.count({ where: { fullName, birthDate } }),
+      db.ppdbApplicant.count({ where: { fullName, birthDate, academicYear } }),
     ])
     if (lastHour >= GLOBAL_LIMIT) return err('Pendaftaran sedang ramai. Coba lagi beberapa saat lagi.', 429)
     if (samePhone >= PHONE_LIMIT) return err('Nomor HP ini sudah dipakai mendaftar beberapa kali. Hubungi sekolah.', 429)
@@ -103,7 +106,7 @@ export async function POST(req: Request) {
     }
 
     // --- simpan (nomor pendaftaran dibuat server; ulangi bila bentrok) ---
-    const regYear = new Date().getFullYear() + 1
+    const regYear = academicYear.split('/')[0]
     const registeredAt = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10) // WIB
     let n = (await db.ppdbApplicant.count()) + 1
     for (let attempt = 0; attempt < 6; attempt++, n++) {
@@ -112,6 +115,7 @@ export async function POST(req: Request) {
         await db.ppdbApplicant.create({
           data: {
             regNumber,
+            academicYear,
             fullName,
             nisn,
             birthPlace,

@@ -36,6 +36,14 @@ export async function PATCH(req: Request) {
       data.kopLogo = logo ?? null
     }
 
+    if (typeof b.ppdbYear === 'string') {
+      const m = b.ppdbYear.trim().match(/^(\d{4})\/(\d{4})$/)
+      if (b.ppdbYear.trim() && (!m || Number(m[2]) !== Number(m[1]) + 1)) {
+        return bad('Tahun ajaran PPDB tidak valid (cth. 2027/2028)')
+      }
+      data.ppdbYear = b.ppdbYear.trim() || null
+    }
+
     if (data.name === '') return bad('Nama sekolah wajib diisi')
 
     const school = await db.school.update({ where: { id: 'school' }, data })
