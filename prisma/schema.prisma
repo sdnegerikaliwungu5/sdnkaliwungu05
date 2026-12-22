@@ -47,6 +47,7 @@ model School {
   semester      String   @default("1")
   ppdbOpen      Boolean  @default(true)
   ppdbAnnounce  String?
+  ppdbYear      String? // TA penerimaan PPDB; null = TA berjalan + 1
   // Kop surat resmi (dapat disesuaikan teks & logonya)
   kopLine1      String? // cth. PEMERINTAH KOTA BANDUNG
   kopLine2      String? // cth. DINAS PENDIDIKAN
@@ -441,6 +442,7 @@ model Announcement {
 model PpdbApplicant {
   id            Int      @id @default(autoincrement())
   regNumber     String   @unique
+  academicYear  String? // TA penerimaan yang didaftar
   fullName      String
   nisn          String?
   birthPlace    String?

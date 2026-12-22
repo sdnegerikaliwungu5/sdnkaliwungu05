@@ -32,6 +32,7 @@ interface PublicSummary {
     principal: string | null
     academicYear: string | null
     ppdbOpen: boolean
+    ppdbYear: string
     ppdbAnnounce: string | null
   }
   stats: { students: number; male: number; female: number; teachers: number; classes: number }
@@ -174,13 +175,13 @@ export function SchoolHomepage() {
               <div
                 className="stempel mx-auto flex h-44 w-44 shrink-0 flex-col items-center justify-center rounded-full border-[6px] border-double border-[var(--merah)] text-center text-[var(--merah)] mix-blend-multiply md:h-52 md:w-52"
                 role="img"
-                aria-label={`PPDB dibuka${data.school.academicYear ? `, tahun ajaran ${data.school.academicYear}` : ''}`}
+                aria-label={`PPDB dibuka${data.school.ppdbYear ? `, tahun ajaran ${data.school.ppdbYear}` : ''}`}
               >
                 <span className="titik mb-1 h-2.5 w-2.5 rounded-full bg-[var(--merah)]" aria-hidden="true" />
                 <span className="judul text-4xl font-extrabold leading-none md:text-5xl">PPDB</span>
                 <span className="judul text-xl font-bold leading-tight md:text-2xl">dibuka</span>
-                {data.school.academicYear && (
-                  <span className="mt-1.5 text-xs font-semibold md:text-sm">T.A. {data.school.academicYear}</span>
+                {data.school.ppdbYear && (
+                  <span className="mt-1.5 text-xs font-semibold md:text-sm">T.A. {data.school.ppdbYear}</span>
                 )}
               </div>
             )}

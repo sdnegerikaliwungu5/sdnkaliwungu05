@@ -1,3 +1,4 @@
+import { ppdbYearOf } from '@/lib/ppdb'
 import { subjectsForClass } from '@/lib/class-subjects'
 import { db } from '@/lib/db'
 import { ok, handleDbError } from '@/lib/api-helpers'
@@ -84,7 +85,7 @@ export async function GET() {
     }
 
     /* ---- ppdb ---- */
-    const ppdbCounts = await db.ppdbApplicant.groupBy({ by: ['status'], _count: true })
+    const ppdbCounts = await db.ppdbApplicant.groupBy({ by: ['status'], where: { academicYear: ppdbYearOf(school) }, _count: true })
     const ppdb = {
       open: school?.ppdbOpen ?? false,
       total: ppdbCounts.reduce((a, c) => a + c._count, 0),

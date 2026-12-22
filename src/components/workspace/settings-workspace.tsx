@@ -40,7 +40,7 @@ type ProfileForm = Pick<
   SchoolSettings,
   'name' | 'npsn' | 'address' | 'district' | 'city' | 'province' | 'phone' | 'email' | 'principal' | 'principalNip'
 >
-type YearForm = Pick<SchoolSettings, 'academicYear' | 'semester' | 'ppdbOpen' | 'ppdbAnnounce'>
+type YearForm = Pick<SchoolSettings, 'academicYear' | 'semester' | 'ppdbOpen' | 'ppdbAnnounce' | 'ppdbYear'>
 
 function toProfileForm(s: SchoolSettings): ProfileForm {
   return {
@@ -63,6 +63,7 @@ function toYearForm(s: SchoolSettings): YearForm {
     semester: s.semester,
     ppdbOpen: s.ppdbOpen,
     ppdbAnnounce: s.ppdbAnnounce ?? '',
+    ppdbYear: s.ppdbYear ?? '',
   }
 }
 
@@ -396,7 +397,16 @@ export function SettingsWorkspace() {
             </div>
 
             {yearForm.ppdbOpen && (
-              <div className="mt-4">
+              <div className="mt-4 space-y-4">
+                <Field label="Tahun Ajaran Penerimaan PPDB">
+                  <Input
+                    value={yearForm.ppdbYear ?? ''}
+                    onChange={(e) => setYearForm((f) => (f ? { ...f, ppdbYear: e.target.value } : f))}
+                    placeholder="cth. 2027/2028"
+                    className="h-10 rounded-xl"
+                  />
+                  <p className="text-xs text-muted-foreground">Kosongkan untuk memakai tahun sesudah tahun ajaran berjalan.</p>
+                </Field>
                 <Field label="Teks Pengumuman PPDB">
                   <Textarea
                     value={yearForm.ppdbAnnounce}

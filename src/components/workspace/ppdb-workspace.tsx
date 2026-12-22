@@ -71,6 +71,8 @@ interface Applicant {
 interface PpdbResponse {
   data: Applicant[]
   summary: { total: number; diterima: number; menunggu: number; ditolak: number }
+  year: string
+  years: string[]
 }
 
 interface SchoolInfo {
@@ -123,6 +125,7 @@ export function PpdbWorkspace() {
   const [q, setQ] = useState('')
   const debouncedQ = useDebounced(q)
   const [statusFilter, setStatusFilter] = useState('all')
+  const [yearFilter, setYearFilter] = useState('') // '' = tahun penerimaan yang aktif
 
   // ui state
   const [formOpen, setFormOpen] = useState(false)
@@ -135,8 +138,8 @@ export function PpdbWorkspace() {
   const [busyId, setBusyId] = useState<number | null>(null)
 
   const ppdbQ = useQuery({
-    queryKey: ['ppdb', debouncedQ],
-    queryFn: () => apiGet<PpdbResponse>(`/ppdb${qs({ q: debouncedQ })}`),
+    queryKey: ['ppdb', debouncedQ, yearFilter],
+    queryFn: () => apiGet<PpdbResponse>(`/ppdb${qs({ q: debouncedQ, year: yearFilter })}`),
     placeholderData: (prev) => prev,
   })
   const schoolQ = useQuery({
@@ -350,6 +353,18 @@ export function PpdbWorkspace() {
             </button>
           )}
         </div>
+        <select
+          value={yearFilter || ppdbQ.data?.year || ''}
+          onChange={(e) => setYearFilter(e.target.value)}
+          aria-label="Tahun ajaran penerimaan"
+          className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
+        >
+          {ppdbQ.data?.years.map((y) => (
+            <option key={y} value={y}>
+              PPDB {y}
+            </option>
+          ))}
+        </select>
         <Tabs value={statusFilter} onValueChange={setStatusFilter}>
           <TabsList className="h-10 w-full rounded-xl p-1 sm:w-auto">
             {STATUS_TABS.map((t) => (
