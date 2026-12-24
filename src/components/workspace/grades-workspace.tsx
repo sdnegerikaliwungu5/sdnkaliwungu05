@@ -60,6 +60,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { drain } from '@/lib/sync'
 import { OrderNumber } from '@/components/shared/order-number'
 import { ArsipNilaiView } from '@/components/grades/archive-view'
 
@@ -387,8 +388,8 @@ function DaftarNilaiView() {
         records,
       }),
     onSuccess: (res) => {
-      toast.success(`Nilai ${activeSubject?.name ?? ''} kelas ${activeClass?.name ?? ''} tersimpan`, {
-        description: `Semester ${semester} · TA ${academicYear} · ${res.saved} siswa`,
+      toast.success(`Nilai ${activeSubject?.name ?? ''} kelas ${activeClass?.name ?? ''} dicatat`, {
+        description: `Semester ${semester} · TA ${academicYear} · ${res.saved} siswa · pantau ikon awan`,
       })
       // bersihkan draf, TETAP di mode edit — guru bisa lanjut mengisi nilai
       // dan tombol "Simpan Nilai" tetap tersedia
@@ -467,6 +468,7 @@ function DaftarNilaiView() {
       return
     }
     try {
+      await drain() // pastikan isian terbaru ikut
       const res = await fetch(
         `/api/grades/export${qs({ classId: effectiveClassId, subjectId: effectiveSubjectId, semester, year: academicYear })}`
       )
@@ -505,6 +507,7 @@ function DaftarNilaiView() {
       fd.append('semester', semester)
       fd.append('year', academicYear)
       fd.append('file', file)
+      await drain()
       const res = await fetch('/api/grades/import', { method: 'POST', body: fd })
       const body = (await res.json().catch(() => ({}))) as {
         error?: string

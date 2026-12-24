@@ -1,5 +1,7 @@
 /** Tiny typed fetch wrapper for Lahseko APIs */
 import { useAuthUI } from '@/lib/auth-store'
+import { drain, enqueue, pendingJobs, track } from '@/lib/sync'
+import { applyJob, sheetFromPath } from '@/lib/sync-overlay'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // lampirkan id user masuk — dipakai API manajemen akun untuk verifikasi peran
@@ -20,17 +22,37 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export const apiGet = <T>(path: string) => request<T>(path)
-export const apiPost = <T>(path: string, data: unknown) =>
-  request<T>(path, { method: 'POST', body: JSON.stringify(data) })
-export const apiPatch = <T>(path: string, data: unknown) =>
-  request<T>(path, { method: 'PATCH', body: JSON.stringify(data) })
-export const apiPut = <T>(path: string, data: unknown) =>
-  request<T>(path, { method: 'PUT', body: JSON.stringify(data) })
-export const apiDelete = <T>(path: string) => request<T>(path, { method: 'DELETE' })
+/** data turunan: tunggu antrean terunggah dulu agar angkanya sudah terbaru */
+const NEEDS_UPLOAD = /^\/(report-cards|dashboard|attendance\/|grades\/|students|buku-induk)/
+
+export async function apiGet<T>(path: string): Promise<T> {
+  if (NEEDS_UPLOAD.test(path)) await drain()
+  let data = await request<T>(path)
+  const sheet = sheetFromPath(path)
+  if (sheet) for (const job of pendingJobs()) data = applyJob(data, job, sheet)
+  return data
+}
+
+async function mutate<T>(method: string, path: string, data?: unknown): Promise<T> {
+  const send = () => request<T>(path, { method, ...(data === undefined ? {} : { body: JSON.stringify(data) }) })
+  if (path.startsWith('/auth/')) return send()
+  if (method === 'POST' && enqueue(path, data)) {
+    const records = (data as { records?: unknown[] }).records
+    return { success: true, saved: records?.length ?? 1 } as T
+  }
+  // perubahan lain menunggu antrean selesai agar urutannya benar (mis. sebelum lanjut semester)
+  if (!(await drain())) throw new Error('Masih ada isian yang belum terunggah. Periksa koneksi lalu coba lagi.')
+  return track(send)
+}
+
+export const apiPost = <T>(path: string, data: unknown) => mutate<T>('POST', path, data)
+export const apiPatch = <T>(path: string, data: unknown) => mutate<T>('PATCH', path, data)
+export const apiPut = <T>(path: string, data: unknown) => mutate<T>('PUT', path, data)
+export const apiDelete = <T>(path: string) => mutate<T>('DELETE', path)
 
 /** Unduh file dari API (xlsx/pdf) dengan header auth, lalu simpan otomatis. */
 export async function apiDownload(path: string, filename: string): Promise<void> {
+  await drain()
   const userId = useAuthUI.getState().user?.id
   const res = await fetch(`/api${path}`, {
     headers: userId ? { 'x-user-id': userId } : {},

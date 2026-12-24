@@ -701,7 +701,7 @@ function RaporSheetContent({
         waliNote: note,
       }),
     onSuccess: () => {
-      toast.success('Catatan wali kelas tersimpan')
+      toast.success('Catatan wali kelas dicatat')
       queryClient.invalidateQueries({ queryKey: ['report-cards'] })
     },
     onError: (e: Error) => toast.error(e.message),
