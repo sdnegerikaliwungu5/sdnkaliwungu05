@@ -518,7 +518,7 @@ export function QuickInputView({
           <div>
             <p className="text-sm font-bold text-slate-800">Input Cepat</p>
             <p className="text-xs text-muted-foreground">
-              fokus satu kolom · tersimpan otomatis{' '}
+              fokus satu kolom · disimpan otomatis{' '}
               <HandwrittenText className="text-xs text-green-600">tanpa perlu tombol simpan</HandwrittenText>
             </p>
           </div>
@@ -713,9 +713,9 @@ export function QuickInputView({
                 <span className="hidden sm:inline">menyimpan…</span>
               </span>
             ) : (
-              <span className="flex items-center gap-1 text-[11px] text-muted-foreground" title="Nilai tersimpan otomatis">
+              <span className="flex items-center gap-1 text-[11px] text-muted-foreground" title="Nilai disimpan otomatis — status unggah ada di ikon awan">
                 <Check className="h-3.5 w-3.5 text-green-500" />
-                <span className="hidden sm:inline">tersimpan otomatis</span>
+                <span className="hidden sm:inline">simpan otomatis</span>
               </span>
             )}
           </div>
@@ -794,7 +794,7 @@ export function QuickInputView({
         <p className="px-1 pt-1 text-center text-[11px] text-muted-foreground">
           Ketik nilai (0–100, boleh koma) — pindah baris dengan{' '}
           <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold">Enter</kbd>
-          . Nilai tersimpan otomatis.
+          . Nilai disimpan otomatis.
         </p>
       </div>
     </div>

@@ -286,7 +286,7 @@ function DailyAttendanceView() {
   const rosterKey = `${date}|${effectiveClassId}`
   const overrides = statusOverrides.key === rosterKey ? statusOverrides.values : {}
   const statusOf = (s: AttendanceStudent): AttendanceStatus => overrides[s.id] ?? s.status ?? 'hadir'
-  const dirty = students.some((s) => (overrides[s.id] ?? 'hadir') !== (s.status ?? 'hadir'))
+  const dirty = students.some((s) => statusOf(s) !== (s.status ?? 'hadir'))
 
   const counts = useMemo(() => {
     let hadir = 0
@@ -331,8 +331,8 @@ function DailyAttendanceView() {
         records: students.map((s) => ({ studentId: s.id, status: statusOf(s) })),
       }),
     onSuccess: (res) => {
-      toast.success(`Absensi kelas ${activeClass?.name ?? ''} tersimpan`, {
-        description: `${formatDateIDLong(date)} · ${res.saved} siswa`,
+      toast.success(`Absensi kelas ${activeClass?.name ?? ''} dicatat`, {
+        description: `${formatDateIDLong(date)} · ${res.saved} siswa · pantau ikon awan`,
       })
       queryClient.invalidateQueries({ queryKey: ['attendance'] })
       queryClient.invalidateQueries({ queryKey: ['attendance-recap'] })

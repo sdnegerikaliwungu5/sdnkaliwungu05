@@ -1,5 +1,6 @@
 'use client'
 
+import { SyncIndicator } from '@/components/app/sync-indicator'
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -152,6 +153,8 @@ export function AppShell() {
               >
                 <Search className="h-[18px] w-[18px]" />
               </button>
+
+              <SyncIndicator />
 
               <Notifications />
 
