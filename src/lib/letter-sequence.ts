@@ -11,18 +11,31 @@ export async function letterSettings() {
   }
 }
 
-/** Nomor berikutnya untuk surat bertanggal `date` — urutan mulai lagi tiap tahun */
-export async function nextLetterNumber(date: string) {
+/** Nomor urut sebuah surat; surat lama dibaca dari teks nomornya */
+export function sequenceOf(letter: { number: string; sequence: number | null }, format: string, year: string) {
+  return letter.sequence ?? (Number(letter.number.match(letterSequencePattern(format, year))?.[1]) || null)
+}
+
+/**
+ * Susun nomor surat bertanggal `date` dari `template` (kosong = format sekolah).
+ * Urutan mulai lagi dari 1 tiap tahun; `keep` mempertahankan nomor urut lama.
+ */
+export async function buildLetterNumber(
+  date: string,
+  opts: { template?: string | null; keep?: number | null; excludeId?: number } = {}
+) {
   const { format, digits, start, startYear } = await letterSettings()
   const year = date.slice(0, 4)
-  const pattern = letterSequencePattern(format, year)
-  const letters = await db.letter.findMany({ select: { number: true, date: true } })
-  const taken = new Set(letters.map((l) => l.number))
-  const used = letters
-    .filter((l) => l.date.startsWith(year))
-    .map((l) => Number(l.number.match(pattern)?.[1] ?? 0))
-  let seq = Math.max(String(startYear) === year ? start : 1, ...used.map((n) => n + 1))
-  // format tanpa {TAHUN} bisa bentrok dengan surat tahun lalu — lompati
-  while (taken.has(formatLetterNumber(format, seq, date, digits))) seq++
-  return formatLetterNumber(format, seq, date, digits)
+  const template = opts.template || format
+  const others = await db.letter.findMany({
+    where: { date: { startsWith: year }, ...(opts.excludeId ? { id: { not: opts.excludeId } } : {}) },
+    select: { number: true, sequence: true },
+  })
+  const used = others.map((l) => sequenceOf(l, format, year) ?? 0)
+  const taken = new Set(others.map((l) => l.number))
+  let sequence = opts.keep ?? Math.max(String(startYear) === year ? start : 1, ...used.map((n) => n + 1))
+  if (!opts.keep) while (taken.has(formatLetterNumber(template, sequence, date, digits))) sequence++
+  return { number: formatLetterNumber(template, sequence, date, digits), sequence, numberTemplate: template }
 }
+
+export const hasOneSequenceToken = (template: string) => template.split('{NOMOR}').length === 2

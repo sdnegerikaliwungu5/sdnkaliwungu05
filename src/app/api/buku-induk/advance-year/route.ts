@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, requireUser } from '@/lib/api-helpers'
-import { parseIds } from '@/lib/class-subjects'
+import { parseClassOrder, stringifyClassOrder } from '@/lib/subject-order'
 import { closeSemester } from '@/lib/semester-close'
 
 export const maxDuration = 60
@@ -225,11 +225,13 @@ export async function POST(req: Request) {
 
       // urutan mapel per rombel ikut dipindahkan ke mapel TA baru
       for (const c of classrooms) {
-        const ids = parseIds(c.subjectOrder)
-        if (!ids.length) continue
+        const own = parseClassOrder(c.subjectOrder)
+        if (!own.size) continue
         await tx.classroom.update({
           where: { id: c.id },
-          data: { subjectOrder: JSON.stringify(ids.map((id) => newIds.get(id) ?? id)) },
+          data: {
+            subjectOrder: stringifyClassOrder(new Map([...own].map(([id, n]) => [newIds.get(id) ?? id, n]))),
+          },
         })
       }
 

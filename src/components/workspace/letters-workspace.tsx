@@ -48,6 +48,7 @@ import {
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { NumberFormatButton } from '@/components/letters/number-format-dialog'
+import { LetterNumberField } from '@/components/letters/number-field'
 
 /* ---------------- types & api ---------------- */
 
@@ -57,6 +58,8 @@ type LetterStatus = 'draft' | 'siap_cetak' | 'sudah_tandatangan'
 interface Letter {
   id: number
   number: string
+  sequence: number | null
+  numberTemplate: string | null
   title: string
   type: LetterType
   recipient: string
@@ -68,6 +71,7 @@ interface Letter {
 interface LettersResponse {
   data: Letter[]
   total: number
+  years: string[]
 }
 
 interface SchoolSettings {
@@ -142,6 +146,8 @@ export function LettersWorkspace() {
   const queryClient = useQueryClient()
 
   // filters
+  const currentYear = String(new Date().getFullYear())
+  const [yearFilter, setYearFilter] = useState(currentYear)
   const [q, setQ] = useState('')
   const debouncedQ = useDebounced(q)
   const [typeFilter, setTypeFilter] = useState('all')
@@ -197,14 +203,15 @@ export function LettersWorkspace() {
 
   /* ---- queries ---- */
   const lettersQ = useQuery({
-    queryKey: ['letters', debouncedQ, typeFilter, statusFilter],
-    queryFn: () => apiGet<LettersResponse>(`/letters${qs({ q: debouncedQ, type: typeFilter, status: statusFilter })}`),
+    queryKey: ['letters', yearFilter, debouncedQ, typeFilter, statusFilter],
+    queryFn: () =>
+      apiGet<LettersResponse>(`/letters${qs({ year: yearFilter, q: debouncedQ, type: typeFilter, status: statusFilter })}`),
   })
 
-  // statistik selalu dari seluruh surat (tanpa filter)
+  // statistik mengikuti filter tahun saja
   const statsQ = useQuery({
-    queryKey: ['letters', 'stats'],
-    queryFn: () => apiGet<LettersResponse>('/letters'),
+    queryKey: ['letters', 'stats', yearFilter],
+    queryFn: () => apiGet<LettersResponse>(`/letters${qs({ year: yearFilter })}`),
   })
 
   const schoolQ = useQuery({
@@ -214,6 +221,7 @@ export function LettersWorkspace() {
 
   const letters = lettersQ.data?.data ?? []
   const school = schoolQ.data
+  const years = [...new Set([currentYear, ...(statsQ.data?.years ?? [])])].sort().reverse()
   const stats = useMemo(() => {
     const all = statsQ.data?.data ?? []
     return {
@@ -240,7 +248,7 @@ export function LettersWorkspace() {
       date: l.date ? l.date.slice(0, 10) : toISODate(),
       content: l.content,
       status: l.status,
-      number: l.number,
+      number: l.numberTemplate ?? l.number,
     })
     setFormOpen(true)
   }
@@ -250,17 +258,23 @@ export function LettersWorkspace() {
       toast.error('Judul dan penerima surat wajib diisi')
       return
     }
+    if (form.number.trim() && form.number !== editing?.number && form.number.split('{NOMOR}').length !== 2) {
+      toast.error('Nomor surat harus memuat satu nomor urut')
+      return
+    }
     setSaving(true)
     try {
       if (editing) {
-        await apiPatch(`/letters/${editing.id}`, form)
+        const saved = await apiPatch<Letter>(`/letters/${editing.id}`, form)
         toast.success('Surat diperbarui', { description: form.title })
-        if (detail?.id === editing.id) setDetail({ ...detail, ...form, number: form.number.trim() || detail.number })
+        if (detail?.id === editing.id) setDetail(saved)
       } else {
         await apiPost('/letters', form)
         toast.success('Surat baru dibuat', { description: form.title })
       }
       setFormOpen(false)
+      // tampilkan tahun surat yang baru disimpan
+      if (yearFilter !== 'all' && form.date) setYearFilter(form.date.slice(0, 4))
       queryClient.invalidateQueries({ queryKey: ['letter-format'] })
       queryClient.invalidateQueries({ queryKey: ['letters'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
@@ -326,7 +340,7 @@ export function LettersWorkspace() {
       {/* Stats */}
       <StatRow
         items={[
-          { label: 'Total Surat', value: stats.total, sub: 'seluruh arsip', icon: Mail, chip: 'bg-rose-100 text-rose-700' },
+          { label: 'Total Surat', value: stats.total, sub: yearFilter === 'all' ? 'seluruh arsip' : `tahun ${yearFilter}`, icon: Mail, chip: 'bg-rose-100 text-rose-700' },
           { label: 'Draft', value: stats.draft, sub: 'belum final', icon: FileText, chip: 'bg-slate-100 text-slate-600' },
           { label: 'Siap Cetak', value: stats.siap, sub: 'menunggu cetak', icon: Printer, chip: 'bg-amber-100 text-amber-700' },
           { label: 'Ditandatangani', value: stats.signed, sub: 'surat final', icon: BadgeCheck, chip: 'bg-emerald-100 text-emerald-700' },
@@ -353,6 +367,17 @@ export function LettersWorkspace() {
             </button>
           )}
         </div>
+        <Select value={yearFilter} onValueChange={setYearFilter}>
+          <SelectTrigger aria-label="Tahun surat" className="h-10 w-full rounded-xl border-border bg-background sm:w-[150px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {years.map((y) => (
+              <SelectItem key={y} value={y}>Tahun {y}</SelectItem>
+            ))}
+            <SelectItem value="all">Semua Tahun</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
           <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[210px]">
             <SelectValue placeholder="Semua Jenis" />
@@ -397,7 +422,7 @@ export function LettersWorkspace() {
       ) : letters.length === 0 ? (
         <EmptyState
           icon={Mail}
-          title={debouncedQ ? `Tidak ada surat yang cocok dengan "${debouncedQ}"` : 'Belum ada surat'}
+          title={debouncedQ ? `Tidak ada surat yang cocok dengan "${debouncedQ}"` : yearFilter === 'all' ? 'Belum ada surat' : `Belum ada surat tahun ${yearFilter}`}
           desc={debouncedQ ? 'Coba kata kunci lain atau ubah filter jenis dan status.' : 'Mulai dengan membuat surat resmi pertama Anda.'}
           action={
             !debouncedQ ? (
@@ -603,12 +628,12 @@ export function LettersWorkspace() {
                 className="h-10 rounded-xl"
               />
             </Field>
-            <Field label="Nomor Surat">
-              <Input
+            <Field label="Nomor Surat" className="sm:col-span-2">
+              <LetterNumberField
                 value={form.number}
-                onChange={(e) => setForm((f) => ({ ...f, number: e.target.value }))}
-                placeholder={editing ? '' : 'Otomatis sesuai format'}
-                className="h-10 rounded-xl font-mono text-sm"
+                onChange={(number) => setForm((f) => ({ ...f, number }))}
+                date={form.date}
+                editing={editing}
               />
             </Field>
             <Field label="Isi Surat" className="sm:col-span-2">

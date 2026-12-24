@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, parseId, asString, asDateOrNull } from '@/lib/api-helpers'
+import { buildLetterNumber, hasOneSequenceToken, letterSettings, sequenceOf } from '@/lib/letter-sequence'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -17,7 +18,19 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (b.status !== undefined) data.status = asString(b.status) ?? 'draft'
     if (b.date !== undefined) data.date = asDateOrNull(b.date) ?? undefined
 
-    if (asString(b.number)) data.number = asString(b.number)
+    const existing = await db.letter.findUnique({ where: { id } })
+    if (!existing) return bad('Surat tidak ditemukan', 404)
+    const date = typeof data.date === 'string' ? data.date : existing.date
+    const sent = asString(b.number)
+    const changed = sent && sent !== existing.number ? sent : null
+    if (changed && !hasOneSequenceToken(changed)) return bad('Nomor surat harus memuat satu {NOMOR}')
+    const template = changed ?? existing.numberTemplate
+    // susun ulang bila teks nomor atau tanggalnya berubah
+    if (template && (template !== existing.numberTemplate || date !== existing.date)) {
+      const year = existing.date.slice(0, 4)
+      const keep = date.startsWith(year) ? sequenceOf(existing, (await letterSettings()).format, year) : null
+      Object.assign(data, await buildLetterNumber(date, { template, keep, excludeId: id }))
+    }
 
     const letter = await db.letter.update({ where: { id }, data })
     return ok(letter)

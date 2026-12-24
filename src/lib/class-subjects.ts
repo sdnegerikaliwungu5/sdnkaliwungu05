@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { classNumbers } from '@/lib/subject-order'
 
 /** Mapel per rombel = default tingkat (diatur di Buku Induk) + pengecualian rombel. */
 
@@ -14,25 +15,11 @@ export async function subjectsForClass(classId: number, academicYear: string) {
   ])
   if (!room) return []
   const own = new Map(overrides.map((o) => [o.subjectId, o.active]))
-  return sortByIds(
-    subjects.filter((s) => own.get(s.id) ?? parseLevels(s.levels).includes(room.level)),
-    parseIds(room.subjectOrder)
-  )
-}
-
-export function parseIds(raw: string | null | undefined): number[] {
-  try {
-    const v = JSON.parse(raw ?? '[]')
-    return Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : []
-  } catch {
-    return []
-  }
-}
-
-/** Urutkan sesuai daftar id; yang tidak terdaftar tetap di belakang dengan urutan semula */
-export function sortByIds<T extends { id: number }>(items: T[], ids: number[]): T[] {
-  const at = (id: number) => (ids.includes(id) ? ids.indexOf(id) : ids.length)
-  return [...items].sort((a, b) => at(a.id) - at(b.id))
+  const active = subjects.filter((s) => own.get(s.id) ?? parseLevels(s.levels).includes(room.level))
+  const numbers = classNumbers(active, room.subjectOrder)
+  return active
+    .map((s) => ({ ...s, no: numbers.get(s.id)! }))
+    .sort((a, b) => a.no - b.no || a.id - b.id)
 }
 
 export async function setClassSubject(classId: number, subjectId: number, active: boolean) {

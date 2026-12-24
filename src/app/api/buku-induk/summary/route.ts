@@ -1,4 +1,5 @@
 import { parseLevels } from '@/lib/class-subjects'
+import { numberItems } from '@/lib/subject-order'
 import { db } from '@/lib/db'
 import { ok, handleDbError } from '@/lib/api-helpers'
 
@@ -36,6 +37,9 @@ export async function GET() {
         }),
       ])
 
+    const template = subjects.filter((s) => s.levels !== '')
+    const numbers = numberItems(template)
+
     return ok({
       academicYear,
       semester: school?.semester ?? '1',
@@ -52,11 +56,11 @@ export async function GET() {
         homeroomTeacher: c.homeroomTeacher?.name ?? null,
         studentCount: c._count.students,
       })),
-      subjects: subjects.filter((s) => s.levels !== '').map((s) => ({
+      subjects: template.map((s) => ({
         id: s.id,
         name: s.name,
         category: s.category,
-        order: s.order,
+        order: numbers.get(s.id)!,
         levels: parseLevels(s.levels),
         tpCount: s._count.objectives,
         gradeCount: s._count.gradeRecords,

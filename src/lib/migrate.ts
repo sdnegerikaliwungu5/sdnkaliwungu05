@@ -19,6 +19,10 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "School" ADD COLUMN "letterStart" INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE "School" ADD COLUMN "letterStartYear" INTEGER',
     'ALTER TABLE "Classroom" ADD COLUMN "subjectOrder" TEXT',
+    'ALTER TABLE "Letter" ADD COLUMN "sequence" INTEGER',
+    'ALTER TABLE "Letter" ADD COLUMN "numberTemplate" TEXT',
+    // nomor boleh sama antar tahun (urutan mulai dari 1 lagi)
+    'DROP INDEX IF EXISTS "Letter_number_key"',
     'ALTER TABLE "LearningObjective" ADD COLUMN "period" TEXT',
     'CREATE TABLE IF NOT EXISTS "ArsipNilai" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "classId" INTEGER NOT NULL, "className" TEXT NOT NULL, "classLevel" INTEGER NOT NULL, "subjectName" TEXT NOT NULL, "order" INTEGER NOT NULL DEFAULT 0, "tps" TEXT NOT NULL, "rows" TEXT NOT NULL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE UNIQUE INDEX IF NOT EXISTS "ArsipNilai_academicYear_semester_classId_subjectName_key" ON "ArsipNilai" ("academicYear", "semester", "classId", "subjectName")',
