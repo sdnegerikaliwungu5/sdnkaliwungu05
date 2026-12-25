@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
+import { today as todayWib } from '@/lib/library/date'
 
 /** GET /api/library/books?q=&category= → books with availability */
 export async function GET(req: Request) {
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
     if (category) where.category = category
 
     const books = await db.book.findMany({ where, orderBy: { title: 'asc' }, include: { loans: true } })
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayWib()
 
     const data = books.map((b) => {
       const active = b.loans.filter((l) => l.status === 'dipinjam')

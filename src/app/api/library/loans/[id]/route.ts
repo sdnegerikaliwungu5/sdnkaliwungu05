@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, parseId } from '@/lib/api-helpers'
+import { today } from '@/lib/library/date'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -15,7 +16,7 @@ export async function PATCH(_req: Request, { params }: Ctx) {
 
     const updated = await db.bookLoan.update({
       where: { id },
-      data: { status: 'kembali', returnDate: new Date().toISOString().slice(0, 10) },
+      data: { status: 'kembali', returnDate: today() },
     })
     return ok(updated)
   } catch (e) {

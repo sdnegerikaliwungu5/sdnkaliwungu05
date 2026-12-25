@@ -1,14 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { BookOpenCheck, BookUser, Camera, CheckCircle2, Loader2, ScanLine } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiGet, apiPatch, apiPost, qs } from '@/lib/api'
-import { useDebounced } from '@/hooks/use-debounced'
 import { formatDateID } from '@/lib/format'
 import { copyLabel } from '@/lib/library/qr'
 import { QrCamera } from '@/components/library/qr-camera'
+import { BorrowerPicker, type Borrower } from '@/components/library/borrower-picker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -18,7 +18,6 @@ import { cn } from '@/lib/utils'
 interface LoanInfo {
   id: number
   studentName: string
-  studentNis: string
   className: string
   borrowDate: string
   dueDate: string
@@ -33,30 +32,39 @@ interface ScanResult {
   manualLoans: LoanInfo[]
 }
 
-interface Student {
-  id: number
-  name: string
-  nis: string
-  classroom?: { name: string } | null
-}
+export type ScanMode = 'semua' | 'pinjam' | 'kembali'
 
-export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+const TITLES: Record<ScanMode, string> = { semua: 'Scan QR Buku', pinjam: 'Pinjam Buku', kembali: 'Kembalikan Buku' }
+
+export function ScanDialog({
+  open,
+  onOpenChange,
+  mode = 'semua',
+  hint,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  mode?: ScanMode
+  /** petunjuk tambahan, cth. judul buku yang dipilih dari katalog */
+  hint?: string
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined} className="max-h-[90vh] max-w-lg overflow-y-auto rounded-2xl">
         <DialogHeader className="text-left">
           <DialogTitle className="flex items-center gap-2 text-lg">
-            <ScanLine className="h-5 w-5 text-indigo-600" /> Scan QR Buku
+            <ScanLine className="h-5 w-5 text-indigo-600" /> {TITLES[mode]}
           </DialogTitle>
         </DialogHeader>
+        {hint && <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-800">{hint}</p>}
         {/* isi dilepas saat ditutup: kamera mati dan pilihan direset */}
-        {open && <ScanFlow />}
+        {open && <ScanFlow mode={mode} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ScanFlow() {
+function ScanFlow({ mode }: { mode: ScanMode }) {
   const queryClient = useQueryClient()
   const [result, setResult] = useState<ScanResult | null>(null)
   const [typed, setTyped] = useState('')
@@ -64,17 +72,9 @@ function ScanFlow() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState('')
   const [camera, setCamera] = useState(true)
-  // peminjam tetap terpilih agar satu siswa bisa meminjam beberapa buku berurutan
-  const [student, setStudent] = useState<Student | null>(null)
-  const [search, setSearch] = useState('')
+  // peminjam tetap terpilih agar satu orang bisa meminjam beberapa buku berurutan
+  const [borrower, setBorrower] = useState<Borrower | null>(null)
   const [days, setDays] = useState('14')
-  const debounced = useDebounced(search)
-
-  const studentsQ = useQuery({
-    queryKey: ['students-all', debounced],
-    queryFn: () => apiGet<{ data: Student[] }>(`/students${qs({ all: 1, q: debounced })}`),
-    enabled: !!result && !result.loan && !student,
-  })
 
   async function lookup(code: string) {
     if (!code.trim()) return
@@ -109,10 +109,17 @@ function ScanFlow() {
   const giveBack = (loan: LoanInfo, title: string) =>
     run(() => apiPatch(`/library/loans/${loan.id}`, {}), `${title} dikembalikan oleh ${loan.studentName}`)
 
-  const borrow = (r: ScanResult, s: Student) =>
+  const borrow = (r: ScanResult, who: Borrower) =>
     run(
-      () => apiPost('/library/loans', { bookId: r.book.id, studentId: s.id, days: Number(days), copyNo: r.copyNo }),
-      `${r.book.title} dipinjam oleh ${s.name}`
+      () =>
+        apiPost('/library/loans', {
+          bookId: r.book.id,
+          studentId: who.studentId,
+          borrowerName: who.borrowerName,
+          days: Number(days),
+          copyNo: r.copyNo,
+        }),
+      `${r.book.title} dipinjam oleh ${who.name}`
     )
 
   function scanAgain() {
@@ -166,7 +173,12 @@ function ScanFlow() {
             </p>
           </div>
 
-          {result.loan ? (
+          {result.loan && mode === 'pinjam' ? (
+            <div className="space-y-2 rounded-xl bg-amber-50 p-3">
+              <p className="text-sm font-medium text-amber-800">Buku ini masih tercatat dipinjam. Kembalikan dulu lewat menu Kembalikan.</p>
+              <LoanRow loan={result.loan} />
+            </div>
+          ) : result.loan ? (
             <div className="space-y-3">
               <LoanRow loan={result.loan} />
               <Button
@@ -180,7 +192,7 @@ function ScanFlow() {
             </div>
           ) : (
             <>
-              {result.manualLoans.length > 0 && (
+              {mode !== 'pinjam' && result.manualLoans.length > 0 && (
                 <div className="space-y-2 rounded-xl border border-border/70 p-3">
                   <p className="text-xs text-muted-foreground">
                     Dipinjam tanpa nomor eksemplar. Bila buku ini sedang dikembalikan, pilih nama peminjamnya:
@@ -196,43 +208,15 @@ function ScanFlow() {
                 </div>
               )}
 
-              {result.available === 0 ? (
+              {mode === 'kembali' ? (
+                result.manualLoans.length === 0 && (
+                  <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Buku ini tidak tercatat sedang dipinjam.</p>
+                )
+              ) : result.available === 0 ? (
                 <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Semua eksemplar tercatat sedang dipinjam.</p>
               ) : (
                 <>
-                  {student ? (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 p-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-800">{student.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {student.nis} · Kelas {student.classroom?.name ?? '-'}
-                        </p>
-                      </div>
-                      <Button size="sm" variant="outline" onClick={() => setStudent(null)}>
-                        Ganti
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama atau NIS peminjam…" className="h-10 rounded-xl" />
-                      <div className="max-h-48 overflow-y-auto rounded-xl border border-border/70 p-1">
-                        {studentsQ.isLoading ? (
-                          <p className="py-4 text-center text-sm text-muted-foreground">Memuat daftar siswa…</p>
-                        ) : !studentsQ.data?.data.length ? (
-                          <p className="py-4 text-center text-sm text-muted-foreground">Siswa tidak ditemukan.</p>
-                        ) : (
-                          studentsQ.data.data.map((s) => (
-                            <button key={s.id} type="button" onClick={() => setStudent(s)} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-muted">
-                              <span className="block truncate text-sm font-medium text-slate-800">{s.name}</span>
-                              <span className="block text-xs text-muted-foreground">
-                                {s.nis} · Kelas {s.classroom?.name ?? '-'}
-                              </span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
+                  <BorrowerPicker value={borrower} onChange={setBorrower} requireQuery={mode !== 'semua'} />
                   <Select value={days} onValueChange={setDays}>
                     <SelectTrigger className="h-10 w-full rounded-xl" aria-label="Lama pinjam"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -242,9 +226,9 @@ function ScanFlow() {
                     </SelectContent>
                   </Select>
                   <Button
-                    onClick={() => student && borrow(result, student)}
-                    disabled={!student || busy}
-                    className={cn('h-11 w-full gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700')}
+                    onClick={() => borrower && borrow(result, borrower)}
+                    disabled={!borrower || busy}
+                    className="h-11 w-full gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700"
                   >
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookUser className="h-4 w-4" />}
                     Pinjamkan Buku
@@ -263,7 +247,7 @@ function LoanRow({ loan }: { loan: LoanInfo }) {
   return (
     <div className="min-w-0 text-sm">
       <p className="truncate font-semibold text-slate-800">
-        {loan.studentName} <span className="font-normal text-muted-foreground">· Kelas {loan.className}</span>
+        {loan.studentName} <span className="font-normal text-muted-foreground">· {loan.className}</span>
       </p>
       <p className={cn('text-xs', loan.overdue ? 'font-semibold text-rose-600' : 'text-muted-foreground')}>
         Dipinjam {formatDateID(loan.borrowDate)} · jatuh tempo {formatDateID(loan.dueDate)}

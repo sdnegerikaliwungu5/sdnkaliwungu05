@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
+import { today as todayWib, addDays } from '@/lib/library/date'
 
 /** GET /api/library/loans?status=dipinjam|kembali|'' (all) → loans with book+student */
 export async function GET(req: Request) {
@@ -18,14 +19,15 @@ export async function GET(req: Request) {
       orderBy: { borrowDate: 'desc' },
     })
 
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayWib()
     const data = loans.map((l) => ({
       id: l.id,
       bookTitle: l.book.title,
       bookCode: l.copyNo ? `${l.book.code}/${l.copyNo}` : l.book.code,
-      studentName: l.student.name,
-      studentNis: l.student.nis,
-      className: l.student.classroom?.name ?? '-',
+      borrowerType: l.student ? ('siswa' as const) : ('umum' as const),
+      studentName: l.student?.name ?? l.borrowerName ?? '-',
+      studentNis: l.student?.nis ?? '',
+      className: l.student?.classroom?.name ?? '-',
       borrowDate: l.borrowDate,
       dueDate: l.dueDate,
       returnDate: l.returnDate,
@@ -38,13 +40,19 @@ export async function GET(req: Request) {
   }
 }
 
-/** POST /api/library/loans { bookId, studentId, days, copyNo? } */
+/** POST /api/library/loans { bookId, studentId | borrowerName, days, copyNo? } */
 export async function POST(req: Request) {
   try {
     const b = await req.json()
     const bookId = asInt(b.bookId)
     const studentId = asInt(b.studentId)
-    if (!bookId || !studentId) return bad('Buku dan siswa wajib dipilih')
+    const borrowerName = studentId ? null : (asString(b.borrowerName)?.slice(0, 80) ?? null)
+    if (!bookId || (!studentId && !borrowerName)) return bad('Buku dan peminjam wajib diisi')
+    if (studentId) {
+      const student = await db.student.findUnique({ where: { id: studentId }, select: { status: true } })
+      if (!student) return bad('Siswa tidak ditemukan', 404)
+      if (student.status !== 'Aktif') return bad('Hanya siswa aktif. Pinjamkan sebagai peminjam Umum')
+    }
 
     const book = await db.book.findUnique({ where: { id: bookId }, include: { loans: true } })
     if (!book) return bad('Buku tidak ditemukan', 404)
@@ -57,17 +65,15 @@ export async function POST(req: Request) {
     }
 
     const days = Math.min(60, Math.max(1, asInt(b.days) ?? 14))
-    const borrow = new Date().toISOString().slice(0, 10)
-    const due = new Date()
-    due.setDate(due.getDate() + days)
-
+    const borrow = asString(b.borrowDate) ?? todayWib()
     const loan = await db.bookLoan.create({
       data: {
         bookId,
         studentId,
+        borrowerName,
         copyNo,
-        borrowDate: asString(b.borrowDate) ?? borrow,
-        dueDate: `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`,
+        borrowDate: borrow,
+        dueDate: addDays(todayWib(), days),
         status: 'dipinjam',
       },
     })

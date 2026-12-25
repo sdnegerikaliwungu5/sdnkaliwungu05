@@ -4,6 +4,8 @@ import { bookPayload, copyLabel, qrMatrix } from './qr'
 export interface BookLabel {
   code: string
   title: string
+  author: string
+  category: string
   copyNo: number
 }
 
@@ -19,7 +21,12 @@ export async function buildLabelPdf(labels: BookLabel[], schoolName: string) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
 
-  labels.forEach((label, i) => {
+  // dikelompokkan per kategori agar mudah disusun ke lemari
+  const sorted = [...labels].sort(
+    (a, b) => a.category.localeCompare(b.category, 'id') || a.title.localeCompare(b.title, 'id') || a.code.localeCompare(b.code) || a.copyNo - b.copyNo
+  )
+
+  sorted.forEach((label, i) => {
     const slot = i % (COLS * ROWS)
     if (i && !slot) doc.addPage()
     const x = LEFT + (slot % COLS) * W
@@ -43,15 +50,26 @@ export async function buildLabelPdf(labels: BookLabel[], schoolName: string) {
 
     const tx = qx + QR + 4
     const tw = x + W - tx - 2
+    const lines = (text: string, max: number): string[] => doc.splitTextToSize(text, tw).slice(0, max)
     doc.setTextColor(0)
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7)
-    doc.text(doc.splitTextToSize(schoolName, tw).slice(0, 2), tx, y + 8)
+    doc.setFontSize(6)
+    doc.text(lines(schoolName, 1), tx, y + 5)
     doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.5)
+    doc.text(lines(label.title, 3), tx, y + 10)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.text(lines(label.author, 1), tx, y + 22.5)
+    // kategori dalam kotak agar cepat terlihat di rak
+    doc.setDrawColor(0)
+    doc.setLineWidth(0.35)
+    doc.rect(tx, y + 24.8, tw, 5.4)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.text(lines(label.category.toUpperCase(), 1), tx + tw / 2, y + 28.6, { align: 'center' })
     doc.setFontSize(9)
-    doc.text(doc.splitTextToSize(label.title, tw).slice(0, 4), tx, y + 16)
-    doc.setFontSize(10)
-    doc.text(doc.splitTextToSize(copyLabel(label.code, label.copyNo), tw).slice(0, 2), tx, y + H - 7)
+    doc.text(lines(copyLabel(label.code, label.copyNo), 1), tx, y + H - 4)
   })
 
   return doc
