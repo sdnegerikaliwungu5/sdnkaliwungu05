@@ -43,6 +43,25 @@ export function BoardStep({ doc, info, ctx, change, editable }: StepProps & { ed
     setPicked(null)
   }
 
+  /** tukar tempat dua blok yang sama panjang (kelas yang sedang dilihat) */
+  function swap(target: Placed, what: Picked) {
+    if (!canMove || !what) return
+    const from = 'id' in what ? doc.placed.find((p) => p.id === what.id) : undefined
+    if (!from) return toast.error('Kotak itu sudah terisi. Geser ke kotak yang kosong.')
+    if (from.id === target.id) return
+    if (from.locked || target.locked) return toast.error('Blok ini dikunci')
+    if (from.n !== target.n) {
+      return toast.error(`Hanya blok yang sama panjang bisa ditukar (${from.n} JP dan ${target.n} JP)`)
+    }
+    const a = { day: from.day, start: from.start, end: from.end }
+    const b = { day: target.day, start: target.start, end: target.end }
+    change((d) => {
+      Object.assign(d.placed.find((p) => p.id === from.id)!, b)
+      Object.assign(d.placed.find((p) => p.id === target.id)!, a)
+    })
+    setPicked(null)
+  }
+
   function card(p: Placed, s: Source, height = 1) {
     const why = report.byId[p.id]
     const text = lessonText(s, type, info, doc.data)
@@ -50,9 +69,19 @@ export function BoardStep({ doc, info, ctx, change, editable }: StepProps & { ed
     return (
       <button key={p.id} type="button" draggable={canMove && !p.locked}
         onDragStart={(e) => e.dataTransfer.setData('text/plain', p.id)}
+        onDragOver={(e) => canMove && e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          const raw = e.dataTransfer.getData('text/plain')
+          swap(p, raw.startsWith('tray|') ? { ref: '', n: 0 } : { id: raw })
+        }}
         onClick={(e) => {
           e.stopPropagation()
-          if (editable) setPicked(active ? null : { id: p.id })
+          if (!editable) return
+          // sudah ada blok terpilih → ketuk blok lain untuk menukar
+          if (canMove && selected && !active && selected.n === p.n) return swap(p, picked)
+          setPicked(active ? null : { id: p.id })
         }}
         style={{ minHeight: height * 58 }}
         className={`w-full rounded-lg border p-1.5 text-left text-xs ${why ? 'border-rose-400 bg-rose-100 text-rose-900' : 'border-teal-200 bg-teal-50 text-teal-900'} ${active ? 'ring-2 ring-foreground' : ''}`}>
@@ -141,7 +170,7 @@ export function BoardStep({ doc, info, ctx, change, editable }: StepProps & { ed
       {report.ok && <p className="text-sm text-emerald-700">Jadwal memenuhi semua aturan wajib.</p>}
 
       {editable && type === 'class' && (
-        <p className="text-xs text-muted-foreground">Geser blok, atau ketuk blok lalu ketuk kotak kosong tujuan.</p>
+        <p className="text-xs text-muted-foreground">Ubah jadwal: geser blok, atau ketuk blok lalu ketuk tujuannya. Kotak kosong = pindah, blok lain yang sama panjang = tukar tempat.</p>
       )}
       {selected && (
         <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 text-sm shadow-sm">
