@@ -39,7 +39,12 @@ export interface SchoolSettings {
   kopLogo: string | null
 }
 
-type KopForm = Pick<SchoolSettings, 'kopLine1' | 'kopLine2' | 'kopLine3' | 'kopAddress' | 'kopContact'> & {
+type KopForm = {
+  kopLine1: string
+  kopLine2: string
+  kopLine3: string
+  kopAddress: string
+  kopContact: string
   kopLogo: string | null
 }
 
@@ -91,6 +96,7 @@ export function KopSuratSection({ school }: { school: SchoolSettings }) {
   }
 
   async function handleSave() {
+    if (!form) return
     if (!form.kopLine3.trim()) {
       toast.error('Baris nama sekolah (baris 3) wajib diisi')
       return

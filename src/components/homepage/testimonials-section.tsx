@@ -1,6 +1,6 @@
 'use client'
 
-import { motion } from 'framer-motion'
+import { motion, type Variants } from 'framer-motion'
 import { Quote, Star } from 'lucide-react'
 import { avatarColor, getInitials } from '@/lib/format'
 import { DoodleUnderline, HandwrittenText } from '@/components/ui/doodles'
@@ -31,7 +31,7 @@ const testimonials = [
   },
 ]
 
-const cardVariants = {
+const cardVariants: Variants = {
   hidden: { opacity: 0, y: 20 },
   visible: (i: number) => ({
     opacity: 1,

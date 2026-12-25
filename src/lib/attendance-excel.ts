@@ -46,13 +46,13 @@ const C = {
 const thin = { style: 'thin' as const, color: { argb: C.border } }
 const BORDER = { top: thin, left: thin, bottom: thin, right: thin }
 
-function redFill(): Partial<ExcelJS.Fill> {
+function redFill(): ExcelJS.Fill {
   return { type: 'pattern', pattern: 'solid', fgColor: { argb: C.redFill } }
 }
-function grayFill(): Partial<ExcelJS.Fill> {
+function grayFill(): ExcelJS.Fill {
   return { type: 'pattern', pattern: 'solid', fgColor: { argb: C.grayFill } }
 }
-function headFill(): Partial<ExcelJS.Fill> {
+function headFill(): ExcelJS.Fill {
   return { type: 'pattern', pattern: 'solid', fgColor: { argb: C.headFill } }
 }
 
@@ -167,7 +167,7 @@ function addBulananSheet(wb: ExcelJS.Workbook, input: BulananSheetInput, withMar
   title(5, `BULAN ${MONTH_LABEL[m - 1]?.toUpperCase() ?? month} ${y}`, 12)
 
   /* kepala tabel */
-  const mergeV = (r1: number, c: number, text: string, fill?: Partial<ExcelJS.Fill>) => {
+  const mergeV = (r1: number, c: number, text: string, fill?: ExcelJS.Fill) => {
     ws.mergeCells(r1, c, r1 + 1, c)
     const cell = ws.getCell(r1, c)
     cell.value = text
@@ -231,7 +231,8 @@ function addBulananSheet(wb: ExcelJS.Workbook, input: BulananSheetInput, withMar
         /* keterangan hari libur nasional pada baris siswa pertama */
         if (i === 0 && info?.holidayName) {
           cell.value = info.holidayName
-          cell.font = { size: 7, italic: true, color: { argb: C.redFont }, wrapText: true }
+          cell.font = { size: 7, italic: true, color: { argb: C.redFont } }
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
         }
       } else if (withMarks) {
         const code = s.cells.get(info.date)
@@ -328,7 +329,7 @@ function addPersentaseSheet(
 
   opts.rows.forEach((s, i) => {
     const row = 9 + i
-    const put = (col: number, val: ExcelJS.CellValue, align: ExcelJS.Alignment) => {
+    const put = (col: number, val: ExcelJS.CellValue, align: Partial<ExcelJS.Alignment>) => {
       const cell = ws.getCell(row, col)
       cell.value = val
       cell.alignment = align
