@@ -224,7 +224,7 @@ export function PpdbWorkspace() {
           description: 'Status pendaftar diperbarui.',
         })
       } else {
-        toast.info('Status dikembalikan ke Menunggu', { description: a.fullName })
+        toast.info('Status dikembalikan ke Menunggu', { description: a.fullName )
       }
       setDetail((d) => (d && d.id === a.id ? { ...d, status } : d))
       queryClient.invalidateQueries({ queryKey: ['ppdb'] })
@@ -410,7 +410,7 @@ export function PpdbWorkspace() {
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">JK</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Asal Sekolah</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Orang Tua</th>
-                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wier text-slate-500">Nilai Tes</th>
+                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Nilai Tes</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
                   <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
                 </tr>
