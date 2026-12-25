@@ -5,7 +5,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import {
   AlertTriangle,
-  BookOpenCheck,
   Check,
   ListPlus,
   Loader2,
@@ -155,7 +154,6 @@ export function QuickInputView({
   onSubjectChange,
   onExit,
   onAddTp,
-  onManageSubjects,
   flushRef,
 }: {
   classes: ClassItem[]
@@ -171,7 +169,6 @@ export function QuickInputView({
   onSubjectChange: (id: string) => void
   onExit: () => void
   onAddTp: () => void
-  onManageSubjects: () => void
   /** diisi agar induk (grades-workspace) bisa mem-flush sebelum berpindah mode */
   flushRef?: { current: (() => Promise<boolean>) | null }
 }) {
@@ -590,23 +587,13 @@ export function QuickInputView({
           title={`Belum ada TP untuk ${subjectLabel}`}
           desc="TP (Tujuan Pembelajaran) menjadi kolom nilai sumatif. Tambahkan TP terlebih dahulu, lalu kembali ke mode ini untuk input cepat."
           action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button
-                size="sm"
-                className="h-11 gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700 sm:h-9"
-                onClick={onAddTp}
-              >
-                <Plus className="h-4 w-4" /> Tambah TP
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-11 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted sm:h-9"
-                onClick={onManageSubjects}
-              >
-                <BookOpenCheck className="h-4 w-4" /> Kelola Mapel
-              </Button>
-            </div>
+            <Button
+              size="sm"
+              className="h-11 gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700 sm:h-9"
+              onClick={onAddTp}
+            >
+              <Plus className="h-4 w-4" /> Tambah TP
+            </Button>
           }
         />
       </div>
@@ -760,7 +747,7 @@ export function QuickInputView({
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500"
                     title="Gagal tersimpan — ubah nilainya untuk mencoba lagi"
-                    aria-label={`Nilai ${r.name} belum tersimpan`}
+                    aria-label={`Nilai ${r.name} belum tersimpan"}
                   />
                 ) : status === 'saving' ? (
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin text-green-600" aria-label="Menyimpan" />
