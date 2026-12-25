@@ -19,7 +19,6 @@ import { apiGet, apiPatch } from '@/lib/api'
 import { useAuthUI } from '@/lib/auth-store'
 import { avatarColor, getInitials } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
-import { DataTransfer } from '@/components/shared/data-transfer'
 import { EmptyState } from '@/components/shared/states'
 import { UserAccountsSection } from '@/components/settings/user-accounts'
 import { AdvanceYearSection } from '@/components/settings/advance-year-card'
@@ -29,7 +28,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DoodleSquiggle, HandwrittenText } from '@/components/ui/doodles'
@@ -41,7 +39,7 @@ type ProfileForm = Pick<
   SchoolSettings,
   'name' | 'npsn' | 'address' | 'district' | 'city' | 'province' | 'phone' | 'email' | 'principal' | 'principalNip'
 >
-type YearForm = Pick<SchoolSettings, 'academicYear' | 'semester' | 'ppdbOpen' | 'ppdbAnnounce' | 'ppdbYear'>
+type YearForm = Pick<SchoolSettings, 'academicYear' | 'semester'>
 
 function toProfileForm(s: SchoolSettings): ProfileForm {
   return {
@@ -62,9 +60,6 @@ function toYearForm(s: SchoolSettings): YearForm {
   return {
     academicYear: s.academicYear,
     semester: s.semester,
-    ppdbOpen: s.ppdbOpen,
-    ppdbAnnounce: s.ppdbAnnounce ?? '',
-    ppdbYear: s.ppdbYear ?? '',
   }
 }
 
@@ -173,10 +168,8 @@ export function SettingsWorkspace() {
     try {
       const updated = await apiPatch<SchoolSettings>('/settings', yearForm)
       setYearForm(toYearForm(updated))
-      toast.success('Tahun ajaran & PPDB tersimpan', {
-        description: `TA ${yearForm.academicYear} · Semester ${yearForm.semester} · PPDB ${
-          yearForm.ppdbOpen ? 'dibuka' : 'ditutup'
-        }`,
+      toast.success('Tahun ajaran tersimpan', {
+        description: `TA ${yearForm.academicYear} · Semester ${yearForm.semester}`,
       })
       queryClient.invalidateQueries({ queryKey: ['school'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
@@ -216,9 +209,7 @@ export function SettingsWorkspace() {
 
   return (
     <div>
-      <PageHeader moduleKey="settings" subtitle="Kelola profil sekolah, tahun ajaran, dan preferensi Anda">
-        {(user?.role === 'admin' || user?.role === 'operator') && <DataTransfer entity="school" label="Profil Sekolah" />}
-      </PageHeader>
+      <PageHeader moduleKey="settings" subtitle="Kelola profil sekolah, tahun ajaran, dan preferensi Anda" />
 
       {settingsQ.isError ? (
         <EmptyState
@@ -349,11 +340,11 @@ export function SettingsWorkspace() {
             </div>
           </SectionCard>
 
-          {/* ── Section 2: Tahun Ajaran & PPDB ── */}
+          {/* ── Section 2: Tahun Ajaran ── */}
           <SectionCard
             icon={CalendarRange}
-            title="Tahun Ajaran & PPDB"
-            desc="Semester aktif dan status penerimaan siswa baru"
+            title="Tahun Ajaran"
+            desc="Tahun pelajaran dan semester yang sedang berjalan"
             index={1}
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -382,44 +373,9 @@ export function SettingsWorkspace() {
               </Field>
             </div>
 
-            <div className="mt-4 flex items-center justify-between rounded-xl border border-border/70 bg-muted/40 px-4 py-3">
-              <div>
-                <Label htmlFor="ppdb-switch" className="text-sm font-medium text-slate-700">
-                  PPDB Dibuka
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Tampilkan banner pendaftaran di modul PPDB
-                </p>
-              </div>
-              <Switch
-                id="ppdb-switch"
-                checked={yearForm.ppdbOpen}
-                onCheckedChange={(v) => setYearForm((f) => (f ? { ...f, ppdbOpen: v } : f))}
-                className="data-[state=checked]:bg-sky-600"
-              />
-            </div>
-
-            {yearForm.ppdbOpen && (
-              <div className="mt-4 space-y-4">
-                <Field label="Tahun Ajaran Penerimaan PPDB">
-                  <Input
-                    value={yearForm.ppdbYear ?? ''}
-                    onChange={(e) => setYearForm((f) => (f ? { ...f, ppdbYear: e.target.value } : f))}
-                    placeholder="cth. 2027/2028"
-                    className="h-10 rounded-xl"
-                  />
-                  <p className="text-xs text-muted-foreground">Kosongkan untuk memakai tahun sesudah tahun ajaran berjalan.</p>
-                </Field>
-                <Field label="Teks Pengumuman PPDB">
-                  <Textarea
-                    value={yearForm.ppdbAnnounce}
-                    onChange={(e) => setYearForm((f) => (f ? { ...f, ppdbAnnounce: e.target.value } : f))}
-                    placeholder="cth. Pendaftaran peserta didik baru dibuka 1 Januari – 28 Februari…"
-                    className="min-h-[80px] rounded-xl"
-                  />
-                </Field>
-              </div>
-            )}
+            <p className="mt-4 rounded-xl bg-muted/40 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+              Penerimaan siswa baru (PPDB) — buka/tutup, tahun penerimaan, dan pengumumannya — kini diatur langsung di modul <b>PPDB</b>.
+            </p>
 
             <div className="mt-5 flex items-center justify-end gap-2">
               {yearDirty && (
