@@ -25,10 +25,13 @@ import {
   Megaphone,
   CalendarDays,
   RotateCcw,
+  Settings2,
+  Save,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
+import { useAuthUI } from '@/lib/auth-store'
 import { avatarColor, formatDateID, getInitials, toISODate } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
 import { DataTransfer } from '@/components/shared/data-transfer'
@@ -42,6 +45,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { HandwrittenText } from '@/components/ui/doodles'
 import { cn } from '@/lib/utils'
@@ -78,6 +82,7 @@ interface PpdbResponse {
 interface SchoolInfo {
   name: string
   ppdbOpen: boolean
+  ppdbYear: string | null
   ppdbAnnounce: string | null
 }
 
@@ -120,6 +125,7 @@ const rowVariants = {
 
 export function PpdbWorkspace() {
   const queryClient = useQueryClient()
+  const { user } = useAuthUI()
 
   // filters
   const [q, setQ] = useState('')
@@ -290,12 +296,12 @@ export function PpdbWorkspace() {
               {schoolQ.data.ppdbAnnounce ||
                 'Silakan hubungi kantor sekolah untuk informasi pendaftaran lebih lanjut.'}
             </p>
-            <p className="mt-2 text-xs text-sky-700/70">
-              Buka/tutup pendaftaran dapat diatur di Pengaturan → Tahun Ajaran &amp; PPDB.
-            </p>
           </div>
         </motion.div>
       )}
+
+      {/* Pengaturan PPDB — pindahan dari modul Pengaturan */}
+      {user?.role !== 'guru' && <PpdbSettingsCard />}
 
       {/* Stats */}
       <StatRow
@@ -404,7 +410,7 @@ export function PpdbWorkspace() {
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">JK</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Asal Sekolah</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Orang Tua</th>
-                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Nilai Tes</th>
+                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wier text-slate-500">Nilai Tes</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
                   <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
                 </tr>
@@ -766,5 +772,123 @@ function InfoTile({ icon: Icon, label, value, mono }: { icon: React.ElementType;
       </p>
       <p className={cn('text-sm font-medium text-slate-800', mono && 'font-mono')}>{value}</p>
     </div>
+  )
+}
+
+/* ---------------- pengaturan PPDB (pindahan dari modul Pengaturan) ---------------- */
+
+/** Buka/tutup PPDB, tahun penerimaan, dan teks pengumuman — kini milik modul PPDB sendiri. */
+function PpdbSettingsCard() {
+  const queryClient = useQueryClient()
+  const schoolQ = useQuery({
+    queryKey: ['school'],
+    queryFn: () => apiGet<SchoolInfo>('/settings'),
+  })
+  const [form, setForm] = useState<{ open: boolean; year: string; announce: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const data = schoolQ.data
+  // inisialisasi form sekali saat data tiba; ikut diperbarui bila disimpan di perangkat lain
+  const current = { open: data?.ppdbOpen ?? false, year: data?.ppdbYear ?? '', announce: data?.ppdbAnnounce ?? '' }
+  const active = form ?? current
+  const dirty = !!form && (form.open !== current.open || form.year !== current.year || form.announce !== current.announce)
+
+  const patch = (k: 'open' | 'year' | 'announce', v: string | boolean) =>
+    setForm({ ...active, [k]: v } as { open: boolean; year: string; announce: string })
+
+  async function save() {
+    setSaving(true)
+    try {
+      await apiPatch('/settings', {
+        ppdbOpen: active.open,
+        ppdbYear: active.year,
+        ppdbAnnounce: active.announce,
+      })
+      setForm(null)
+      await queryClient.invalidateQueries({ queryKey: ['school'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      toast.success('Pengaturan PPDB tersimpan', {
+        description: `Pendaftaran ${active.open ? 'dibuka' : 'ditutup'}${active.year ? ` — PPDB ${active.year}` : ''}`,
+      })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan pengaturan PPDB')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (schoolQ.isLoading || !data) {
+    return <div className="mb-5 h-32 animate-pulse rounded-2xl border border-border/70 bg-muted/40" />
+  }
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="mb-5 overflow-hidden rounded-2xl border border-sky-200/80 bg-card shadow-sm"
+    >
+      <div className="flex flex-col gap-3 border-b border-border/70 bg-muted/40 px-4 py-3 sm:flex-row sm:items-center">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700 shadow-sm">
+          <Settings2 className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-bold text-slate-800">Pengaturan PPDB</h2>
+          <p className="text-xs text-muted-foreground">Buka/tutup pendaftaran, tahun penerimaan, dan pengumuman</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2.5">
+          <Label htmlFor="ppdb-open-switch" className="text-sm font-semibold text-slate-700">
+            PPDB {active.open ? 'Dibuka' : 'Ditutup'}
+          </Label>
+          <Switch
+            id="ppdb-open-switch"
+            checked={active.open}
+            onCheckedChange={(v) => patch('open', v)}
+            className="data-[state=checked]:bg-sky-600"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-3 p-4">
+        {active.open && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Tahun Ajaran Penerimaan">
+              <Input
+                value={active.year}
+                onChange={(e) => patch('year', e.target.value)}
+                placeholder="cth. 2027/2028"
+                className="h-10 rounded-xl"
+              />
+              <p className="text-xs text-muted-foreground">Kosongkan untuk memakai tahun sesudah tahun ajaran berjalan.</p>
+            </Field>
+            <Field label="Teks Pengumuman" className="sm:col-span-2">
+              <Textarea
+                value={active.announce}
+                onChange={(e) => patch('announce', e.target.value)}
+                placeholder="cth. Pendaftaran peserta didik baru dibuka 1 Januari – 28 Februari…"
+                className="min-h-[72px] rounded-xl"
+              />
+            </Field>
+          </div>
+        )}
+        {!active.open && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Banner pendaftaran di halaman depan sekolah disembunyikan selama PPDB ditutup. Nyalakan sakelar di atas untuk membuka pendaftaran.
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-2">
+          {dirty && <span className="text-xs text-muted-foreground">Ada perubahan belum disimpan</span>}
+          <Button
+            size="sm"
+            onClick={save}
+            disabled={!dirty || saving}
+            className="h-9 gap-1.5 rounded-xl bg-sky-600 text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700 disabled:pointer-events-auto disabled:opacity-50 disabled:shadow-none"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Simpan Pengaturan PPDB
+          </Button>
+        </div>
+      </div>
+    </motion.section>
   )
 }
