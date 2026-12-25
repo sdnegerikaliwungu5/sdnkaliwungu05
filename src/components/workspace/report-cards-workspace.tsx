@@ -28,6 +28,8 @@ import {
   faseOfLevel,
 } from '@/lib/grade-math'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
+import { downloadSheets } from '@/lib/transfer/xlsx'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { Button } from '@/components/ui/button'
@@ -275,6 +277,36 @@ export function ReportCardsWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="report-cards" subtitle="Cetak rapor tengah & akhir semester">
+        <DataTransfer
+          entity="rapor-notes"
+          label="Rekap"
+          params={{ semester: data?.semester ?? semester, year: data?.academicYear ?? academicYear }}
+          onExport={() => {
+            if (!data?.students.length) {
+              toast.error('Belum ada data rapor untuk diekspor')
+              return
+            }
+            const subjects = [...new Set(data.students.flatMap((st) => st.subjects.map((x) => x.subject)))]
+            downloadSheets(`rekap-rapor-${data.classroom.name}-semester-${data.semester}.xlsx`, [
+              {
+                name: 'Rekap Rapor',
+                rows: [
+                  ['NIS', 'Nama', ...subjects, 'Rata-rata', 'Sakit', 'Izin', 'Alpha', 'Catatan Wali Kelas'],
+                  ...data.students.map((st) => [
+                    st.nis,
+                    st.name,
+                    ...subjects.map((name) => st.subjects.find((x) => x.subject === name)?.final ?? ''),
+                    st.average ?? '',
+                    st.attendance.sakit,
+                    st.attendance.izin,
+                    st.attendance.alpha,
+                    st.waliNote,
+                  ]),
+                ],
+              },
+            ])
+          }}
+        />
         <Button
           size="sm"
           onClick={handlePrintAll}

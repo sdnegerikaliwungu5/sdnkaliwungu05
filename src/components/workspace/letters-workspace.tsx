@@ -24,6 +24,7 @@ import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
 import { formatDateIDLong, formatDateIDShort, toISODate } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -248,7 +249,10 @@ export function LettersWorkspace() {
       date: l.date ? l.date.slice(0, 10) : toISODate(),
       content: l.content,
       status: l.status,
-      number: l.numberTemplate ?? l.number,
+      // surat lama: ubah angka urutnya menjadi kotak nomor yang terkunci
+      number:
+        l.numberTemplate ??
+        (l.sequence ? l.number.replace(new RegExp(`0*${l.sequence}(?!\\d)`), '{NOMOR}') : l.number),
     })
     setFormOpen(true)
   }
@@ -326,6 +330,7 @@ export function LettersWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="letters" subtitle="Buat, kelola, dan cetak surat resmi sekolah">
+        <DataTransfer entity="letters" />
         <NumberFormatButton />
         <Button
           size="sm"

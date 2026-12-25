@@ -25,6 +25,7 @@ import { useAuthUI } from '@/lib/auth-store'
 import { useDebounced } from '@/hooks/use-debounced'
 import { timeAgo } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -196,6 +197,7 @@ export function AnnouncementsWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="announcements" subtitle="Sampaikan informasi penting ke warga sekolah">
+        <DataTransfer entity="announcements" />
         <Button
           size="sm"
           onClick={openCreate}

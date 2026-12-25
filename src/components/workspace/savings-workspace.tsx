@@ -7,7 +7,6 @@ import {
   PiggyBank,
   Search,
   X,
-  Download,
   Loader2,
   Trash2,
   Users,
@@ -20,7 +19,6 @@ import { apiGet, apiPost, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
 import {
   avatarColor,
-  downloadCSV,
   formatDateID,
   formatDateIDShort,
   formatRupiah,
@@ -28,6 +26,7 @@ import {
   toISODate,
 } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -179,34 +178,10 @@ export function SavingsWorkspace() {
     }
   }
 
-  function handleExport() {
-    if (!savers.length) {
-      toast.info('Tidak ada data untuk diekspor')
-      return
-    }
-    downloadCSV(
-      `tabungan-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['NIS', 'Nama', 'Kelas', 'Saldo', 'Jumlah Transaksi', 'Transaksi Terakhir'],
-      savers.map((s) => [
-        s.nis, s.name, s.className, s.balance, s.transactionCount,
-        s.lastTransaction ?? '-',
-      ])
-    )
-    toast.success('File CSV berhasil diunduh!')
-  }
-
   return (
     <div>
       <PageHeader moduleKey="savings" subtitle="Kelola tabungan siswa — setor, tarik, dan riwayat">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleExport}
-          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-        >
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Ekspor CSV</span>
-        </Button>
+        <DataTransfer entity="savings" />
       </PageHeader>
 
       {/* Stats */}

@@ -46,7 +46,13 @@ export function LetterNumberField({
           ))}
         </div>
       )}
-      {(value || editing) && <NumberTemplateInput value={value} onChange={onChange} />}
+      {(value || editing) && (
+        <NumberTemplateInput
+          value={value}
+          onChange={onChange}
+          preview={String(keep ?? q.data?.sequence ?? 1).padStart(q.data?.digits ?? 3, '0')}
+        />
+      )}
       <p className="text-xs text-muted-foreground">
         {!value && !editing ? (
           <>Nomor yang akan dipakai: <span className="font-mono font-semibold text-slate-700">{q.data?.next ?? '…'}</span></>

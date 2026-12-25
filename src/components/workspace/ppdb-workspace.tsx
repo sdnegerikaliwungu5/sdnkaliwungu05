@@ -6,7 +6,6 @@ import { motion } from 'framer-motion'
 import {
   Search,
   Plus,
-  Download,
   Pencil,
   Trash2,
   Loader2,
@@ -30,8 +29,9 @@ import {
 import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
-import { avatarColor, downloadCSV, formatDateID, getInitials, toISODate } from '@/lib/format'
+import { avatarColor, formatDateID, getInitials, toISODate } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -247,24 +247,6 @@ export function PpdbWorkspace() {
     }
   }
 
-  function handleExport() {
-    if (!applicants.length) {
-      toast.info('Tidak ada data untuk diekspor')
-      return
-    }
-    downloadCSV(
-      `ppdb-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['No. Pendaftaran', 'Nama', 'NISN', 'JK', 'Tempat Lahir', 'Tanggal Lahir', 'Asal Sekolah', 'Alamat', 'Orang Tua', 'HP Orang Tua', 'Nilai Tes', 'Status', 'Tanggal Daftar', 'Catatan'],
-      applicants.map((a) => [
-        a.regNumber, a.fullName, a.nisn ?? '', a.gender, a.birthPlace ?? '',
-        a.birthDate ?? '', a.previousSchool ?? '', a.address ?? '', a.parentName ?? '',
-        a.parentPhone ?? '', a.testScore ?? '', a.status, a.registeredAt?.slice(0, 10) ?? '',
-        a.notes ?? '',
-      ])
-    )
-    toast.success('File CSV berhasil diunduh!')
-  }
-
   const tabCounts: Record<string, number | undefined> = {
     all: summary?.total,
     Menunggu: summary?.menunggu,
@@ -275,15 +257,7 @@ export function PpdbWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="ppdb" subtitle="Pantau dan kelola pendaftaran peserta didik baru">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleExport}
-          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-        >
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Ekspor CSV</span>
-        </Button>
+        <DataTransfer entity="ppdb" />
         <Button
           size="sm"
           onClick={openCreate}

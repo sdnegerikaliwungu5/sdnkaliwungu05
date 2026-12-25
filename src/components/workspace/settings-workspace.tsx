@@ -19,6 +19,7 @@ import { apiGet, apiPatch } from '@/lib/api'
 import { useAuthUI } from '@/lib/auth-store'
 import { avatarColor, getInitials } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { EmptyState } from '@/components/shared/states'
 import { UserAccountsSection } from '@/components/settings/user-accounts'
 import { AdvanceYearSection } from '@/components/settings/advance-year-card'
@@ -215,7 +216,9 @@ export function SettingsWorkspace() {
 
   return (
     <div>
-      <PageHeader moduleKey="settings" subtitle="Kelola profil sekolah, tahun ajaran, dan preferensi Anda" />
+      <PageHeader moduleKey="settings" subtitle="Kelola profil sekolah, tahun ajaran, dan preferensi Anda">
+        {(user?.role === 'admin' || user?.role === 'operator') && <DataTransfer entity="school" label="Profil Sekolah" />}
+      </PageHeader>
 
       {settingsQ.isError ? (
         <EmptyState

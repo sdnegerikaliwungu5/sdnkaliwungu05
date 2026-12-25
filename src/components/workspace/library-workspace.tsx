@@ -24,6 +24,7 @@ import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
 import { avatarColor, formatDateID, formatDateIDShort, getInitials } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -328,6 +329,8 @@ export function LibraryWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="library" subtitle="Kelola koleksi buku dan peminjaman siswa">
+        <DataTransfer entity="books" label="Buku" />
+        <DataTransfer entity="loans" label="Pinjaman" />
         <Button
           size="sm"
           onClick={openCreate}

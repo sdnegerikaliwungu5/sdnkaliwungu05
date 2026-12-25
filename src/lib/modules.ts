@@ -12,6 +12,7 @@ import {
   Mail,
   UserPlus,
   Megaphone,
+  CalendarDays,
   Settings2,
   type LucideIcon,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ export type ModuleKey =
   | 'letters'
   | 'ppdb'
   | 'announcements'
+  | 'schedule'
   | 'settings'
 
 export type ModuleGroup = 'utama' | 'pembelajaran' | 'administrasi' | 'lainnya'
@@ -125,6 +127,20 @@ export const MODULES: ModuleMeta[] = [
     text: 'text-violet-700',
     border: 'border-violet-200',
     hover: 'hover:bg-violet-50',
+  },
+  {
+    key: 'schedule',
+    name: 'Jadwal Pelajaran',
+    desc: 'Susun jadwal otomatis tanpa bentrok',
+    icon: CalendarDays,
+    color: '#0D9488',
+    group: 'administrasi',
+    keywords: ['jadwal', 'pelajaran', 'roster', 'jp', 'jam'],
+    chip: 'bg-teal-100 text-teal-700',
+    soft: 'bg-teal-50',
+    text: 'text-teal-700',
+    border: 'border-teal-200',
+    hover: 'hover:bg-teal-50',
   },
   {
     key: 'teachers',
