@@ -29,9 +29,9 @@ export const ENTITIES = {
   teachers: {
     label: 'Data Guru',
     module: 'teachers',
-    rule: 'NIP yang sudah ada diperbarui, NIP baru ditambahkan. Ketik NIP sebagai teks.',
+    rule: 'NIP boleh kosong. NIP yang sudah ada diperbarui; tanpa NIP dicocokkan lewat nama. Ketik NIP sebagai teks.',
     columns: [
-      c('nip', 'NIP', '198501012010011001', req), c('name', 'Nama', 'Siti Aminah', req), c('gender', 'L/P', 'P', req),
+      c('nip', 'NIP', '198501012010011001'), c('name', 'Nama', 'Siti Aminah', req), c('gender', 'L/P', 'P', req),
       c('position', 'Jabatan', 'Guru Kelas'), c('subject', 'Mata Pelajaran', 'Guru Kelas'), c('status', 'Status', 'Aktif'),
       c('birthPlace', 'Tempat Lahir', 'Cilacap'), c('birthDate', 'Tanggal Lahir', '1985-01-01', date), c('address', 'Alamat'),
       c('phone', 'Telepon'), c('email', 'Email'), c('joinYear', 'Tahun Masuk', 2010, num),

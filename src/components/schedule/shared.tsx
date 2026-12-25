@@ -6,7 +6,7 @@ import type { ScheduleDoc } from '@/lib/jadwal/types'
 
 export interface Info {
   classes: (Klass & { homeroomId: number | null })[]
-  teachers: (Person & { nip: string })[]
+  teachers: (Person & { nip: string | null })[]
   pupils: Pupil[]
   subjects: { classId: number; names: string[] }[]
 }

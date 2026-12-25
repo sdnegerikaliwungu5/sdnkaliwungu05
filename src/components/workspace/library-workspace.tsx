@@ -18,6 +18,8 @@ import {
   Circle,
   Layers,
   RotateCcw,
+  QrCode,
+  ScanLine,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
@@ -48,6 +50,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { ScanDialog } from '@/components/library/scan-dialog'
+import { LabelDialog, type LabelBook } from '@/components/library/label-dialog'
 
 /* ---------------- types & api ---------------- */
 
@@ -140,6 +144,10 @@ export function LibraryWorkspace() {
   const debouncedQ = useDebounced(q)
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [loanFilter, setLoanFilter] = useState('semua')
+
+  // QR
+  const [scanOpen, setScanOpen] = useState(false)
+  const [labelBooks, setLabelBooks] = useState<LabelBook[] | null>(null)
 
   // book form
   const [formOpen, setFormOpen] = useState(false)
@@ -329,6 +337,14 @@ export function LibraryWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="library" subtitle="Kelola koleksi buku dan peminjaman siswa">
+        <Button size="sm" onClick={() => setScanOpen(true)} className="h-9 gap-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700">
+          <ScanLine className="h-4 w-4" />
+          Scan QR
+        </Button>
+        <Button size="sm" variant="outline" disabled={!books.length} onClick={() => setLabelBooks(books)} className="h-9 gap-1.5 rounded-xl">
+          <QrCode className="h-4 w-4" />
+          Cetak Label QR
+        </Button>
         <DataTransfer entity="books" label="Buku" />
         <DataTransfer entity="loans" label="Pinjaman" />
         <Button
@@ -497,6 +513,14 @@ export function LibraryWorkspace() {
                               <span className="hidden lg:inline">Pinjamkan</span>
                             </button>
                             <button
+                              onClick={() => setLabelBooks([b])}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+                              title="Cetak label QR"
+                              aria-label="Cetak label QR"
+                            >
+                              <QrCode className="h-4 w-4" />
+                            </button>
+                            <button
                               onClick={() => openEdit(b)}
                               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
                               title="Edit"
@@ -558,6 +582,13 @@ export function LibraryWorkspace() {
                       >
                         <BookUser className="h-4 w-4" /> Pinjamkan
                       </Button>
+                      <button
+                        onClick={() => setLabelBooks([b])}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+                        aria-label="Cetak label QR"
+                      >
+                        <QrCode className="h-4 w-4" />
+                      </button>
                       <button
                         onClick={() => openEdit(b)}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
@@ -778,6 +809,9 @@ export function LibraryWorkspace() {
           )}
         </TabsContent>
       </Tabs>
+
+      <ScanDialog open={scanOpen} onOpenChange={setScanOpen} />
+      <LabelDialog books={labelBooks} onClose={() => setLabelBooks(null)} />
 
       {/* Add/Edit book dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>

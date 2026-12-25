@@ -8,7 +8,6 @@ import {
   Plus,
   GraduationCap,
   Pencil,
-  ArrowRight,
   X,
   Users,
   Mars,
@@ -75,16 +74,17 @@ export function DaftarView({
   onOpenDetail,
   onOpenCreate,
   onOpenEdit,
-  onOpenLulus,
+  statusFilter,
+  onStatusChange,
 }: {
   onOpenDetail: (id: number) => void
   onOpenCreate: () => void
   onOpenEdit: (s: BukuStudent) => void
-  onOpenLulus: () => void
+  statusFilter: string
+  onStatusChange: (v: string) => void
 }) {
   const [q, setQ] = useState('')
   const debouncedQ = useDebounced(q)
-  const [statusFilter, setStatusFilter] = useState('Aktif') // filter awal: Aktif
   const [sort, setSort] = useState('nis-desc') // urutan awal: NIS Terbesar
   const [classFilter, setClassFilter] = useState('all')
   const [yearFilter, setYearFilter] = useState('all')
@@ -119,7 +119,7 @@ export function DaftarView({
 
   // ganti status → reset filter tahun/kelas
   function changeStatus(v: string) {
-    setStatusFilter(v)
+    onStatusChange(v)
     setYearFilter('all')
     setClassFilter('all')
   }
@@ -156,16 +156,6 @@ export function DaftarView({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant="outline"
-            size="sm"
-            onClick={onOpenLulus}
-            className="h-9 gap-1.5 rounded-xl border-amber-200 bg-amber-50/60 text-amber-700 hover:bg-amber-100 hover:text-amber-800"
-          >
-            <GraduationCap className="h-4 w-4" />
-            Siswa Lulus
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Button>
-          <Button
             size="sm"
             onClick={onOpenCreate}
             className="h-9 gap-1.5 rounded-xl bg-green-600 text-white shadow-lg shadow-green-600/25 transition-all hover:-translate-y-0.5 hover:bg-green-700 hover:shadow-xl hover:shadow-green-600/30"
@@ -176,7 +166,7 @@ export function DaftarView({
         </div>
       </div>
 
-      {/* Filter status — di bawah judul, warna hijau sama dengan tombol Tambah Siswa */}
+      {/* Filter status — di bawah judul, warna biru sesuai modul Buku Induk */}
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <span className="text-sm font-semibold text-slate-700">Status Siswa:</span>
         <div className="inline-flex rounded-xl bg-muted/70 p-1" role="group" aria-label="Filter status siswa">
@@ -190,7 +180,7 @@ export function DaftarView({
                 className={cn(
                   'flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition-all',
                   active
-                    ? 'bg-green-600 text-white shadow-md shadow-green-600/25'
+                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
                     : 'text-slate-500 hover:text-slate-800'
                 )}
               >

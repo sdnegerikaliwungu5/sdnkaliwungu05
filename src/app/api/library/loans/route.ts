@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const data = loans.map((l) => ({
       id: l.id,
       bookTitle: l.book.title,
-      bookCode: l.book.code,
+      bookCode: l.copyNo ? `${l.book.code}/${l.copyNo}` : l.book.code,
       studentName: l.student.name,
       studentNis: l.student.nis,
       className: l.student.classroom?.name ?? '-',
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   }
 }
 
-/** POST /api/library/loans { bookId, studentId, days } */
+/** POST /api/library/loans { bookId, studentId, days, copyNo? } */
 export async function POST(req: Request) {
   try {
     const b = await req.json()
@@ -50,6 +50,11 @@ export async function POST(req: Request) {
     if (!book) return bad('Buku tidak ditemukan', 404)
     const active = book.loans.filter((l) => l.status === 'dipinjam').length
     if (active >= book.copies) return bad('Stok buku sedang habis dipinjam')
+    const copyNo = asInt(b.copyNo)
+    if (copyNo !== null) {
+      if (copyNo < 1 || copyNo > book.copies) return bad('Nomor eksemplar tidak ada pada buku ini')
+      if (book.loans.some((l) => l.status === 'dipinjam' && l.copyNo === copyNo)) return bad('Eksemplar ini masih dipinjam')
+    }
 
     const days = Math.min(60, Math.max(1, asInt(b.days) ?? 14))
     const borrow = new Date().toISOString().slice(0, 10)
@@ -60,6 +65,7 @@ export async function POST(req: Request) {
       data: {
         bookId,
         studentId,
+        copyNo,
         borrowDate: asString(b.borrowDate) ?? borrow,
         dueDate: `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`,
         status: 'dipinjam',

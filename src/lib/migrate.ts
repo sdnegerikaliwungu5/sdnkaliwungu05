@@ -28,6 +28,9 @@ export async function migrateClassSubjects() {
     'CREATE UNIQUE INDEX IF NOT EXISTS "ArsipNilai_academicYear_semester_classId_subjectName_key" ON "ArsipNilai" ("academicYear", "semester", "classId", "subjectName")',
     'CREATE TABLE IF NOT EXISTS "Jadwal" ("id" TEXT NOT NULL PRIMARY KEY, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "name" TEXT NOT NULL, "data" TEXT NOT NULL, "rev" INTEGER NOT NULL DEFAULT 1, "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE IF NOT EXISTS "_Migrasi" ("id" TEXT NOT NULL PRIMARY KEY)',
+    // peminjaman lewat scan QR: nomor eksemplar, dan satu eksemplar hanya bisa dipinjam sekali
+    'ALTER TABLE "BookLoan" ADD COLUMN "copyNo" INTEGER',
+    `CREATE UNIQUE INDEX IF NOT EXISTS "BookLoan_eksemplar_dipinjam" ON "BookLoan" ("bookId", "copyNo") WHERE "status" = 'dipinjam' AND "copyNo" IS NOT NULL`,
   ]
   for (const sql of ddl) {
     try {
@@ -59,6 +62,29 @@ export async function migrateClassSubjects() {
           })
         }
       }
+    },
+    { maxWait: 10_000, timeout: 60_000 }
+  )
+}
+
+/**
+ * NIP guru menjadi opsional. Kolomnya saja yang diganti, tabel Teacher TIDAK dibuat ulang:
+ * menghapus tabel akan mengosongkan wali kelas di Classroom (foreign key SET NULL).
+ */
+export async function migrateOptionalNip() {
+  const cols = await db.$queryRawUnsafe<{ name: string; notnull: number | bigint | boolean }[]>(`PRAGMA table_info("Teacher")`)
+  if (!Number(cols.find((c) => c.name === 'nip')?.notnull)) return
+
+  await db.$transaction(
+    async (tx) => {
+      for (const sql of [
+        'DROP INDEX IF EXISTS "Teacher_nip_key"',
+        'ALTER TABLE "Teacher" RENAME COLUMN "nip" TO "nip_lama"',
+        'ALTER TABLE "Teacher" ADD COLUMN "nip" TEXT',
+        'UPDATE "Teacher" SET "nip" = "nip_lama"',
+        'ALTER TABLE "Teacher" DROP COLUMN "nip_lama"',
+        'CREATE UNIQUE INDEX "Teacher_nip_key" ON "Teacher" ("nip")',
+      ]) await tx.$executeRawUnsafe(sql)
     },
     { maxWait: 10_000, timeout: 60_000 }
   )

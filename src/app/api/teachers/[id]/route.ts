@@ -16,9 +16,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       data.name = v
     }
     if (b.nip !== undefined) {
-      const v = asString(b.nip)
-      if (!v) return bad('NIP wajib diisi')
-      data.nip = v
+      data.nip = asString(b.nip) ?? null
     }
     for (const k of ['gender', 'position', 'subject', 'status', 'birthPlace', 'birthDate', 'address', 'phone', 'email'] as const) {
       if (b[k] !== undefined) data[k] = asString(b[k]) ?? null

@@ -5,7 +5,6 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   LayoutList,
   UsersRound,
-  GraduationCap,
   Upload,
   Download,
   BookUser,
@@ -18,19 +17,17 @@ import { cn } from '@/lib/utils'
 import type { BukuStudent } from '@/components/buku-induk/types'
 import { RingkasanView } from '@/components/buku-induk/ringkasan'
 import { DaftarView } from '@/components/buku-induk/daftar'
-import { LulusView } from '@/components/buku-induk/lulus'
 import { RombelView } from '@/components/buku-induk/rombel'
 import { ImportView } from '@/components/buku-induk/import-view'
 import { ExportView } from '@/components/buku-induk/export-view'
 import { StudentDetailView } from '@/components/buku-induk/detail'
 import { StudentFormDialog } from '@/components/buku-induk/student-form'
 
-export type BukuTab = 'ringkasan' | 'daftar' | 'lulus' | 'rombel' | 'import' | 'export'
+export type BukuTab = 'ringkasan' | 'daftar' | 'rombel' | 'import' | 'export'
 
 const TABS: { key: BukuTab; label: string; icon: LucideIcon }[] = [
   { key: 'ringkasan', label: 'Ringkasan', icon: LayoutList },
   { key: 'daftar', label: 'Data Siswa', icon: UsersRound },
-  { key: 'lulus', label: 'Siswa Lulus', icon: GraduationCap },
   { key: 'rombel', label: 'Rombel / Kelas', icon: School },
   { key: 'import', label: 'Import Excel', icon: Upload },
   { key: 'export', label: 'Export', icon: Download },
@@ -38,7 +35,7 @@ const TABS: { key: BukuTab; label: string; icon: LucideIcon }[] = [
 
 /**
  * Modul Buku Induk — pengganti Data Siswa.
- * Tab: Ringkasan · Data Siswa · Siswa Lulus · Import · Export,
+ * Tab: Ringkasan · Data Siswa · Rombel · Import · Export,
  * dengan halaman detail & form edit sebagai lapisan di atasnya.
  */
 export function BukuIndukWorkspace() {
@@ -47,8 +44,15 @@ export function BukuIndukWorkspace() {
   // sinyal palette focus dibaca satu kali saat mount (get-and-clear)
   const [detailId, setDetailId] = useState<number | null>(() => takeStudentFocus())
   const [detailFrom, setDetailFrom] = useState<BukuTab>('daftar')
+  // filter status disimpan di sini agar tidak kembali ke "Aktif" setelah membuka detail siswa
+  const [status, setStatus] = useState('Aktif')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<BukuStudent | null>(null)
+
+  function openDaftar(nextStatus: string) {
+    setStatus(nextStatus)
+    setTab('daftar')
+  }
 
   function openDetail(id: number) {
     setDetailFrom(tab)
@@ -112,18 +116,17 @@ export function BukuIndukWorkspace() {
             />
           ) : tab === 'ringkasan' ? (
             <RingkasanView
-              onOpenStudents={() => setTab('daftar')}
-              onOpenLulus={() => setTab('lulus')}
+              onOpenStudents={() => openDaftar('Aktif')}
+              onOpenLulus={() => openDaftar('Lulus')}
             />
           ) : tab === 'daftar' ? (
             <DaftarView
               onOpenDetail={openDetail}
               onOpenCreate={openCreate}
               onOpenEdit={openEdit}
-              onOpenLulus={() => setTab('lulus')}
+              statusFilter={status}
+              onStatusChange={setStatus}
             />
-          ) : tab === 'lulus' ? (
-            <LulusView onOpenDetail={openDetail} onBackToDaftar={() => setTab('daftar')} />
           ) : tab === 'rombel' ? (
             <RombelView />
           ) : tab === 'import' ? (
