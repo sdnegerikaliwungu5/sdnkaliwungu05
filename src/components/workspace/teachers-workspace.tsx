@@ -57,7 +57,7 @@ import { cn } from '@/lib/utils'
 
 interface Teacher {
   id: number
-  nip: string
+  nip: string | null
   name: string
   gender: string
   position: string | null
@@ -146,7 +146,7 @@ export function TeachersWorkspace() {
     setEditing(t)
     setForm({
       name: t.name,
-      nip: t.nip,
+      nip: t.nip ?? '',
       gender: t.gender,
       position: t.position ?? '',
       subject: t.subject ?? '',
@@ -162,8 +162,8 @@ export function TeachersWorkspace() {
   }
 
   async function handleSave() {
-    if (!form.name.trim() || !form.nip.trim()) {
-      toast.error('Nama dan NIP wajib diisi')
+    if (!form.name.trim()) {
+      toast.error('Nama wajib diisi')
       return
     }
     setSaving(true)
@@ -335,7 +335,7 @@ export function TeachersWorkspace() {
                         </span>
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-slate-800">{t.name}</p>
-                          <p className="font-mono text-xs text-muted-foreground">{t.nip}</p>
+                          <p className="font-mono text-xs text-muted-foreground">{t.nip || '-'}</p>
                         </div>
                       </div>
                     </td>
@@ -401,7 +401,7 @@ export function TeachersWorkspace() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-slate-800">{t.name}</p>
                     <p className="font-mono text-xs text-muted-foreground">
-                      {t.nip} · {t.position ?? '-'}
+                      {t.nip || '-'} · {t.position ?? '-'}
                     </p>
                   </div>
                   <span className={cn('inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold', t.status === 'Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
@@ -465,7 +465,7 @@ export function TeachersWorkspace() {
             <Field label="Nama Lengkap *" className="sm:col-span-2">
               <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="cth. Sari Rahayu, S.Pd." className="h-10 rounded-xl" />
             </Field>
-            <Field label="NIP *">
+            <Field label="NIP (opsional)">
               <Input value={form.nip} onChange={(e) => setForm((f) => ({ ...f, nip: e.target.value }))} placeholder="cth. 198503152010012003" className="h-10 rounded-xl" />
             </Field>
             <Field label="Jenis Kelamin *">
@@ -541,7 +541,7 @@ export function TeachersWorkspace() {
                   </span>
                   <div className="min-w-0">
                     <h2 className="truncate text-lg font-bold">{detail.name}</h2>
-                    <p className="font-mono text-sm text-white/80">NIP {detail.nip}</p>
+                    <p className="font-mono text-sm text-white/80">NIP {detail.nip || '-'}</p>
                   </div>
                 </div>
               </div>

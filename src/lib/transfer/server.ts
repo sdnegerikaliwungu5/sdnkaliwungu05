@@ -73,15 +73,22 @@ export const HANDLERS: Record<EntityKey, Entity> = {
     rows: () => db.teacher.findMany({ orderBy: { name: 'asc' } }),
     async plan(rows) {
       const p = planner()
-      const existing = new Set((await db.teacher.findMany({ select: { nip: true } })).map((t) => t.nip))
+      const list = await db.teacher.findMany({ select: { id: true, nip: true, name: true } })
+      const byNip = new Map(list.flatMap((t) => (t.nip ? [[t.nip, t.id] as const] : [])))
       const seen = new Set<string>()
       eachRow('teachers', rows, p, (r, line) => {
-        const nip = r.nip.trim()
+        const nip = r.nip?.trim() ?? ''
         const gender = pick(r.gender, ['L', 'P'])
         if (/e\+/i.test(nip)) return p.fail(line, 'NIP terbaca sebagai angka ilmiah, ketik sebagai teks')
         if (!gender) return p.fail(line, 'L/P harus L atau P')
-        if (seen.has(nip)) return p.fail(line, `NIP ${nip} muncul dua kali`)
-        seen.add(nip)
+        const name = r.name.trim()
+        const key = nip || `nama:${name.toLowerCase()}`
+        if (seen.has(key)) return p.fail(line, `${nip ? `NIP ${nip}` : `Nama ${name}`} muncul dua kali`)
+        seen.add(key)
+        // cocokkan lewat NIP; tanpa NIP lewat nama (baris ber-NIP hanya melengkapi guru yang NIP-nya kosong)
+        const sameName = list.filter((t) => t.name.trim().toLowerCase() === name.toLowerCase() && (!nip || !t.nip))
+        if (!byNip.has(nip) && sameName.length > 1) return p.fail(line, `Ada lebih dari satu guru bernama ${name}, isi NIP`)
+        const id = byNip.get(nip) ?? sameName[0]?.id
         const data = {
           name: r.name.trim(),
           gender,
@@ -95,8 +102,8 @@ export const HANDLERS: Record<EntityKey, Entity> = {
           ...(opt(r.email) && { email: r.email.trim() }),
           ...(int(r.joinYear) && { joinYear: int(r.joinYear) }),
         }
-        if (existing.has(nip)) p.update(() => db.teacher.update({ where: { nip }, data }))
-        else p.add(() => db.teacher.create({ data: { nip, position: 'Guru', subject: '', ...data } }))
+        if (id) p.update(() => db.teacher.update({ where: { id }, data: { ...data, ...(nip && { nip }) } }))
+        else p.add(() => db.teacher.create({ data: { nip: nip || null, position: 'Guru', subject: '', ...data } }))
       })
       return p.plan
     },
@@ -234,7 +241,9 @@ export const HANDLERS: Record<EntityKey, Entity> = {
         const delta = (data.status === 'dipinjam' ? 1 : 0) - (old?.status === 'dipinjam' ? 1 : 0)
         if (delta > 0 && out.get(book.id)! + delta > book.copies) return p.fail(line, `Stok ${book.title} tidak cukup`)
         out.set(book.id, out.get(book.id)! + delta)
-        if (old) p.update(() => db.bookLoan.update({ where: { id: old.id }, data }))
+        // pinjaman yang dibuka lagi lewat impor dilepas dari nomor eksemplarnya (bisa jadi sudah dipakai)
+        const reopened = old?.status !== 'dipinjam' && data.status === 'dipinjam'
+        if (old) p.update(() => db.bookLoan.update({ where: { id: old.id }, data: { ...data, ...(reopened && { copyNo: null }) } }))
         else p.add(() => db.bookLoan.create({ data: { bookId: book.id, studentId: student.id, borrowDate: r.borrowDate, ...data } }))
       })
       return p.plan

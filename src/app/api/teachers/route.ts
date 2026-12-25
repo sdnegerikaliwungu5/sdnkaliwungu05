@@ -48,12 +48,12 @@ export async function POST(req: Request) {
     const name = asString(b.name)
     const nip = asString(b.nip)
     const gender = asString(b.gender)
-    if (!name || !nip || !gender) return bad('Nama, NIP, dan jenis kelamin wajib diisi')
+    if (!name || !gender) return bad('Nama dan jenis kelamin wajib diisi')
 
     const teacher = await db.teacher.create({
       data: {
         name,
-        nip,
+        nip: nip ?? null, // NULL (bukan "") agar aturan unik tidak bentrok
         gender,
         position: asString(b.position) ?? 'Guru',
         subject: asString(b.subject) ?? '',

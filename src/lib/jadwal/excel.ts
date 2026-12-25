@@ -4,10 +4,12 @@ import { DAY_NAMES, DEFAULT_MAX_JP, type ElectiveGroup, type Load, type Room, ty
 type Cell = string | number
 export interface Refs {
   classes: { id: number; name: string }[]
-  teachers: { id: number; nip: string; name: string }[]
+  teachers: { id: number; nip: string | null; name: string }[]
 }
 const ROOM_TYPES: Room['type'][] = ['kelas', 'lab', 'lapangan', 'lain']
 const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
+/** Penanda guru di lembar Excel: NIP, atau ID-<nomor> bila belum punya NIP */
+const teacherKey = (t: { id: number; nip: string | null }) => t.nip || `ID-${t.id}`
 
 export function toSheets(data: ScheduleData, refs: Refs) {
   const roomName = (id: string) => data.rooms.find((r) => r.id === id)?.name ?? ''
@@ -16,14 +18,14 @@ export function toSheets(data: ScheduleData, refs: Refs) {
   for (const c of refs.classes) {
     for (const l of data.loads.filter((x) => x.classId === c.id)) {
       const ts = l.teacherIds.map(teacher).filter((t) => !!t)
-      loads.push([c.name, l.subject, l.jp, ts.map((t) => t.nip).join('; '), ts.map((t) => t.name).join('; '), roomName(l.roomId), l.blocks, l.allowSplit ? 'ya' : 'tidak'])
+      loads.push([c.name, l.subject, l.jp, ts.map(teacherKey).join('; '), ts.map((t) => t.name).join('; '), roomName(l.roomId), l.blocks, l.allowSplit ? 'ya' : 'tidak'])
     }
   }
   const guru: Cell[][] = [['NIP', 'Nama (info)', 'Beban Maks', ...DAY_NAMES.slice(1)]]
   for (const t of refs.teachers) {
     const rule = data.teachers[t.id]
     guru.push([
-      t.nip,
+      teacherKey(t),
       t.name,
       rule?.maxJp ?? DEFAULT_MAX_JP,
       ...DAY_NAMES.slice(1).map((_, i) => {
@@ -37,7 +39,7 @@ export function toSheets(data: ScheduleData, refs: Refs) {
   for (const g of data.groups) {
     const names = g.classIds.flatMap((id) => refs.classes.find((c) => c.id === id)?.name ?? []).join('; ')
     for (const o of g.options) {
-      const nips = o.teacherIds.flatMap((id) => teacher(id)?.nip ?? []).join('; ')
+      const nips = o.teacherIds.flatMap((id) => { const t = teacher(id); return t ? teacherKey(t) : [] }).join('; ')
       groups.push([g.name, names, g.jp, g.blocks, o.subject, nips, roomName(o.roomId), o.nis.join('; ')])
     }
   }
@@ -66,7 +68,7 @@ export function fromSheets(data: ScheduleData, refs: Refs, sheets: Record<string
   for (const r of body('Ruangan')) roomId(String(r[0] ?? ''), String(r[1] ?? ''))
 
   const teachers: Record<string, TeacherRule> = { ...data.teachers }
-  const byNip = new Map(refs.teachers.map((t) => [low(t.nip), t.id]))
+  const byNip = new Map(refs.teachers.map((t) => [low(teacherKey(t)), t.id]))
   body('Guru').forEach((r) => {
     const id = byNip.get(low(r[0]))
     if (!id) return errors.push(`Guru: NIP ${r[0]} tidak ditemukan`)

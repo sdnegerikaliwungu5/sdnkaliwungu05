@@ -67,7 +67,7 @@ model School {
 
 model Teacher {
   id         Int       @id @default(autoincrement())
-  nip        String    @unique
+  nip        String?   @unique // opsional (guru honorer belum punya NIP)
   name       String
   gender     String // L | P
   position   String // jabatan
@@ -421,6 +421,7 @@ model BookLoan {
   dueDate    String // YYYY-MM-DD
   returnDate String? // YYYY-MM-DD
   status     String   @default("dipinjam") // dipinjam | kembali
+  copyNo     Int? // nomor eksemplar dari label QR; null = dicatat manual
   createdAt  DateTime @default(now())
 
   @@index([status])
