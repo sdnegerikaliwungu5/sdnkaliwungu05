@@ -38,7 +38,7 @@ export function SetupDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="flex max-h-[88vh] w-[min(64rem,100vw)] flex-col gap-0 overflow-hidden rounded-2xl">
+      <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-5xl">
         <DialogHeader className="shrink-0 border-b border-border/70 bg-muted/40 px-5 py-3.5 text-left">
           <DialogTitle className="text-base">Susun Jadwal — TA {year} · Semester {semester}</DialogTitle>
           <DialogDescription className="text-xs">
