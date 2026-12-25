@@ -42,6 +42,7 @@ import { InventoryWorkspace } from '@/components/workspace/inventory-workspace'
 import { LettersWorkspace } from '@/components/workspace/letters-workspace'
 import { PpdbWorkspace } from '@/components/workspace/ppdb-workspace'
 import { AnnouncementsWorkspace } from '@/components/workspace/announcements-workspace'
+import { ScheduleWorkspace } from '@/components/workspace/schedule-workspace'
 import { SettingsWorkspace } from '@/components/workspace/settings-workspace'
 
 const WORKSPACES: Record<ModuleKey, React.ComponentType> = {
@@ -58,6 +59,7 @@ const WORKSPACES: Record<ModuleKey, React.ComponentType> = {
   letters: LettersWorkspace,
   ppdb: PpdbWorkspace,
   announcements: AnnouncementsWorkspace,
+  schedule: ScheduleWorkspace,
   settings: SettingsWorkspace,
 }
 

@@ -8,7 +8,6 @@ import {
   Search,
   Pencil,
   Trash2,
-  Download,
   Loader2,
   X,
   Package,
@@ -20,8 +19,8 @@ import {
 import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
-import { downloadCSV } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -196,33 +195,12 @@ export function InventoryWorkspace() {
     }
   }
 
-  function handleExport() {
-    if (!items.length) {
-      toast.info('Tidak ada data untuk diekspor')
-      return
-    }
-    downloadCSV(
-      `inventaris-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Nama Barang', 'Kategori', 'Kondisi', 'Jumlah', 'Ruangan'],
-      items.map((it) => [it.name, it.category, it.condition, it.quantity, it.room])
-    )
-    toast.success('File CSV berhasil diunduh!')
-  }
-
   /* ---------------- render ---------------- */
 
   return (
     <div>
       <PageHeader moduleKey="inventory" subtitle="Pantau barang dan aset sarana prasarana sekolah">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleExport}
-          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-        >
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Ekspor CSV</span>
-        </Button>
+        <DataTransfer entity="inventory" />
         <Button
           size="sm"
           onClick={openCreate}

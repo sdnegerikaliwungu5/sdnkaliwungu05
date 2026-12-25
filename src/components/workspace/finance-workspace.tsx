@@ -21,7 +21,6 @@ import {
   ArrowUpRight,
   Pencil,
   Trash2,
-  Download,
   Loader2,
   Receipt,
 } from 'lucide-react'
@@ -32,9 +31,9 @@ import {
   formatRupiahCompact,
   formatDateIDShort,
   toISODate,
-  downloadCSV,
 } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -212,39 +211,12 @@ export function FinanceWorkspace() {
     }
   }
 
-  function handleExport() {
-    if (!txs.length) {
-      toast.info('Tidak ada transaksi untuk diekspor')
-      return
-    }
-    downloadCSV(
-      `keuangan-${month}.csv`,
-      ['Tanggal', 'Jenis', 'Kategori', 'Keterangan', 'Jumlah'],
-      txs.map((t) => [
-        t.date,
-        t.type === 'income' ? 'Masuk' : 'Keluar',
-        t.category,
-        t.description,
-        t.amount,
-      ])
-    )
-    toast.success('File CSV berhasil diunduh!')
-  }
-
   const chartData = useMemo(() => series, [series])
 
   return (
     <div>
       <PageHeader moduleKey="finance" subtitle="Pantau arus kas dan catat transaksi sekolah">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleExport}
-          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-        >
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Ekspor CSV</span>
-        </Button>
+        <DataTransfer entity="finance" />
         <Button
           size="sm"
           onClick={openCreate}

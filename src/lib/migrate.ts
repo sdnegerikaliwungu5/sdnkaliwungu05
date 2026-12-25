@@ -26,6 +26,7 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "LearningObjective" ADD COLUMN "period" TEXT',
     'CREATE TABLE IF NOT EXISTS "ArsipNilai" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "classId" INTEGER NOT NULL, "className" TEXT NOT NULL, "classLevel" INTEGER NOT NULL, "subjectName" TEXT NOT NULL, "order" INTEGER NOT NULL DEFAULT 0, "tps" TEXT NOT NULL, "rows" TEXT NOT NULL, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE UNIQUE INDEX IF NOT EXISTS "ArsipNilai_academicYear_semester_classId_subjectName_key" ON "ArsipNilai" ("academicYear", "semester", "classId", "subjectName")',
+    'CREATE TABLE IF NOT EXISTS "Jadwal" ("id" TEXT NOT NULL PRIMARY KEY, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "name" TEXT NOT NULL, "data" TEXT NOT NULL, "rev" INTEGER NOT NULL DEFAULT 1, "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE IF NOT EXISTS "_Migrasi" ("id" TEXT NOT NULL PRIMARY KEY)',
   ]
   for (const sql of ddl) {

@@ -26,11 +26,13 @@ import {
   Wallet,
   GraduationCap,
   type LucideIcon,
+  Download,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuthUI } from '@/lib/auth-store'
 import { useFocusStore } from '@/lib/focus-store'
 import { apiGet } from '@/lib/api'
+import { downloadSheets } from '@/lib/transfer/xlsx'
 import { MODULES, getModule, accessibleModules, canAccessModule, type ModuleKey } from '@/lib/modules'
 import {
   getGreeting,
@@ -85,6 +87,35 @@ const stagger = {
 const item = {
   hidden: { opacity: 0, y: 10 },
   show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' as const } },
+}
+
+/** ringkasan dashboard ke Excel (dashboard hanya menampilkan, jadi tidak ada impor) */
+function exportSummary(d: DashboardResponse) {
+  const a = d.attendanceToday
+  downloadSheets(`ringkasan-sekolah-${a.date}.xlsx`, [
+    {
+      name: 'Ringkasan',
+      rows: [
+        ['Data', 'Nilai'],
+        ['Sekolah', d.school.name],
+        ['Tahun ajaran', `${d.school.academicYear} semester ${d.school.semester}`],
+        ['Siswa', d.counts.students],
+        ['Guru', d.counts.teachers],
+        ['Rombel', d.counts.classes],
+        ['Hadir hari ini', a.hadir],
+        ['Sakit', a.sakit],
+        ['Izin', a.izin],
+        ['Alpha', a.alpha],
+        ['Pemasukan bulan ini', d.finance.income],
+        ['Pengeluaran bulan ini', d.finance.expense],
+        ['Total tabungan', d.savings.total],
+        ['Buku dipinjam', d.library.activeLoans],
+        ['Pendaftar PPDB', d.ppdb.total],
+        ['Kelengkapan nilai (%)', d.grades.completion],
+      ],
+    },
+    { name: 'Rombel', rows: [['Kelas', 'Jumlah Siswa'], ...d.classes.map((c) => [c.name, c.studentCount])] },
+  ])
 }
 
 export function DashboardWorkspace() {
@@ -204,6 +235,14 @@ export function DashboardWorkspace() {
           <HandwrittenText className="text-base font-semibold text-warm-deep -rotate-1">
             semangat hari ini~ ✏️
           </HandwrittenText>
+          <button
+            type="button"
+            onClick={() => exportSummary(data)}
+            className="ml-auto flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm text-slate-600 hover:bg-muted"
+          >
+            <Download className="h-4 w-4" />
+            Ekspor Ringkasan
+          </button>
         </div>
       </motion.div>
 

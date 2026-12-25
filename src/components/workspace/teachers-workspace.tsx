@@ -8,7 +8,6 @@ import {
   Search,
   Pencil,
   Trash2,
-  Download,
   Loader2,
   UsersRound,
   UserCheck,
@@ -26,8 +25,9 @@ import {
 import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
-import { avatarColor, downloadCSV, formatDateID, getInitials } from '@/lib/format'
+import { avatarColor, formatDateID, getInitials } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
+import { DataTransfer } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -217,23 +217,6 @@ export function TeachersWorkspace() {
     }
   }
 
-  function handleExport() {
-    if (!teachers.length) {
-      toast.info('Tidak ada data untuk diekspor')
-      return
-    }
-    downloadCSV(
-      `data-guru-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['NIP', 'Nama', 'JK', 'Jabatan', 'Mapel', 'Status', 'Tempat Lahir', 'Tanggal Lahir', 'No. Telp', 'Email', 'Tahun Masuk', 'Alamat'],
-      teachers.map((t) => [
-        t.nip, t.name, t.gender, t.position ?? '', t.subject ?? '', t.status,
-        t.birthPlace ?? '', t.birthDate ?? '', t.phone ?? '', t.email ?? '',
-        t.joinYear ?? '', t.address ?? '',
-      ])
-    )
-    toast.success('File CSV berhasil diunduh!')
-  }
-
   const stats = useMemo(() => {
     const all = teachersQ.data?.data ?? []
     return {
@@ -249,15 +232,7 @@ export function TeachersWorkspace() {
   return (
     <div>
       <PageHeader moduleKey="teachers" subtitle="Kelola data guru dan tenaga pendidik sekolah">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleExport}
-          className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-        >
-          <Download className="h-4 w-4" />
-          <span className="hidden sm:inline">Ekspor CSV</span>
-        </Button>
+        <DataTransfer entity="teachers" />
         <Button
           size="sm"
           onClick={openCreate}

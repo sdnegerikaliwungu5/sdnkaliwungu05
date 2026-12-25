@@ -65,12 +65,16 @@ export function NumberFormatButton() {
           <DialogHeader className="text-left">
             <DialogTitle className="text-base">Format Nomor Surat</DialogTitle>
             <DialogDescription>
-              Ketik bagian tetap apa adanya, klik posisi di teks, lalu sisipkan bagian otomatis. {'{NOMOR}'} wajib satu kali.
+              Ketik bagian tetap di kiri dan kanan kotak merah. Kotak merah adalah nomor urut dan tidak bisa dihapus.
             </DialogDescription>
           </DialogHeader>
           {form && (
             <div className="space-y-3">
-              <NumberTemplateInput value={form.format} onChange={(format) => setForm({ ...form, format })} />
+              <NumberTemplateInput
+                value={form.format}
+                onChange={(format) => setForm({ ...form, format })}
+                preview={String(Number(form.start) || 1).padStart(Number(form.digits) || 1, '0')}
+              />
               <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
                 <label>
                   Jumlah digit nomor
