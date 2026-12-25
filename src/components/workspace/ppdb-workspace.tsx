@@ -224,7 +224,7 @@ export function PpdbWorkspace() {
           description: 'Status pendaftar diperbarui.',
         })
       } else {
-        toast.info('Status dikembalikan ke Menunggu', { description: a.fullName )
+        toast.info('Status dikembalikan ke Menunggu', { description: a.fullName })
       }
       setDetail((d) => (d && d.id === a.id ? { ...d, status } : d))
       queryClient.invalidateQueries({ queryKey: ['ppdb'] })
