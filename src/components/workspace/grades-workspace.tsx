@@ -44,7 +44,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
   DropdownMenu,
@@ -61,7 +60,7 @@ import {
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { drain } from '@/lib/sync'
-import { OrderNumber } from '@/components/shared/order-number'
+import { useAuthUI } from '@/lib/auth-store'
 import { ArsipNilaiView } from '@/components/grades/archive-view'
 
 /* ---------------- types & api ---------------- */
@@ -226,6 +225,7 @@ export function GradesWorkspace() {
 
 function DaftarNilaiView() {
   const queryClient = useQueryClient()
+  const { openWorkspace, user } = useAuthUI()
 
   const [classId, setClassId] = useState('')
   const [subjectId, setSubjectId] = useState('')
@@ -240,14 +240,10 @@ function DaftarNilaiView() {
     values: Record<number, Draft>
   }>({ key: '', values: {} })
 
-  /** dialog: kelola mapel */
-  const [manageOpen, setManageOpen] = useState(false)
   /** dialog: tambah/edit TP */
   const [tpDialog, setTpDialog] = useState<{ mode: 'add' | 'edit'; tp?: TpItem } | null>(null)
-  /** dialog: hapus TP / mapel */
-  const [deleteDialog, setDeleteDialog] = useState<
-    { kind: 'tp'; tp: TpItem; nilai: number } | { kind: 'subject'; subject: SubjectItem; tp: number; nilai: number } | null
-  >(null)
+  /** dialog: hapus TP */
+  const [deleteDialog, setDeleteDialog] = useState<{ kind: 'tp'; tp: TpItem; nilai: number } | null>(null)
   /** dialog: buang perubahan saat keluar mode edit */
   const [discardDialog, setDiscardDialog] = useState(false)
 
@@ -569,18 +565,6 @@ function DaftarNilaiView() {
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Gagal menghapus TP'),
   })
 
-  const deleteSubjectMutation = useMutation({
-    mutationFn: (subjectIdToDelete: number) =>
-      apiDelete<{ deleted: { tp: number; nilai: number } }>(`/subjects/${subjectIdToDelete}?classId=${effectiveClassId}`),
-    onSuccess: (_res, subjectIdToDelete) => {
-      toast.success('Mata pelajaran dilepas dari kelas ini')
-      setDeleteDialog(null)
-      if (String(subjectIdToDelete) === effectiveSubjectId) setSubjectId('')
-      invalidateAll()
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Gagal menghapus mata pelajaran'),
-  })
-
   /* ---------------- render ---------------- */
 
   const saveDisabled = saveMutation.isPending || !rows.length
@@ -590,7 +574,7 @@ function DaftarNilaiView() {
 
   return (
     <div className={cn(editMode ? 'pb-48' : 'pb-24')}>
-      <PageHeader moduleKey="grades" subtitle="Kelola mata pelajaran, TP, dan nilai sumatif siswa">
+      <PageHeader moduleKey="grades" subtitle="Isi TP dan nilai sumatif siswa per mata pelajaran">
         <input
           ref={importInputRef}
           type="file"
@@ -753,16 +737,6 @@ function DaftarNilaiView() {
             ))}
           </SelectContent>
         </Select>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setManageOpen(true)}
-          disabled={controlsLocked}
-          className="h-10 gap-1.5 rounded-xl border-dashed border-green-300 bg-green-50/50 text-green-700 hover:bg-green-50"
-        >
-          <BookOpenCheck className="h-4 w-4" />
-          Kelola Mapel
-        </Button>
         <div className="flex flex-1 items-center justify-end">
           <Badge className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700">
             Semester {semester} ({semester === '1' ? 'Ganjil' : 'Genap'}) · TA {academicYear}
@@ -777,12 +751,18 @@ function DaftarNilaiView() {
       ) : !subjectsQ.data?.length ? (
         <EmptyState
           icon={BookOpenCheck}
-          title="Belum ada mata pelajaran"
-          desc="Tambahkan mata pelajaran terlebih dahulu — setelah itu Anda bisa menambahkan TP dan mengisi nilai."
+          title="Belum ada mata pelajaran di kelas ini"
+          desc="Daftar mata pelajaran kini diatur dari modul Jadwal Pelajaran — tambahkan mapel di sana, lalu kembali untuk mengisi TP dan nilai."
           action={
-            <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => setManageOpen(true)}>
-              <Plus className="h-4 w-4" /> Tambah Mata Pelajaran
-            </Button>
+            user?.role !== 'guru' ? (
+              <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => openWorkspace('schedule')}>
+                <BookOpenCheck className="h-4 w-4" /> Buka Jadwal Pelajaran
+              </Button>
+            ) : (
+              <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => openWorkspace('announcements')}>
+                Hubungi admin sekolah
+              </Button>
+            )
           }
         />
       ) : mode === 'input' ? (
@@ -801,7 +781,6 @@ function DaftarNilaiView() {
           onSubjectChange={setSubjectId}
           onExit={() => setMode('tabel')}
           onAddTp={() => setTpDialog({ mode: 'add' })}
-          onManageSubjects={() => setManageOpen(true)}
           flushRef={quickFlushRef}
         />
       ) : !tps.length ? (
@@ -875,7 +854,7 @@ function DaftarNilaiView() {
                       </th>
                     ))}
                     <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500" title="Asesmen Sumatif Tengah Semester">ASTS</th>
-                    <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500" title="Asesmen Sumatif Akhir Semester">ASAS</th>
+                    <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wier text-slate-500" title="Asesmen Sumatif Akhir Semester">ASAS</th>
                     <th className="w-[92px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
                       Rata TP
                     </th>
@@ -1121,17 +1100,6 @@ function DaftarNilaiView() {
       )}
 
       {/* Dialogs */}
-      <ManageSubjectsDialog
-        classId={Number(effectiveClassId)}
-        open={manageOpen}
-        onOpenChange={setManageOpen}
-        subjects={subjectsQ.data ?? []}
-        locked={controlsLocked}
-        onSelect={(id) => setSubjectId(String(id))}
-        activeSubjectId={Number(effectiveSubjectId)}
-        onRequestDelete={(subject, tp, nilai) => setDeleteDialog({ kind: 'subject', subject, tp, nilai })}
-      />
-
       <TpDialog
         key={tpDialog ? `${tpDialog.mode}:${tpDialog.tp?.id ?? 'new'}` : 'closed'}
         state={tpDialog}
@@ -1145,20 +1113,12 @@ function DaftarNilaiView() {
       <ConfirmDialog
         open={!!deleteDialog}
         onOpenChange={(v) => !v && setDeleteDialog(null)}
-        title={deleteDialog?.kind === 'tp' ? `Hapus TP ${deleteDialog.tp.order + 1}?` : `Lepas mapel ${deleteDialog?.kind === 'subject' ? deleteDialog.subject.name : ''} dari kelas ini?`}
-        desc={
-          deleteDialog?.kind === 'tp'
-            ? `"${deleteDialog.tp.title}" — ${deleteDialog.nilai} nilai sumatif pada kolom ini juga akan terhapus. Tindakan tidak bisa dibatalkan.`
-            : deleteDialog?.kind === 'subject'
-              ? `${deleteDialog.subject.name} dilepas dari kelas ini saja. TP dan nilai tetap tersimpan dan muncul lagi bila mapel ditambahkan kembali.`
-              : ''
-        }
+        title={`Hapus TP ${(deleteDialog?.tp.order ?? 0) + 1}?`}
+        desc={`"${deleteDialog?.tp.title ?? ''}" — ${deleteDialog?.nilai ?? 0} nilai sumatif pada kolom ini juga akan terhapus. Tindakan tidak bisa dibatalkan.`}
         confirmLabel="Ya, hapus"
-        loading={deleteTpMutation.isPending || deleteSubjectMutation.isPending}
+        loading={deleteTpMutation.isPending}
         onConfirm={() => {
-          if (!deleteDialog) return
-          if (deleteDialog.kind === 'tp') deleteTpMutation.mutate(deleteDialog.tp.id)
-          else deleteSubjectMutation.mutate(deleteDialog.subject.id)
+          if (deleteDialog) deleteTpMutation.mutate(deleteDialog.tp.id)
         }}
       />
 
@@ -1344,164 +1304,6 @@ function ScoreInput({
       )}
       {...props}
     />
-  )
-}
-
-/** Dialog kelola mata pelajaran (tambah / ganti nama / hapus) */
-function ManageSubjectsDialog({
-  classId,
-  open,
-  onOpenChange,
-  subjects,
-  locked,
-  onSelect,
-  activeSubjectId,
-  onRequestDelete,
-}: {
-  classId: number
-  open: boolean
-  onOpenChange: (v: boolean) => void
-  subjects: SubjectItem[]
-  locked: boolean
-  onSelect: (id: number) => void
-  activeSubjectId: number
-  onRequestDelete: (subject: SubjectItem, tp: number, nilai: number) => void
-}) {
-  const queryClient = useQueryClient()
-  const [newName, setNewName] = useState('')
-  const [newCategory, setNewCategory] = useState<'wajib' | 'mulok'>('wajib')
-  const [busy, setBusy] = useState(false)
-
-  /** segarkan daftar mapel & data turunannya (nilai, rapor, dashboard) */
-  async function refreshSubjects() {
-    await queryClient.invalidateQueries({ queryKey: ['subjects'] })
-    queryClient.invalidateQueries({ queryKey: ['grades'] })
-    queryClient.invalidateQueries({ queryKey: ['report-cards'] })
-    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-  }
-
-  async function handleNumber(id: number, number: number) {
-    setBusy(true)
-    try {
-      await apiPost('/subjects/reorder', { classId, id, number })
-      await refreshSubjects()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal mengubah urutan')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleAdd() {
-    const name = newName.trim()
-    if (!name) {
-      toast.info('Tulis nama mata pelajarannya dulu')
-      return
-    }
-    setBusy(true)
-    try {
-      const created = await apiPost<SubjectItem>('/subjects', { name, category: newCategory, classId })
-      toast.success(`Mapel "${created.name}" ditambahkan`)
-      setNewName('')
-      // tunggu daftar mapel ter-refresh agar mapel baru langsung terpilih tanpa fallback ke mapel pertama
-      await refreshSubjects()
-      onSelect(created.id)
-      onOpenChange(false)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal menambah mapel')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !locked && onOpenChange(v)}>
-      <DialogContent className="max-w-md rounded-2xl">
-        <DialogHeader className="text-left">
-          <DialogTitle className="text-base">Kelola Mata Pelajaran</DialogTitle>
-          <DialogDescription>
-            Daftar dan urutan ini khusus kelas yang dipilih (ketik nomor urutnya; pemilik lama nomor itu pindah ke urutan terakhir). Melepas mapel tidak menghapus TP dan nilai. Ganti nama dan mapel default diatur di Buku Induk.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-          {subjects.length === 0 && (
-            <p className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-              Belum ada mata pelajaran — tambahkan di bawah.
-            </p>
-          )}
-          {subjects.map((s) => (
-            <div
-              key={s.id}
-              className={cn(
-                'flex items-center gap-2 rounded-xl border p-2.5 transition-colors',
-                s.id === activeSubjectId ? 'border-green-300 bg-green-50/50' : 'border-border/80 bg-card hover:bg-muted/40'
-              )}
-            >
-                  <OrderNumber label={s.name} value={s.no} disabled={busy} onCommit={(n) => handleNumber(s.id, n)} />
-                  <button
-                    type="button"
-                    className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-700"
-                    onClick={() => {
-                      onSelect(s.id)
-                      onOpenChange(false)
-                    }}
-                    title="Pilih mapel ini"
-                  >
-                    {s.name}
-                    <span className="ml-2 text-[11px] text-slate-400">{s.tpCount} TP</span>
-                    {s.category === 'mulok' && (
-                      <Badge className="ml-1.5 rounded-md bg-amber-100 px-1.5 py-0 text-[10px] font-semibold text-amber-700">
-                        Mulok
-                      </Badge>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-100 hover:text-red-600"
-                    onClick={() => onRequestDelete(s, s.tpCount, 0)}
-                    title="Hapus mapel"
-                    aria-label={`Hapus ${s.name}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-2 border-t border-border pt-3">
-          <div className="flex items-center gap-2">
-            <Input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-              placeholder="Nama mapel baru, mis. Seni Budaya"
-              className="h-10 rounded-xl text-sm"
-              maxLength={80}
-            />
-            <Button className="h-10 gap-1.5 rounded-xl bg-green-600 hover:bg-green-700" onClick={handleAdd} disabled={busy}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              Tambah
-            </Button>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-muted-foreground">Kelompok:</span>
-            <Select
-              value={newCategory}
-              onValueChange={(v: string) => setNewCategory(v === 'mulok' ? 'mulok' : 'wajib')}
-            >
-              <SelectTrigger className="h-8 w-[210px] rounded-lg text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="wajib">Mata Pelajaran Wajib</SelectItem>
-                <SelectItem value="mulok">Muatan Lokal</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
   )
 }
 
