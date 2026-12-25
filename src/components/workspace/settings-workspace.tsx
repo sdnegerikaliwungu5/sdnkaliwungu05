@@ -35,10 +35,18 @@ import { cn } from '@/lib/utils'
 
 /* ---------------- types & api ---------------- */
 
-type ProfileForm = Pick<
-  SchoolSettings,
-  'name' | 'npsn' | 'address' | 'district' | 'city' | 'province' | 'phone' | 'email' | 'principal' | 'principalNip'
->
+type ProfileForm = {
+  name: string
+  npsn: string
+  address: string
+  district: string
+  city: string
+  province: string
+  phone: string
+  email: string
+  principal: string
+  principalNip: string
+}
 type YearForm = Pick<SchoolSettings, 'academicYear' | 'semester'>
 
 function toProfileForm(s: SchoolSettings): ProfileForm {
