@@ -9,13 +9,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const id = parseId((await params).id)
     if (!id) return bad('ID tidak valid')
-    // nama, kelompok, dan kelas default hanya diatur dari Buku Induk, bukan oleh guru
+    // nama, kelompok, dan kelas default hanya diatur dari modul Jadwal Pelajaran, bukan oleh guru
     if ((await requireUser(req))?.role === 'guru') {
-      return bad('Nama mata pelajaran hanya dapat diubah dari Buku Induk', 403)
+      return bad('Nama mata pelajaran hanya dapat diubah dari modul Jadwal Pelajaran', 403)
     }
     const b = await req.json()
 
-    // default tingkat (diatur di Buku Induk)
+    // default tingkat (diatur di modul Jadwal Pelajaran)
     if (Array.isArray(b.levels)) {
       const levels = [1, 2, 3, 4, 5, 6].filter((n) => b.levels.includes(n))
       const updated = await setTemplateLevels(id, levels)
@@ -58,7 +58,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
       return ok({ success: true, deleted: { tp: 0, nilai: 0 } })
     }
 
-    // tanpa classId (Buku Induk) → hanya keluar dari template
+    // tanpa classId (Jadwal Pelajaran → template) → hanya keluar dari template
     if (!(await setTemplateLevels(id, []))) return bad('Mata pelajaran tidak ditemukan', 404)
     return ok({ success: true, deleted: { tp: 0, nilai: 0 } })
   } catch (e) {

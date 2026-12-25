@@ -1,7 +1,7 @@
 import { db } from '@/lib/db'
 import { classNumbers } from '@/lib/subject-order'
 
-/** Mapel per rombel = default tingkat (diatur di Buku Induk) + pengecualian rombel. */
+/** Mapel per rombel = default tingkat (diatur di modul Jadwal Pelajaran) + pengecualian rombel. */
 
 export function parseLevels(levels: string | null): number[] {
   return levels === null ? [1, 2, 3, 4, 5, 6] : levels.split(',').filter(Boolean).map(Number)
@@ -51,7 +51,7 @@ export async function setTemplateLevels(subjectId: number, levels: number[]) {
     ])
     const used = new Set([...tps.map((t) => t.classId), ...[...grades, ...tpScores].map((g) => g.student.classId)])
     for (const room of rooms) {
-      // rombel yang sudah diatur sendiri lewat menu Nilai tidak diubah
+      // rombel yang sudah diatur sendiri lewat pengecualian rombel tidak diubah
       if (used.has(room.id) && !own.some((o) => o.classId === room.id)) {
         await setClassSubject(room.id, subjectId, true)
       }

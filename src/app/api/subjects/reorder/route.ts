@@ -6,8 +6,8 @@ import { assignNumber, stringifyClassOrder } from '@/lib/subject-order'
 
 /**
  * POST /api/subjects/reorder — { id, number, classId? }
- * - dengan classId (menu Nilai): urutan khusus rombel itu saja.
- * - tanpa classId (Buku Induk): urutan sekolah.
+ * - dengan classId: urutan khusus rombel itu saja.
+ * - tanpa classId: urutan sekolah (template).
  * Pemilik lama nomor tersebut pindah ke urutan terakhir.
  */
 export async function POST(req: Request) {
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       return ok({ success: true })
     }
 
-    if ((await requireUser(req))?.role === 'guru') return bad('Urutan di Buku Induk hanya dapat diubah operator', 403)
+    if ((await requireUser(req))?.role === 'guru') return bad('Urutan mapel hanya dapat diubah operator', 403)
     await setSchoolNumber(subject.academicYear, id, number)
     return ok({ success: true })
   } catch (e) {
