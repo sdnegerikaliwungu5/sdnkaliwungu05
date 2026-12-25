@@ -747,7 +747,7 @@ export function QuickInputView({
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500"
                     title="Gagal tersimpan — ubah nilainya untuk mencoba lagi"
-                    aria-label={`Nilai ${r.name} belum tersimpan"}
+                    aria-label={`Nilai ${r.name} belum tersimpan`}
                   />
                 ) : status === 'saving' ? (
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin text-green-600" aria-label="Menyimpan" />
