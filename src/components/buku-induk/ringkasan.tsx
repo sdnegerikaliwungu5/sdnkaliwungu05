@@ -1,39 +1,24 @@
 'use client'
 
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import {
   Users,
   Mars,
   Venus,
   GraduationCap,
-  Plus,
-  Pencil,
-  Trash2,
-  Loader2,
   ArrowRight,
-  BookOpen,
   CalendarClock,
+  CalendarDays,
   UserMinus,
   AlertTriangle,
   Settings2,
+  BookOpen,
 } from 'lucide-react'
-import { toast } from 'sonner'
-import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api'
+import { apiGet } from '@/lib/api'
 import { useAuthUI } from '@/lib/auth-store'
 import { StatRow } from '@/components/shared/stat-card'
-import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { cn } from '@/lib/utils'
-import { OrderNumber } from '@/components/shared/order-number'
 
 interface SummaryResponse {
   academicYear: string
@@ -64,7 +49,6 @@ export function RingkasanView({
   onOpenStudents: () => void
   onOpenLulus: () => void
 }) {
-  const queryClient = useQueryClient()
   const summaryQ = useQuery({
     queryKey: ['buku-summary'],
     queryFn: () => apiGet<SummaryResponse>('/buku-induk/summary'),
@@ -74,104 +58,7 @@ export function RingkasanView({
 
   const nextYear = data ? `${Number(data.academicYear.split('/')[0]) + 1}/${Number(data.academicYear.split('/')[1]) + 1}` : ''
 
-  /* ---- kelola mapel ---- */
-  const { openWorkspace } = useAuthUI()
-  const [addForm, setAddForm] = useState<{ name: string; category: string; number: string } | null>(null)
-  const [addingSubject, setAddingSubject] = useState(false)
-  const [editSubject, setEditSubject] = useState<SummaryResponse['subjects'][number] | null>(null)
-  const [editName, setEditName] = useState('')
-  const [editCategory, setEditCategory] = useState('wajib')
-  const [deleteSubject, setDeleteSubject] = useState<SummaryResponse['subjects'][number] | null>(null)
-  const [deletingSubject, setDeletingSubject] = useState(false)
-
-  const invalidateSubjects = () => {
-    queryClient.invalidateQueries({ queryKey: ['subjects'] })
-    queryClient.invalidateQueries({ queryKey: ['buku-summary'] })
-    queryClient.invalidateQueries({ queryKey: ['grades'] })
-    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-  }
-
-  async function handleAddSubject() {
-    if (!addForm) return
-    const name = addForm.name.trim()
-    const number = Number(addForm.number)
-    if (!name) {
-      toast.error('Nama mata pelajaran wajib diisi')
-      return
-    }
-    if (!Number.isInteger(number) || number < 1 || number > 999) {
-      toast.error('Nomor urut harus 1–999')
-      return
-    }
-    setAddingSubject(true)
-    try {
-      await apiPost('/subjects', { name, category: addForm.category, number })
-      toast.success('Mata pelajaran ditambahkan', { description: `${name} — TA ${data?.academicYear}` })
-      setAddForm(null)
-      invalidateSubjects()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal menambah mapel')
-    } finally {
-      setAddingSubject(false)
-    }
-  }
-
-  const [ordering, setOrdering] = useState(false)
-  async function setNumber(id: number, number: number) {
-    setOrdering(true)
-    try {
-      await apiPost('/subjects/reorder', { id, number })
-      await queryClient.invalidateQueries({ queryKey: ['buku-summary'] })
-      invalidateSubjects()
-      queryClient.invalidateQueries({ queryKey: ['student-detail'] })
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal mengubah urutan')
-    } finally {
-      setOrdering(false)
-    }
-  }
-
-  async function toggleLevel(s: SummaryResponse['subjects'][number], level: number) {
-    const levels = s.levels.includes(level) ? s.levels.filter((n) => n !== level) : [...s.levels, level]
-    try {
-      await apiPatch(`/subjects/${s.id}`, { levels })
-      invalidateSubjects()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
-    }
-  }
-
-  async function handleRenameSubject() {
-    if (!editSubject) return
-    const name = editName.trim()
-    if (!name) {
-      toast.error('Nama mata pelajaran wajib diisi')
-      return
-    }
-    try {
-      await apiPatch(`/subjects/${editSubject.id}`, { name, category: editCategory })
-      toast.success('Mata pelajaran diperbarui', { description: `${editSubject.name} → ${name}` })
-      setEditSubject(null)
-      invalidateSubjects()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal memperbarui mapel')
-    }
-  }
-
-  async function handleDeleteSubject() {
-    if (!deleteSubject) return
-    setDeletingSubject(true)
-    try {
-      await apiDelete(`/subjects/${deleteSubject.id}`)
-      toast.success('Dikeluarkan dari template', { description: deleteSubject.name })
-      setDeleteSubject(null)
-      invalidateSubjects()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal menghapus mapel')
-    } finally {
-      setDeletingSubject(false)
-    }
-  }
+  const { openWorkspace, user } = useAuthUI()
 
   if (summaryQ.isLoading || !data) {
     return (
@@ -252,114 +139,61 @@ export function RingkasanView({
         </div>
       </motion.div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
-        {/* Per kelas */}
-        <motion.div variants={item} className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm xl:col-span-3">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-800">Siswa Aktif per Kelas</h2>
-              <p className="text-xs text-muted-foreground">jumlah siswa berstatus aktif di tiap rombel</p>
-            </div>
-            <button onClick={onOpenStudents} className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700">
-              Data Siswa <ArrowRight className="h-3.5 w-3.5" />
+      {/* Per kelas */}
+      <motion.div variants={item} className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-800">Siswa Aktif per Kelas</h2>
+            <p className="text-xs text-muted-foreground">jumlah siswa berstatus aktif di tiap rombel</p>
+          </div>
+          <button onClick={onOpenStudents} className="flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700">
+            Data Siswa <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {data.classes.map((c) => (
+            <button
+              key={c.id}
+              onClick={onOpenStudents}
+              className="group rounded-xl border border-border/70 bg-background/60 p-3 text-left transition-all hover:border-brand-200 hover:bg-brand-50/40"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-800">Kelas {c.name}</span>
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 group-hover:bg-white">
+                  {c.studentCount}
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{c.homeroomTeacher ?? '—'}</p>
             </button>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {data.classes.map((c) => (
-              <button
-                key={c.id}
-                onClick={onOpenStudents}
-                className="group rounded-xl border border-border/70 bg-background/60 p-3 text-left transition-all hover:border-brand-200 hover:bg-brand-50/40"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-slate-800">Kelas {c.name}</span>
-                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 group-hover:bg-white">
-                    {c.studentCount}
-                  </span>
-                </div>
-                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{c.homeroomTeacher ?? '—'}</p>
-              </button>
-            ))}
-          </div>
-        </motion.div>
+          ))}
+        </div>
+      </motion.div>
 
-        {/* Mata pelajaran */}
-        <motion.div variants={item} className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm xl:col-span-2">
-          <div className="mb-4">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-              <BookOpen className="h-4 w-4 text-green-600" /> Mata Pelajaran
-            </h2>
-            <p className="text-xs text-muted-foreground">berlaku untuk TA {data.academicYear} — ketik nomor untuk mengatur urutan</p>
+      {/* Petunjuk: mata pelajaran kini dikelola lewat modul Jadwal Pelajaran */}
+      <motion.div variants={item} className="rounded-2xl border border-green-200/80 bg-green-50/50 p-4 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-green-100 text-green-700 shadow-sm">
+            <BookOpen className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-800">Mata pelajaran dikelola di modul Jadwal Pelajaran</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+              Tambah, ubah nama, urutkan, dan atur mapel per rombel — semuanya kini cukup dari satu tempat, tanpa perlu membuka Buku Induk atau modul Nilai.
+            </p>
           </div>
-
-          <Button
-            size="sm"
-            onClick={() =>
-              setAddForm({ name: '', category: 'wajib', number: String(Math.max(0, ...data.subjects.map((s) => s.order)) + 1) })
-            }
-            className="mb-3 h-9 w-full gap-1 rounded-xl bg-green-600 text-white shadow-sm hover:bg-green-700"
-          >
-            <Plus className="h-4 w-4" />
-            Tambah Mata Pelajaran
-          </Button>
-
-          <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-            {data.subjects.map((s) => (
-              <li
-                key={s.id}
-                className="group flex items-center gap-2.5 rounded-xl border border-border/60 bg-background/60 px-3 py-2"
-              >
-                <OrderNumber label={s.name} value={s.order} disabled={ordering} onCommit={(n) => setNumber(s.id, n)} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-800">{s.name}</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {s.gradeCount} riwayat nilai · default di kelas:
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {[1, 2, 3, 4, 5, 6].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-pressed={s.levels.includes(n)}
-                        aria-label={`${s.name} default di kelas ${n}`}
-                        onClick={() => toggleLevel(s, n)}
-                        className={`h-6 w-6 rounded-md border text-[11px] font-semibold ${
-                          s.levels.includes(n) ? 'border-green-600 bg-green-600 text-white' : 'border-border text-slate-400'
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    setEditSubject(s)
-                    setEditName(s.name)
-                    setEditCategory(s.category)
-                  }}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-muted hover:text-slate-700"
-                  title="Edit nama / kelompok"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => setDeleteSubject(s)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                  title="Keluarkan dari template"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            ))}
-            {!data.subjects.length && (
-              <li className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                Belum ada mata pelajaran untuk TA ini.
-              </li>
-            )}
-          </ul>
-        </motion.div>
-      </div>
+          {user?.role !== 'guru' && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openWorkspace('schedule')}
+              className="h-9 shrink-0 gap-1.5 rounded-xl border-green-300 bg-white/70 text-green-700 hover:bg-green-50"
+            >
+              <CalendarDays className="h-4 w-4" />
+              Buka Jadwal Pelajaran
+            </Button>
+          )}
+        </div>
+      </motion.div>
 
       {/* Petunjuk: lanjut TA kini ada di Pengaturan */}
       <motion.div variants={item} className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm">
@@ -386,115 +220,6 @@ export function RingkasanView({
           </Button>
         </div>
       </motion.div>
-
-      {/* Dialog tambah mapel */}
-      <Dialog open={!!addForm} onOpenChange={(v) => !v && setAddForm(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-sm rounded-2xl">
-          <DialogHeader className="text-left">
-            <DialogTitle className="text-base">Tambah Mata Pelajaran</DialogTitle>
-          </DialogHeader>
-          {addForm && (
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                handleAddSubject()
-              }}
-            >
-              <label className="block text-xs font-semibold text-slate-600">
-                Nama mata pelajaran
-                <Input
-                  autoFocus
-                  maxLength={80}
-                  value={addForm.name}
-                  onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
-                  placeholder="cth. Pendidikan Pancasila"
-                  className="mt-1 h-10 rounded-xl"
-                />
-              </label>
-              <label className="block text-xs font-semibold text-slate-600">
-                Kelompok
-                <select
-                  value={addForm.category}
-                  onChange={(e) => setAddForm({ ...addForm, category: e.target.value })}
-                  className="mt-1 block h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal"
-                >
-                  <option value="wajib">Mata Pelajaran Wajib</option>
-                  <option value="mulok">Muatan Lokal</option>
-                </select>
-              </label>
-              <label className="block text-xs font-semibold text-slate-600">
-                Nomor urut
-                <Input
-                  type="number"
-                  min={1}
-                  max={999}
-                  value={addForm.number}
-                  onChange={(e) => setAddForm({ ...addForm, number: e.target.value })}
-                  className="mt-1 h-10 rounded-xl"
-                />
-              </label>
-              <p className="text-xs text-muted-foreground">
-                Bila nomor sudah dipakai, mapel lama pemilik nomor itu pindah ke urutan terakhir.
-              </p>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setAddForm(null)} className="h-9 rounded-xl">
-                  Batal
-                </Button>
-                <Button type="submit" disabled={addingSubject} className="h-9 gap-1.5 rounded-xl bg-green-600 hover:bg-green-700">
-                  {addingSubject && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Tambah
-                </Button>
-              </div>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog edit mapel */}
-      <Dialog open={!!editSubject} onOpenChange={(v) => !v && setEditSubject(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-sm rounded-2xl">
-          <DialogHeader className="text-left">
-            <DialogTitle className="text-base">Edit Mata Pelajaran</DialogTitle>
-          </DialogHeader>
-          <Input
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleRenameSubject()}
-            placeholder="Nama mata pelajaran"
-            className="h-10 rounded-xl"
-          />
-          <select
-            value={editCategory}
-            onChange={(e) => setEditCategory(e.target.value)}
-            aria-label="Kelompok mata pelajaran"
-            className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
-          >
-            <option value="wajib">Mata Pelajaran Wajib</option>
-            <option value="mulok">Muatan Lokal</option>
-          </select>
-          <div className="mt-1 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setEditSubject(null)} className="h-9 rounded-xl">
-              Batal
-            </Button>
-            <Button onClick={handleRenameSubject} className="h-9 rounded-xl bg-brand-600 hover:bg-brand-700">
-              Simpan
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Konfirmasi hapus mapel */}
-      <ConfirmDialog
-        open={!!deleteSubject}
-        onOpenChange={(v) => !v && setDeleteSubject(null)}
-        title={`Keluarkan ${deleteSubject?.name ?? ''} dari template?`}
-        confirmLabel="Ya, keluarkan"
-        desc="Nilai dan TP yang sudah diinput tidak dihapus. Kelas yang sudah memakainya tetap punya mapel ini; melepasnya dilakukan lewat menu Nilai."
-        loading={deletingSubject}
-        onConfirm={handleDeleteSubject}
-      />
-
     </motion.div>
   )
 }
