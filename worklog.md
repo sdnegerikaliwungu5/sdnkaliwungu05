@@ -224,3 +224,45 @@ Agent: Main
 - user-accounts.tsx: `isAdmin` dihitung sebelum hook; useQuery ['users'] dan ['classes'] kini `enabled: isAdmin` — untuk guru/kepsek section render null TANPA menembak GET /api/users (sebelumnya 403 + retry → noise console).
 
 **Verifikasi:** lint 0/0; dev.log bersih (compile ulang `/` OK); curl — PATCH /api/settings guru 403 / admin 200, POST advance-year guru 403 (sebelum cek confirm) / admin tanpa confirm 400, GET pratinjau 200; e2e agent-browser — login sari (guru): sidebar ada "Pengaturan", halaman PERSIS 3 seksi (Menu Bawah, Profil Saya, Tentang Lahseko), tanpa 403 /api/users di console, menu user "Profil & Pengaturan" mendarat di Pengaturan (tidak mental ke Dashboard); login admin: 8 seksi lengkap tanpa error console.
+
+## Task ID 11 — Revisi UX 4 modul (jadwal, surat, pengaturan, PPDB) + satu pintu mapel
+Agent: Main
+
+Permintaan pengguna: modul Jadwal Pelajaran "berantakan & membingungkan", penomoran surat "tulis sendiri" membingungkan, hapus ekspor/impor di Pengaturan, pindahkan pengaturan PPDB ke modul PPDB sendiri.
+
+**1. Jadwal Pelajaran — jadwal jadi dulu, pop-up penyusun belakangan:**
+- `schedule-workspace.tsx` ditulis ulang: halaman utama SELALU menampilkan papan jadwal jadi (BoardStep) + PageHeader; deret 6 langkah (Pengaturan·Data·Cek·Buat·Edit·Simpan) dihapus
+- Belum ada data → kartu kosong "Jadwal TA … belum disusun" + tombol **Mulai Susun Jadwal** (admin) / "Menunggu admin" (non-admin); data terisi tapi belum dibuat → pita amber "Buat Jadwal Sekarang"
+- `setup-dialog.tsx` (baru): pop-up penyusun 3 langkah **Waktu Sekolah → Data Jadwal → Buat Jadwal** dengan stepper klik + navigasi Kembali/Lanjut/Lihat Jadwal; draf tetap auto-save; tutup kapan saja
+- Bilah alat: pilih periode, status simpan, salin periode lain (saat kosong), **Ubah Jadwal** (buka langkah Data), ekspor **Excel/PDF** (muncul saat ada jadwal), **Versi Jadwal** (dialog simpan/muat/hapus versi) — save-step.tsx dipecah jadi ExportButtons + VersionsPanel
+
+**2. Satu pintu mapel — `subjects-manager.tsx` (tab pertama Data Jadwal):**
+- Mode **Sekolah (template)**: tambah/rename mapel, kelompok Wajib/Mulok, kotak nomor urut, toggle kelas default 1–6, keluar dari template (nilai tak pernah terhapus)
+- Mode **Rombel tertentu**: pilih kelas → urut khusus rombel, keluarkan dari kelas, aktifkan mapel template lewat chip "+ nama"
+- `buku-induk/ringkasan.tsx`: kartu "Mata Pelajaran" + 3 dialog mapel + seluruh state/mutasi mapel DIHAPUS; grid per-kelas jadi lebar penuh; kartu petunjuk "mapel dikelola di Jadwal Pelajaran" (tombol disembunyikan untuk guru)
+- `grades-workspace.tsx` + `input-quick.tsx`: tombol **Kelola Mapel** (mode tabel & input cepat), ManageSubjectsDialog, deleteSubjectMutation dihapus; empty state "Belum ada mata pelajaran" kini mengarah ke modul Jadwal Pelajaran (guru: hubungi admin); dialog hapus tinggal varian TP
+- API `/subjects` tidak berubah; hanya pesan galat & komentar kini menyebut "modul Jadwal Pelajaran" (bukan Buku Induk/menu Nilai)
+
+**3. Surat Sekolah — nomor urut drag & drop:**
+- `number-template-input.tsx` ditulis ulang: kotak nomor merah kini `draggable` (ikon grip, cursor-grab/grabbing); kotak teks kiri/kanan jadi drop-zone dengan sorotan rose saat ditarik
+- Kursor presisi: caretRangeFromPoint / caretPositionFromPoint + fallback pengukuran teks via canvas (binary-search offset) karena caretRangeFromPoint di beberapa Chrome mengembalikan node induk untuk <input>
+- Tombol "Pindahkan nomor urut ke kursor" DIHAPUS → diganti hint "Tarik kotak ⋮ 001 untuk meletakkannya di antara teks"; tombol "+ Nomor urut" tetap saat format belum memuat {NOMOR}; token {BULAN}/{ROMAWI}/{TAHUN} tetap disisip di kursor
+
+**4. Pengaturan — ramping:**
+- Tombol **Ekspor/Impor Profil Sekolah** (DataTransfer) dihapus dari header
+- Seksi 2 jadi "Tahun Ajaran" (TA + semester saja) + catatan penunjuk ke modul PPDB; YearForm/ppdbOpen/ppdbYear/ppdbAnnounce & Switch dihapus dari settings-workspace
+
+**5. PPDB — punya pengaturan sendiri:**
+- `ppdb-workspace.tsx`: kartu **Pengaturan PPDB** (switch PPDB Dibuka/Ditutup, tahun ajaran penerimaan, teks pengumuman, tombol Simpan + status dirty) di atas statistik; hanya untuk non-guru (PATCH /settings tetap menolak guru server-side)
+- Baris banner lama "Buka/tutup pendaftaran dapat diatur di Pengaturan…" dihapus; saat ditutup banner publik otomatis hilang (perilaku GET /settings & halaman publik tidak berubah)
+
+**Quality gates:** `eslint` 0 error 0 warning; `tsc --noEmit` tanpa error baru (sisa = baseline pra-revisi); dev.log hanya 200.
+
+**E2E (agent-browser, admin, desktop 1440×900 + mobile 390×844):**
+- Jadwal: empty CTA → pop-up → preset SD 35′ + 5 hari → tab Mata Pelajaran: tambah "Bahasa Sunda" (Mulok, urut 6) → mode Rombel Kelas 1A: keluarkan → chip muncul → aktifkan kembali ("Semua mapel template sudah dipakai"); Mapel & JP: "Isi dari mapel rombel" memuat 6 mapel termasuk Bahasa Sunda → JP 5/6/4/3/2/2 → Buat jadwal → "Semua JP terpasang tanpa melanggar aturan wajib" → Lihat Jadwal → papan kelas 1A lengkap (Upacara 07:00, Matematika Yusuf Bahtiar 09:00–10:10, dst.), ekspor Excel/PDF + Versi muncul
+- Buku Induk: tanpa UI mapel (0 kemunculan "Tambah Mata Pelajaran"), kartu petunjuk + tombol Buka Jadwal Pelajaran tampil
+- Nilai: 0 kemunculan "Kelola Mapel"; TP panel & pemilih mapel tetap jalan
+- Surat: "Tulis sendiri" → chip 001 ditarik ke tengah teks kiri → mendarat persis di antara "SDN3" dan "-{TAHUN}"; diseret ke kotak kanan → hasil "421.2//SDN3-2026" + {NOMOR}; surat tersimpan dgn nomor "421.2//SDN3-2026001" lalu dihapus (bersih)
+- Pengaturan: tanpa Ekspor/Impor & tanpa switch PPDB; seksi "Tahun Ajaran" + catatan penunjuk
+- PPDB: switch matikan → Simpan → "Pengaturan PPDB tersimpan" & banner hilang → nyalakan → field tahun+pengumuman muncul → Simpan → banner kembali
+- Mobile 390px: modul jadwal & pop-up penyusun tanpa overflow horizontal
