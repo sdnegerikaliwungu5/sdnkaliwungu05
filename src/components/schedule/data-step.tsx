@@ -11,6 +11,7 @@ import { DAY_NAMES, DEFAULT_MAX_JP, type ElectiveGroup, type Load, type Room } f
 import { downloadSheets } from '@/lib/transfer/xlsx'
 import { Field, inputClass, Panel, type Info, type StepProps } from './shared'
 import { SubjectsManager } from './subjects-manager'
+import { QuickLoads } from './quick-loads'
 
 const num = (v: string, max: number) => Math.min(max, Math.max(0, Math.trunc(Number(v) || 0)))
 
@@ -251,8 +252,9 @@ function Groups({ doc, info, change }: StepProps) {
 type DataView = (props: StepProps & { year: string; onSubjectsChanged: () => void }) => ReactElement
 
 const TABS: { label: string; view: DataView }[] = [
+  { label: 'Isi Cepat', view: QuickLoads },
   { label: 'Mata Pelajaran', view: SubjectsManager },
-  { label: 'Mapel & JP', view: Loads },
+  { label: 'Rincian per Kelas', view: Loads },
   { label: 'Guru', view: Teachers },
   { label: 'Ruangan', view: Rooms },
   { label: 'Pilihan SMA', view: Groups },

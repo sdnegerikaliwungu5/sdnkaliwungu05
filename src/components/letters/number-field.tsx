@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { apiGet, qs } from '@/lib/api'
-import { formatLetterNumber } from '@/lib/letter-number'
 import { NumberTemplateInput } from '@/components/letters/number-template-input'
 import { cn } from '@/lib/utils'
 
@@ -23,8 +22,6 @@ export function LetterNumberField({
     queryFn: () => apiGet<{ format: string; digits: number; next: string; sequence: number }>(`/letters/format${qs({ date })}`),
   })
   const keep = editing && editing.date.slice(0, 4) === date.slice(0, 4) ? editing.sequence : null
-  const preview = q.data && value ? formatLetterNumber(value, keep ?? q.data.sequence, date, q.data.digits) : ''
-  const valid = value.split('{NOMOR}').length === 2
 
   return (
     <div className="space-y-2">
@@ -50,18 +47,15 @@ export function LetterNumberField({
         <NumberTemplateInput
           value={value}
           onChange={onChange}
+          date={date}
           preview={String(keep ?? q.data?.sequence ?? 1).padStart(q.data?.digits ?? 3, '0')}
         />
       )}
-      <p className="text-xs text-muted-foreground">
-        {!value && !editing ? (
-          <>Nomor yang akan dipakai: <span className="font-mono font-semibold text-slate-700">{q.data?.next ?? '…'}</span></>
-        ) : valid ? (
-          <>Hasil: <span className="font-mono font-semibold text-slate-700">{preview || '…'}</span></>
-        ) : (
-          'Sisipkan "Nomor urut" agar nomor berlanjut otomatis.'
-        )}
-      </p>
+      {!value && !editing && (
+        <p className="text-xs text-muted-foreground">
+          Nomor yang akan dipakai: <span className="font-mono font-semibold text-slate-700">{q.data?.next ?? '…'}</span>
+        </p>
+      )}
     </div>
   )
 }

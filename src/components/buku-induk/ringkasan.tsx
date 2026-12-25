@@ -9,14 +9,10 @@ import {
   GraduationCap,
   ArrowRight,
   CalendarClock,
-  CalendarDays,
   UserMinus,
   AlertTriangle,
-  Settings2,
-  BookOpen,
 } from 'lucide-react'
 import { apiGet } from '@/lib/api'
-import { useAuthUI } from '@/lib/auth-store'
 import { StatRow } from '@/components/shared/stat-card'
 import { Button } from '@/components/ui/button'
 
@@ -55,10 +51,6 @@ export function RingkasanView({
   })
 
   const data = summaryQ.data
-
-  const nextYear = data ? `${Number(data.academicYear.split('/')[0]) + 1}/${Number(data.academicYear.split('/')[1]) + 1}` : ''
-
-  const { openWorkspace, user } = useAuthUI()
 
   if (summaryQ.isLoading || !data) {
     return (
@@ -169,57 +161,6 @@ export function RingkasanView({
         </div>
       </motion.div>
 
-      {/* Petunjuk: mata pelajaran kini dikelola lewat modul Jadwal Pelajaran */}
-      <motion.div variants={item} className="rounded-2xl border border-green-200/80 bg-green-50/50 p-4 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-green-100 text-green-700 shadow-sm">
-            <BookOpen className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-800">Mata pelajaran dikelola di modul Jadwal Pelajaran</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              Tambah, ubah nama, urutkan, dan atur mapel per rombel — semuanya kini cukup dari satu tempat, tanpa perlu membuka Buku Induk atau modul Nilai.
-            </p>
-          </div>
-          {user?.role !== 'guru' && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openWorkspace('schedule')}
-              className="h-9 shrink-0 gap-1.5 rounded-xl border-green-300 bg-white/70 text-green-700 hover:bg-green-50"
-            >
-              <CalendarDays className="h-4 w-4" />
-              Buka Jadwal Pelajaran
-            </Button>
-          )}
-        </div>
-      </motion.div>
-
-      {/* Petunjuk: lanjut TA kini ada di Pengaturan */}
-      <motion.div variants={item} className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 shadow-sm">
-            <Settings2 className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-800">
-              {data.semester === '1' ? 'Akhir semester? Lanjutkan ke Semester 2' : `Akhir tahun ajaran? Lanjutkan ke TA ${nextYear}`}
-            </p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              Naik kelas & kelulusan kelas 6 kini dikelola lewat <b>Pengaturan</b> — dilengkapi konfirmasi ketik agar aman.
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openWorkspace('settings')}
-            className="h-9 shrink-0 gap-1.5 rounded-xl border-amber-300 bg-amber-50/60 text-amber-700 hover:bg-amber-50"
-          >
-            <Settings2 className="h-4 w-4" />
-            Buka Pengaturan
-          </Button>
-        </div>
-      </motion.div>
     </motion.div>
   )
 }
