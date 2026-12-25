@@ -246,7 +246,8 @@ export function SchoolHomepage() {
                 <DoodleUnderline color="#617CD1" width="240px" />
               </div>
               <p className="mx-auto mt-6 max-w-xl text-balance text-lg leading-relaxed text-slate-600 lg:mx-0 lg:text-xl">
-                Kabar terbaru sekolah, jumlah murid dan guru, serta pendaftaran murid baru dapat dilihat di halaman ini.
+                SD Negeri Kaliwungu 05 adalah sekolah dasar negeri di Kecamatan Kedungreja, Kabupaten Cilacap. Tempat anak-anak
+                belajar, bermain, dan tumbuh bersama dalam suasana yang hangat.
               </p>
               <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
                 {ppdbOpen && (
