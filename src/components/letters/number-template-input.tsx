@@ -1,23 +1,17 @@
 'use client'
 
-import { useRef } from 'react'
-import { Check } from 'lucide-react'
-import { formatLetterNumber, joinNumber, splitNumber } from '@/lib/letter-number'
-import { Input } from '@/components/ui/input'
+import { useRef, useState } from 'react'
+import { formatLetterNumber, LETTER_TOKENS } from '@/lib/letter-number'
 import { toISODate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-const TOKENS = [
-  { token: '{TAHUN}', shown: '[Tahun]', label: 'Tahun' },
-  { token: '{BULAN}', shown: '[Bulan]', label: 'Bulan' },
-  { token: '{ROMAWI}', shown: '[Romawi]', label: 'Bulan romawi' },
-]
-const show = (s: string) => TOKENS.reduce((a, t) => a.replaceAll(t.token, t.shown), s)
-const hide = (s: string) => TOKENS.reduce((a, t) => a.replaceAll(t.shown, t.token), s).replaceAll('{NOMOR}', '')
+const TOKEN = /(\{(?:NOMOR|BULAN|ROMAWI|TAHUN)\})/
+// kolom isian dan lapisan warnanya harus persis sama agar hurufnya berimpit
+const TEXT = 'px-3 font-mono text-base leading-10 whitespace-pre'
 
 /**
- * Isian nomor surat tanpa geser-geser: (1) ketik kode suratnya,
- * (2) klik contoh yang letak nomor urutnya sesuai.
+ * Isian nomor surat: ketik bebas, nomor urut ditulis sebagai {NOMOR}.
+ * Bagian dalam kurung kurawal diberi warna agar mudah dibedakan.
  */
 export function NumberTemplateInput({
   value,
@@ -32,63 +26,63 @@ export function NumberTemplateInput({
   date?: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
-  const { text, index } = splitNumber(value)
-  const parts = text ? text.split('/') : []
-  // nomor di paling belakang tetap di belakang selama kode diketik
-  const atEnd = !!parts.length && value.endsWith('{NOMOR}')
-  const type = (next: string) => onChange(joinNumber(next, atEnd ? next.split('/').length : index))
-  const fill = (s: string) => formatLetterNumber(s, 0, date, 1)
+  const [scroll, setScroll] = useState(0)
+  const valid = value.split('{NOMOR}').length === 2
+  const type = (v: string) => onChange(v.replace(/\{(nomor|bulan|romawi|tahun)\}/gi, (t) => t.toUpperCase()))
 
-  function insert(shown: string) {
-    const current = show(text)
-    const at = ref.current?.selectionStart ?? current.length
-    type(hide(current.slice(0, at) + shown + current.slice(at)))
+  function insert(token: string) {
+    const el = ref.current
+    const at = el?.selectionStart ?? value.length
+    const end = el?.selectionEnd ?? at
+    type(value.slice(0, at) + token + value.slice(end))
+    requestAnimationFrame(() => {
+      el?.focus()
+      el?.setSelectionRange(at + token.length, at + token.length)
+    })
   }
 
-  const options = Array.from({ length: parts.length + 1 }, (_, i) => joinNumber(text, i))
-  // format lama dengan nomor menempel pada teks tetap ditampilkan sebagai pilihan
-  if (value.includes('{NOMOR}') && !options.includes(value)) options.unshift(value)
-
   return (
-    <div className="space-y-3">
-      <div className="space-y-1.5">
-        <p className="text-xs font-semibold text-slate-700">1. Ketik kode suratnya (tanpa nomor urut)</p>
-        <Input ref={ref} aria-label="Kode surat tanpa nomor urut" value={show(text)} placeholder="cth. 421.2/SDN3/2026"
-          onChange={(e) => type(hide(e.target.value))} className="h-10 rounded-xl font-mono text-sm" />
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          Sisipkan otomatis:
-          {TOKENS.map((t) => (
-            <button key={t.token} type="button" onClick={() => insert(t.shown)} className="rounded-lg bg-rose-50 px-2 py-1 text-rose-700 hover:bg-rose-100">
-              + {t.label}
-            </button>
-          ))}
+    <div className="space-y-1.5">
+      <div className={cn('relative h-10 overflow-hidden rounded-xl border bg-background focus-within:ring-2',
+        valid ? 'border-input focus-within:ring-rose-200' : 'border-rose-500 focus-within:ring-rose-200')}>
+        <div aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 min-w-full text-slate-900', TEXT)}
+          style={{ transform: `translateX(-${scroll}px)` }}>
+          {value.split(TOKEN).map((part, i) =>
+            TOKEN.test(part) ? (
+              <span key={i} className={cn('rounded-sm', part === '{NOMOR}' ? 'bg-rose-100 text-rose-600' : 'bg-blue-100 text-blue-600')}>{part}</span>
+            ) : part
+          )}
         </div>
+        <input ref={ref} value={value} aria-label="Nomor surat" aria-invalid={!valid} spellCheck={false} autoCapitalize="off"
+          placeholder="cth. 421.2/{NOMOR}/SDN3-{TAHUN}"
+          onChange={(e) => type(e.target.value)}
+          onScroll={(e) => setScroll(e.currentTarget.scrollLeft)}
+          onSelect={(e) => setScroll(e.currentTarget.scrollLeft)}
+          className={cn('relative h-full w-full bg-transparent text-transparent caret-slate-900 outline-none placeholder:text-muted-foreground', TEXT)} />
       </div>
 
-      <div className="space-y-1.5">
-        <p className="text-xs font-semibold text-slate-700">2. Klik letak nomor urut yang benar</p>
-        <div role="radiogroup" aria-label="Letak nomor urut" className="space-y-1.5">
-          {options.map((o) => {
-            const [before, after = ''] = o.split('{NOMOR}')
-            const active = o === value
-            return (
-              <button key={o} type="button" role="radio" aria-checked={active} onClick={() => onChange(o)}
-                className={cn('flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left font-mono text-sm',
-                  active ? 'border-rose-600 bg-rose-50' : 'border-border hover:bg-muted')}>
-                <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-full border', active && 'border-rose-600 bg-rose-600 text-white')}>
-                  {active && <Check className="size-3" />}
-                </span>
-                <span className="min-w-0 break-all">
-                  {fill(before)}<b className="mx-0.5 rounded bg-rose-600 px-1 text-white">{preview}</b>{fill(after)}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Kotak merah = nomor urut otomatis.{parts.length < 2 && ' Pakai tanda / di kode surat agar nomor bisa ditaruh di tengah.'}
-        </p>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        Sisipkan:
+        {LETTER_TOKENS.map((t) => (
+          <button key={t} type="button" onClick={() => insert(t)} disabled={t === '{NOMOR}' && value.includes(t)}
+            className={cn('rounded-lg px-2 py-1 font-mono disabled:opacity-40',
+              t === '{NOMOR}' ? 'bg-rose-100 text-rose-700' : 'bg-blue-50 text-blue-700')}>
+            {t}
+          </button>
+        ))}
       </div>
+
+      {valid ? (
+        <p className="text-xs text-muted-foreground">
+          Hasil: <span className="font-mono font-semibold text-slate-700">
+            {formatLetterNumber(value.replace('{NOMOR}', preview), 0, date, 1)}
+          </span>
+        </p>
+      ) : (
+        <p className="text-xs font-medium text-rose-600">
+          Wajib ada tepat satu {'{NOMOR}'} sebagai tempat nomor urut. Belum bisa disimpan.
+        </p>
+      )}
     </div>
   )
 }
