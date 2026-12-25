@@ -854,7 +854,7 @@ function DaftarNilaiView() {
                       </th>
                     ))}
                     <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500" title="Asesmen Sumatif Tengah Semester">ASTS</th>
-                    <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wier text-slate-500" title="Asesmen Sumatif Akhir Semester">ASAS</th>
+                    <th className="w-[72px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500" title="Asesmen Sumatif Akhir Semester">ASAS</th>
                     <th className="w-[92px] px-2 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
                       Rata TP
                     </th>
