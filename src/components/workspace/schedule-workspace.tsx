@@ -2,16 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { CalendarCog, CalendarDays, History, Plus, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { apiGet, apiPut } from '@/lib/api'
 import { buildContext } from '@/lib/jadwal/engine'
 import { emptyDoc, type ScheduleDoc } from '@/lib/jadwal/types'
 import { BoardStep } from '@/components/schedule/board-step'
-import { DataStep } from '@/components/schedule/data-step'
-import { CheckStep, GenerateStep } from '@/components/schedule/generate-step'
-import { SaveStep, type Version } from '@/components/schedule/save-step'
-import { SettingsStep } from '@/components/schedule/settings-step'
+import { SetupDialog } from '@/components/schedule/setup-dialog'
+import { ExportButtons, VersionsPanel, type Version } from '@/components/schedule/save-step'
 import { inputClass, type Info } from '@/components/schedule/shared'
+import { PageHeader } from '@/components/shared/page-header'
 
 interface Payload extends Info {
   year: string
@@ -21,8 +22,6 @@ interface Payload extends Info {
   draft: { doc: ScheduleDoc; rev: number } | null
   versions: Version[]
 }
-
-const STEPS = ['Pengaturan', 'Data', 'Cek', 'Buat', 'Edit', 'Simpan']
 
 export function ScheduleWorkspace() {
   const [period, setPeriod] = useState<{ year: string; semester: string } | null>(null)
@@ -60,7 +59,8 @@ function Editor({ data, periods, onPeriod, refresh }: {
   refresh: () => Promise<unknown>
 }) {
   const [doc, setDoc] = useState<ScheduleDoc>(() => data.draft?.doc ?? emptyDoc())
-  const [step, setStep] = useState(data.canEdit ? 0 : 4)
+  const [setupStep, setSetupStep] = useState<number | null>(null)
+  const [versionsOpen, setVersionsOpen] = useState(false)
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [error, setError] = useState('')
   const state = useRef({ doc, rev: data.draft?.rev ?? 0, dirty: false, saving: false, timer: 0 })
@@ -115,7 +115,9 @@ function Editor({ data, periods, onPeriod, refresh }: {
   const props = { doc, info: data, ctx, change }
   const current = `${data.year}|${data.semester}`
   const others = periods.filter((p) => `${p.academicYear}|${p.semester}` !== current)
-  const empty = !doc.data.loads.length && !doc.data.groups.length
+  const hasData = !!doc.data.loads.length || !!doc.data.groups.length
+  const hasPlaced = doc.placed.length > 0
+  const started = hasData || hasPlaced
 
   async function copyFrom(value: string) {
     const [year, semester] = value.split('|')
@@ -124,8 +126,24 @@ function Editor({ data, periods, onPeriod, refresh }: {
     change((d) => void (d.data = from.draft!.doc.data))
   }
 
+  const onSubjectsChanged = () => void refresh()
+
   return (
     <div className="space-y-4">
+      <PageHeader moduleKey="schedule" subtitle={`Jadwal yang sudah jadi. ${data.canEdit ? 'Ubah data jadwal lewat pop-up penyusun.' : 'Perubahan jadwal disusun oleh admin sekolah.'}`}>
+        {data.canEdit && (
+          <Button className="h-9 gap-1.5 rounded-xl bg-teal-600 text-white hover:bg-teal-700" onClick={() => setSetupStep(started ? 1 : 0)}>
+            <CalendarCog className="size-4" />
+            {started ? 'Ubah Jadwal' : 'Susun Jadwal'}
+          </Button>
+        )}
+        {data.canEdit && started && (
+          <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => setVersionsOpen(true)}>
+            <History className="size-4" /> Versi Jadwal
+          </Button>
+        )}
+      </PageHeader>
+
       <div className="flex flex-wrap items-center gap-2">
         <select className={inputClass} value={current} aria-label="Tahun ajaran dan semester"
           onChange={(e) => {
@@ -144,30 +162,88 @@ function Editor({ data, periods, onPeriod, refresh }: {
         {status === 'error' && (
           <Button size="sm" variant="outline" className="rounded-xl" onClick={() => void flush()}>Coba simpan lagi</Button>
         )}
-        {data.canEdit && empty && others.length > 0 && (
+        {data.canEdit && !started && others.length > 0 && (
           <select className={inputClass} value="" onChange={(e) => e.target.value && void copyFrom(e.target.value)} aria-label="Salin data">
             <option value="">Salin data dari periode lain…</option>
             {others.map((p) => <option key={`${p.academicYear}|${p.semester}`} value={`${p.academicYear}|${p.semester}`}>{p.academicYear} · Semester {p.semester}</option>)}
           </select>
         )}
+        {hasPlaced && (
+          <div className="ml-auto">
+            <ExportButtons {...props} year={data.year} semester={data.semester} />
+          </div>
+        )}
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {STEPS.map((label, i) => (data.canEdit || i >= 4) && (
-          <Button key={label} size="sm" variant={step === i ? 'default' : 'outline'} className="shrink-0 rounded-full" onClick={() => setStep(i)}>
-            {i + 1}. {i === 4 && !data.canEdit ? 'Lihat' : label}
-          </Button>
-        ))}
-      </div>
-
-      {step === 0 && <SettingsStep {...props} />}
-      {step === 1 && <DataStep {...props} />}
-      {step === 2 && <CheckStep {...props} />}
-      {step === 3 && <GenerateStep {...props} onEdit={() => setStep(4)} />}
-      {step === 4 && <BoardStep {...props} editable={data.canEdit} />}
-      {step === 5 && (
-        <SaveStep {...props} year={data.year} semester={data.semester} versions={data.versions} refresh={refresh} editable={data.canEdit} />
+      {!started ? (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-teal-300 bg-teal-50/40 px-6 py-12 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100 text-teal-700 shadow-sm">
+            <CalendarDays className="size-7" />
+          </span>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Jadwal TA {data.year} · Semester {data.semester} belum disusun</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
+              Isi dulu datanya lewat pop-up: waktu sekolah, mata pelajaran &amp; JP per minggu, guru, dan ruangan. Setelah itu jadwal bisa dibuat otomatis.
+            </p>
+          </div>
+          {data.canEdit ? (
+            <Button size="lg" className="gap-2 rounded-xl bg-teal-600 text-white shadow-lg shadow-teal-600/25 hover:bg-teal-700" onClick={() => setSetupStep(0)}>
+              <Plus className="size-5" /> Mulai Susun Jadwal
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">Menunggu admin sekolah menyusun jadwal.</p>
+          )}
+        </div>
+      ) : (
+        <>
+          {data.canEdit && hasData && !hasPlaced && (
+            <div className="flex flex-col items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:flex-row sm:items-center">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 shadow-sm">
+                <Wand2 className="size-5" />
+              </span>
+              <p className="flex-1 text-sm text-amber-900">
+                Data jadwal sudah terisi, tetapi susunan jam pelajarannya belum dibuat.
+              </p>
+              <Button size="sm" className="rounded-xl bg-amber-600 hover:bg-amber-700" onClick={() => setSetupStep(2)}>
+                Buat Jadwal Sekarang
+              </Button>
+            </div>
+          )}
+          <BoardStep {...props} editable={data.canEdit} />
+        </>
       )}
+
+      {/* pop-up penyusun jadwal */}
+      <SetupDialog
+        open={setupStep !== null}
+        step={setupStep ?? 0}
+        onStep={(i) => setSetupStep(Math.max(0, Math.min(2, i)))}
+        onClose={() => {
+          void flush()
+          setSetupStep(null)
+        }}
+        {...props}
+        year={data.year}
+        semester={data.semester}
+        onSubjectsChanged={onSubjectsChanged}
+      />
+
+      {/* versi jadwal */}
+      <Dialog open={versionsOpen} onOpenChange={setVersionsOpen}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-base">Versi Jadwal — TA {data.year} · Semester {data.semester}</DialogTitle>
+            <DialogDescription className="text-xs">Salinan jadwal untuk berjaga-jaga sebelum revisi besar.</DialogDescription>
+          </DialogHeader>
+          <VersionsPanel
+            {...props}
+            year={data.year}
+            semester={data.semester}
+            versions={data.versions}
+            refresh={refresh}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
