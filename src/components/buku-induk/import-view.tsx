@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import {
@@ -25,7 +25,6 @@ import { apiGet, apiPost } from '@/lib/api'
 import { EmptyState } from '@/components/shared/states'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { BukuStudent } from '@/components/buku-induk/types'
 import {
@@ -406,19 +405,8 @@ function GradesImport() {
   const [result, setResult] = useState<GradesImportResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // kolom mapel bisa diedit sebelum unduh template (awal: mapel TA berjalan)
+  // kolom template mengikuti mata pelajaran TA berjalan
   const subjectsQ = useQuery({ queryKey: ['subjects'], queryFn: () => apiGet<SubjectItem[]>('/subjects') })
-  const [subjectColsText, setSubjectColsText] = useState<string | null>(null)
-
-  const subjectCols = useMemo(() => {
-    if (subjectColsText !== null) {
-      return subjectColsText
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    }
-    return (subjectsQ.data ?? []).map((s) => s.name)
-  }, [subjectColsText, subjectsQ.data])
 
   // data siswa aktif untuk pramuat template
   const studentsAllQ = useQuery({
@@ -432,10 +420,11 @@ function GradesImport() {
   })
 
   async function downloadTemplate() {
-    if (!subjectCols.length) {
-      toast.error('Tambahkan minimal satu kolom mata pelajaran')
+    if (!subjectsQ.data) {
+      toast.error('Mata pelajaran belum termuat, coba lagi')
       return
     }
+    const subjectCols = subjectsQ.data.map((s) => s.name)
     const prefill = (studentsAllQ.data?.data ?? []).map((s) => ({
       nis: s.nis,
       name: s.name,
@@ -511,30 +500,20 @@ function GradesImport() {
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-4">
       <motion.div variants={item} className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-800">1. Kolom Mata Pelajaran</h3>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-          Nilai awal diambil dari mapel TA berjalan — boleh diedit: satu mapel per baris (mapel khusus diperbolehkan,
-          akan dibuat otomatis saat import).
-        </p>
-        <Textarea
-          value={subjectCols.join('\n')}
-          onChange={(e) => setSubjectColsText(e.target.value)}
-          placeholder={'Matematika\nBahasa Indonesia\n…'}
-          className="mt-3 min-h-[104px] rounded-xl bg-background font-mono text-xs"
-          aria-label="Daftar kolom mata pelajaran template"
-        />
-        {subjectsQ.isLoading && <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> memuat mapel…</p>}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] text-muted-foreground">
-            {subjectCols.length} kolom mapel · contoh format baris: NIS · Nama · Kelas · Semester · TA · [mapel…] · Sakit · Izin · Tanpa Keterangan
-          </p>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-slate-800">1. Unduh Template (opsional)</h3>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+              Kolom mapel mengikuti daftar mata pelajaran tahun ajaran berjalan. Boleh menambah kolom mapel sendiri di Excel.
+            </p>
+          </div>
           <Button
             variant="outline"
             onClick={downloadTemplate}
             disabled={subjectsQ.isLoading || studentsAllQ.isLoading}
             className="h-9 shrink-0 gap-1.5 rounded-xl border-border bg-card"
           >
-            {studentsAllQ.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {subjectsQ.isLoading || studentsAllQ.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Unduh Template Nilai
           </Button>
         </div>

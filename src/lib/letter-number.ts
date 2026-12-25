@@ -28,25 +28,3 @@ export function letterSequencePattern(format: string, year: string) {
     .replace(/\{TAHUN\}/g, year)
   return new RegExp(`^${source}$`)
 }
-
-/**
- * Pisahkan format menjadi teks tanpa nomor urut + letaknya, dihitung per bagian
- * yang dipisah tanda "/". Dipakai isian "tulis sendiri".
- */
-export function splitNumber(format: string): { text: string; index: number } {
-  const [before, ...rest] = format.split('{NOMOR}')
-  if (!rest.length) return { text: format, index: format.split('/').length }
-  const after = rest.join('')
-  let text = before + after
-  if (!before) text = after.replace(/^\//, '')
-  else if (!after) text = before.replace(/\/$/, '')
-  else if (before.endsWith('/') && after.startsWith('/')) text = before + after.slice(1)
-  return { text, index: before.split('/').length - 1 + (after || !before || before.endsWith('/') ? 0 : 1) }
-}
-
-/** Sisipkan nomor urut sebagai bagian ke-index dari teks */
-export function joinNumber(text: string, index: number) {
-  const parts = text ? text.split('/') : []
-  parts.splice(Math.min(index, parts.length), 0, '{NOMOR}')
-  return parts.join('/')
-}

@@ -9,11 +9,16 @@ import { cn } from '@/lib/utils'
 export function LetterNumberField({
   value,
   onChange,
+  manual,
+  onManual,
   date,
   editing,
 }: {
   value: string
   onChange: (v: string) => void
+  /** true = "Tulis sendiri" */
+  manual: boolean
+  onManual: (v: boolean) => void
   date: string
   editing: { sequence: number | null; date: string } | null
 }) {
@@ -28,22 +33,25 @@ export function LetterNumberField({
       {!editing && (
         <div className="flex gap-1.5">
           {[
-            { label: 'Otomatis', active: !value, next: '' },
-            { label: 'Tulis sendiri', active: !!value, next: value || q.data?.format || '{NOMOR}' },
+            { label: 'Otomatis', on: false },
+            { label: 'Tulis sendiri', on: true },
           ].map((o) => (
             <button
               key={o.label}
               type="button"
-              aria-pressed={o.active}
-              onClick={() => onChange(o.next)}
-              className={cn('rounded-lg border px-3 py-1.5 text-xs font-semibold', o.active ? 'border-rose-600 bg-rose-600 text-white' : 'border-border text-slate-500')}
+              aria-pressed={manual === o.on}
+              onClick={() => {
+                onManual(o.on)
+                if (!o.on) onChange('')
+              }}
+              className={cn('rounded-lg border px-3 py-1.5 text-xs font-semibold', manual === o.on ? 'border-rose-600 bg-rose-600 text-white' : 'border-border text-slate-500')}
             >
               {o.label}
             </button>
           ))}
         </div>
       )}
-      {(value || editing) && (
+      {(manual || editing) && (
         <NumberTemplateInput
           value={value}
           onChange={onChange}
@@ -51,7 +59,7 @@ export function LetterNumberField({
           preview={String(keep ?? q.data?.sequence ?? 1).padStart(q.data?.digits ?? 3, '0')}
         />
       )}
-      {!value && !editing && (
+      {!manual && !editing && (
         <p className="text-xs text-muted-foreground">
           Nomor yang akan dipakai: <span className="font-mono font-semibold text-slate-700">{q.data?.next ?? '…'}</span>
         </p>

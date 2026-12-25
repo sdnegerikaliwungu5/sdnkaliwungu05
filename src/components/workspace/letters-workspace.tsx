@@ -132,6 +132,7 @@ const EMPTY_FORM = {
   content: '',
   status: 'draft' as LetterStatus,
   number: '', // kosong = otomatis
+  manual: false,
 }
 
 type LetterForm = typeof EMPTY_FORM
@@ -249,6 +250,7 @@ export function LettersWorkspace() {
       date: l.date ? l.date.slice(0, 10) : toISODate(),
       content: l.content,
       status: l.status,
+      manual: true,
       // surat lama: ubah angka urutnya menjadi kotak nomor yang terkunci
       number:
         l.numberTemplate ??
@@ -257,13 +259,19 @@ export function LettersWorkspace() {
     setFormOpen(true)
   }
 
+  // "tulis sendiri" wajib memuat {NOMOR}; nomor surat lama yang tidak diubah tetap boleh
+  const numberInvalid =
+    (form.manual || !!editing) &&
+    !(editing && form.number === editing.number) &&
+    form.number.split('{NOMOR}').length !== 2
+
   async function handleSave() {
     if (!form.title.trim() || !form.recipient.trim()) {
       toast.error('Judul dan penerima surat wajib diisi')
       return
     }
-    if (form.number.trim() && form.number !== editing?.number && form.number.split('{NOMOR}').length !== 2) {
-      toast.error('Nomor surat harus memuat satu nomor urut')
+    if (numberInvalid) {
+      toast.error('Nomor surat harus memuat satu {NOMOR}')
       return
     }
     setSaving(true)
@@ -637,6 +645,8 @@ export function LettersWorkspace() {
               <LetterNumberField
                 value={form.number}
                 onChange={(number) => setForm((f) => ({ ...f, number }))}
+                manual={form.manual}
+                onManual={(manual) => setForm((f) => ({ ...f, manual }))}
                 date={form.date}
                 editing={editing}
               />
@@ -654,7 +664,7 @@ export function LettersWorkspace() {
             <Button variant="outline" onClick={() => setFormOpen(false)} className="h-10 rounded-xl">
               Batal
             </Button>
-            <Button onClick={handleSave} disabled={saving} className="h-10 gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700">
+            <Button onClick={handleSave} disabled={saving || numberInvalid} className="h-10 gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700">
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {editing ? 'Simpan Perubahan' : 'Buat Surat'}
             </Button>
