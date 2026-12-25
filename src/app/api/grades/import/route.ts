@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asInt, classAccessError } from '@/lib/api-helpers'
 import { clampScore } from '@/lib/grade-math'
@@ -82,7 +83,7 @@ export async function POST(req: Request) {
 
     /* ---- proses baris ---- */
     const unmatched: string[] = []
-    const ops: Promise<unknown>[] = []
+    const ops: Prisma.PrismaPromise<unknown>[] = []
     let matchedRows = 0
     let cells = 0
 

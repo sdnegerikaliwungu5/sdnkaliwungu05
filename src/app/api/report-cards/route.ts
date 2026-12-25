@@ -1,3 +1,4 @@
+import type { TpScore, SubjectGrade, Attendance, RaporNote, ClassProgress } from '@prisma/client'
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asInt, classAccessError } from '@/lib/api-helpers'
 import {
@@ -64,24 +65,24 @@ export async function GET(req: Request) {
               where: { studentId: { in: ids } },
               select: { studentId: true, tpId: true, value: true },
             })
-          : Promise.resolve([]),
+          : Promise.resolve([] as Pick<TpScore, 'studentId' | 'tpId' | 'value'>[]),
         ids.length
           ? db.subjectGrade.findMany({ where: { studentId: { in: ids }, semester, academicYear } })
-          : Promise.resolve([]),
+          : Promise.resolve([] as SubjectGrade[]),
         ids.length
           ? db.attendance.findMany({
               where: { studentId: { in: ids }, date: { gte: attRange.from, lte: attRange.to } },
               select: { studentId: true, status: true },
             })
-          : Promise.resolve([]),
+          : Promise.resolve([] as Pick<Attendance, 'studentId' | 'status'>[]),
         db.school.findUnique({ where: { id: 'school' } }),
         db.raporConfig.findUnique({ where: { id: 'rapor' } }),
         ids.length
           ? db.raporNote.findMany({ where: { studentId: { in: ids }, semester, academicYear } })
-          : Promise.resolve([]),
+          : Promise.resolve([] as RaporNote[]),
         ids.length
           ? db.classProgress.findMany({ where: { studentId: { in: ids }, classLevel: classroom.level } })
-          : Promise.resolve([]),
+          : Promise.resolve([] as ClassProgress[]),
       ])
 
     const weights: RaporWeights = {

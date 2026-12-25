@@ -1,3 +1,4 @@
+import type { TpScore, SubjectGrade } from '@prisma/client'
 import { db } from '@/lib/db'
 import { bad, handleDbError, asInt, classAccessError } from '@/lib/api-helpers'
 import { finalGrade, DEFAULT_WEIGHTS, type RaporWeights } from '@/lib/grade-math'
@@ -44,10 +45,10 @@ export async function GET(req: Request) {
         ? db.tpScore.findMany({
             where: { studentId: { in: ids }, tpId: { in: subject.objectives.map((t) => t.id) } },
           })
-        : Promise.resolve([]),
+        : Promise.resolve([] as TpScore[]),
       ids.length
         ? db.subjectGrade.findMany({ where: { studentId: { in: ids }, subjectId, semester, academicYear } })
-        : Promise.resolve([]),
+        : Promise.resolve([] as SubjectGrade[]),
     ])
     const scoreMap = new Map(tpScores.map((s) => [`${s.studentId}:${s.tpId}`, s.value]))
     const sgMap = new Map(subjectGrades.map((g) => [g.studentId, g]))

@@ -60,12 +60,9 @@ export async function GET() {
     /* ---- finance this month ---- */
     const month = today.slice(0, 7)
     const monthTx = await db.financeTransaction.findMany({ where: { date: { startsWith: month } } })
-    const finance = {
-      month,
-      income: monthTx.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0),
-      expense: monthTx.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0),
-    }
-    finance.balance = finance.income - finance.expense
+    const income = monthTx.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0)
+    const expense = monthTx.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0)
+    const finance = { month, income, expense, balance: income - expense }
 
     /* ---- savings ---- */
     const savingsTx = await db.savingsTransaction.findMany()

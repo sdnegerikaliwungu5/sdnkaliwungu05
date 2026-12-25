@@ -1,3 +1,4 @@
+import type { Prisma, TpScore, SubjectGrade } from '@prisma/client'
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asInt, asString, asFloatOrNull, classAccessError, studentAccessError } from '@/lib/api-helpers'
 import { clampScore } from '@/lib/grade-math'
@@ -39,10 +40,10 @@ export async function GET(req: Request) {
         ? db.tpScore.findMany({
             where: { studentId: { in: ids }, tpId: { in: subject.objectives.map((t) => t.id) } },
           })
-        : Promise.resolve([]),
+        : Promise.resolve([] as TpScore[]),
       ids.length
         ? db.subjectGrade.findMany({ where: { studentId: { in: ids }, subjectId, semester, academicYear } })
-        : Promise.resolve([]),
+        : Promise.resolve([] as SubjectGrade[]),
     ])
 
     const scoreMap = new Map(tpScores.map((s) => [`${s.studentId}:${s.tpId}`, s.value]))
@@ -117,7 +118,7 @@ export async function POST(req: Request) {
       : []
     const studentClass = new Map(students.map((s) => [s.id, s.classId]))
 
-    const ops: Promise<unknown>[] = []
+    const ops: Prisma.PrismaPromise<unknown>[] = []
     let saved = 0
 
     for (const r of records) {
