@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { Download, Plus, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { teacherTotalsOf } from '@/lib/jadwal/engine'
 import { DAY_NAMES, DEFAULT_MAX_JP, type ElectiveGroup, type Load, type Room } from '@/lib/jadwal/types'
 import { downloadSheets } from '@/lib/transfer/xlsx'
 import { Field, inputClass, Panel, type Info, type StepProps } from './shared'
+import { SubjectsManager } from './subjects-manager'
 
 const num = (v: string, max: number) => Math.min(max, Math.max(0, Math.trunc(Number(v) || 0)))
 
@@ -247,14 +248,17 @@ function Groups({ doc, info, change }: StepProps) {
   )
 }
 
-const TABS = [
+type DataView = (props: StepProps & { year: string; onSubjectsChanged: () => void }) => ReactElement
+
+const TABS: { label: string; view: DataView }[] = [
+  { label: 'Mata Pelajaran', view: SubjectsManager },
   { label: 'Mapel & JP', view: Loads },
   { label: 'Guru', view: Teachers },
   { label: 'Ruangan', view: Rooms },
   { label: 'Pilihan SMA', view: Groups },
 ]
 
-export function DataStep(props: StepProps) {
+export function DataStep(props: StepProps & { year: string; onSubjectsChanged: () => void }) {
   const [tab, setTab] = useState(0)
   const file = useRef<HTMLInputElement>(null)
   const View = TABS[tab].view
