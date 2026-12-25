@@ -34,6 +34,7 @@ import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -72,6 +73,7 @@ interface Book {
   author: string
   category: string
   isbn: string | null
+  description: string | null
   copies: number
   available: number
   activeLoans: number
@@ -122,6 +124,7 @@ const EMPTY_FORM = {
   author: '',
   category: 'Pelajaran',
   isbn: '',
+  description: '',
   copies: '1',
 }
 
@@ -143,7 +146,7 @@ export function LibraryWorkspace() {
   const debouncedQ = useDebounced(q)
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [loanFilter, setLoanFilter] = useState('semua')
-  const [loanSort, setLoanSort] = useState('terbaru')
+  const [loanSort, setLoanSort] = useState('terlama')
   const [kioskLock, setKioskLock] = useState(false)
 
   // QR
@@ -186,7 +189,9 @@ export function LibraryWorkspace() {
     let all = loansQ.data?.data ?? []
     if (loanFilter === 'terlambat') all = all.filter((l) => l.overdue && l.status === 'dipinjam')
     const dir = loanSort === 'terbaru' ? -1 : 1
-    return [...all].sort((a, b) => dir * (a.borrowDate.localeCompare(b.borrowDate) || a.id - b.id))
+    // terlambat selalu paling atas, lalu yang masih dipinjam, terakhir yang sudah kembali
+    const rank = (l: Loan) => (l.status !== 'dipinjam' ? 2 : l.overdue ? 0 : 1)
+    return [...all].sort((a, b) => rank(a) - rank(b) || dir * (a.borrowDate.localeCompare(b.borrowDate) || a.id - b.id))
   }, [loansQ.data, loanFilter, loanSort])
 
   const stats = useMemo(() => ({
@@ -210,6 +215,7 @@ export function LibraryWorkspace() {
       author: b.author,
       category: b.category,
       isbn: b.isbn ?? '',
+      description: b.description ?? '',
       copies: String(b.copies),
     })
     setFormOpen(true)
@@ -616,8 +622,8 @@ export function LibraryWorkspace() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="terbaru">Peminjam terbaru</SelectItem>
                 <SelectItem value="terlama">Peminjam terlama</SelectItem>
+                <SelectItem value="terbaru">Peminjam terbaru</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground sm:ml-auto">
@@ -856,6 +862,16 @@ export function LibraryWorkspace() {
                 className="h-10 rounded-xl"
               />
             </Field>
+            <Field label="Deskripsi Buku" className="sm:col-span-2">
+              <Textarea
+                value={form.description}
+                maxLength={1000}
+                rows={4}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                placeholder="Ringkasan isi buku, tampil di mode pengunjung"
+                className="rounded-xl"
+              />
+            </Field>
             <p className="text-xs text-muted-foreground sm:col-span-2">
               Kode buku dibuat otomatis oleh sistem (cth. <span className="font-mono">BK-013</span>).
             </p>
@@ -917,7 +933,6 @@ export function LibraryWorkspace() {
                 <SelectContent>
                   <SelectItem value="7">7 hari</SelectItem>
                   <SelectItem value="14">14 hari</SelectItem>
-                  <SelectItem value="30">30 hari</SelectItem>
                 </SelectContent>
               </Select>
             </Field>

@@ -35,6 +35,7 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "BookLoan" ADD COLUMN "borrowerName" TEXT',
     'CREATE TABLE IF NOT EXISTS "LibraryVisit" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "date" TEXT NOT NULL, "time" TEXT NOT NULL, "kind" TEXT NOT NULL, "name" TEXT NOT NULL, "detail" TEXT, "count" INTEGER NOT NULL DEFAULT 1, "purpose" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE INDEX IF NOT EXISTS "LibraryVisit_date_idx" ON "LibraryVisit" ("date")',
+    'ALTER TABLE "Book" ADD COLUMN "description" TEXT',
   ]
   for (const sql of ddl) {
     try {

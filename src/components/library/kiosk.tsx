@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BookOpen, BookOpenCheck, BookUp, ClipboardPen, Lock, Maximize, Minimize, Search, X } from 'lucide-react'
 import { apiGet, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
+import { DoodleHeart, DoodleSquiggle, DoodleStar, DoodleUnderline, FloatingDoodle } from '@/components/ui/doodles'
+import { ReadingDoodle } from '@/components/library/reading-doodle'
 import { KioskLock } from '@/components/library/kiosk-lock'
 import { ScanDialog, type ScanMode } from '@/components/library/scan-dialog'
 import { VisitDialog } from '@/components/library/visit-form'
@@ -18,6 +20,8 @@ interface Book {
   title: string
   author: string
   category: string
+  isbn: string | null
+  description: string | null
   copies: number
   available: number
 }
@@ -64,16 +68,35 @@ export function Kiosk() {
   }
 
   const actions = [
-    { label: 'Buku Kunjungan', icon: ClipboardPen, cls: 'bg-teal-600 hover:bg-teal-700', run: () => setVisitOpen(true) },
-    { label: 'Pinjam Buku', icon: BookUp, cls: 'bg-indigo-600 hover:bg-indigo-700', run: () => setScan({ mode: 'pinjam' }) },
-    { label: 'Kembalikan Buku', icon: BookOpenCheck, cls: 'bg-orange-600 hover:bg-orange-700', run: () => setScan({ mode: 'kembali' }) },
+    { label: 'Buku Kunjungan', icon: ClipboardPen, cls: 'bg-teal-600 shadow-teal-600/25 hover:bg-teal-700', run: () => setVisitOpen(true) },
+    { label: 'Pinjam Buku', icon: BookUp, cls: 'bg-brand-600 shadow-brand-600/25 hover:bg-brand-700', run: () => setScan({ mode: 'pinjam' }) },
+    { label: 'Kembalikan Buku', icon: BookOpenCheck, cls: 'bg-orange-500 shadow-orange-500/25 hover:bg-orange-600', run: () => setScan({ mode: 'kembali' }) },
   ]
 
   return (
-    <div className="min-h-screen bg-background px-4 pb-10">
-      <header className="mx-auto flex max-w-6xl items-center gap-2 py-3">
-        <p className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">Perpustakaan {schoolQ.data?.name ?? ''}</p>
-        <Button variant="outline" onClick={toggleFullscreen} className="h-11 gap-2 rounded-xl">
+    <div className="relative min-h-screen overflow-hidden bg-gradient-to-b from-brand-50/80 via-white to-amber-50/50 px-4 pb-16">
+      {/* latar bergaya beranda: bulatan warna lembut, titik-titik, dan coretan melayang */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -left-40 top-10 h-80 w-80 rounded-full bg-brand-200/40 blur-3xl" />
+        <div className="absolute -right-40 top-72 h-96 w-96 rounded-full bg-amber-100/60 blur-3xl" />
+        <div className="absolute inset-0 opacity-[0.035]" style={{ backgroundImage: 'radial-gradient(circle, #5163c4 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
+      </div>
+      <FloatingDoodle className="left-[3%] top-[12%] hidden md:block">
+        <DoodleStar color="#617CD1" size="34px" />
+      </FloatingDoodle>
+      <FloatingDoodle className="right-[4%] top-[9%] hidden md:block" delay={1}>
+        <DoodleHeart color="#f43f5e" size="32px" />
+      </FloatingDoodle>
+      <FloatingDoodle className="left-[2%] top-[58%] hidden md:block" delay={2}>
+        <DoodleSquiggle color="#f59e0b" />
+      </FloatingDoodle>
+
+      <header className="relative mx-auto flex max-w-6xl items-center gap-2 py-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
+          <BookOpen className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <p className="min-w-0 flex-1 truncate font-bold text-slate-900">Perpustakaan {schoolQ.data?.name ?? ''}</p>
+        <Button variant="outline" onClick={toggleFullscreen} className="h-11 gap-2 rounded-xl bg-white">
           {fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
           <span className="hidden sm:inline">{fullscreen ? 'Kecilkan' : 'Layar penuh'}</span>
         </Button>
@@ -82,40 +105,56 @@ export function Kiosk() {
         </Button>
       </header>
 
-      <main className="mx-auto max-w-6xl">
-        <section className="mx-auto max-w-3xl py-6 text-center sm:py-10">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">Mau baca apa hari ini?</h1>
-          <div className="relative mt-6">
-            <Search className="pointer-events-none absolute left-6 top-1/2 h-6 w-6 -translate-y-1/2 text-slate-400" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Cari judul atau pengarang…"
-              aria-label="Cari buku"
-              className="h-16 w-full rounded-full border border-border bg-card pl-16 pr-16 text-xl shadow-lg outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20"
-            />
-            {q && (
-              <button onClick={() => setQ('')} aria-label="Hapus pencarian" className="absolute right-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-slate-500">
-                <X className="h-5 w-5" />
-              </button>
-            )}
+      <main className="relative mx-auto max-w-6xl">
+        <section className="grid items-center gap-6 py-6 lg:grid-cols-[1.15fr_1fr] lg:py-8">
+          <div className="text-center">
+            <p className="font-hand text-2xl font-bold text-brand-600">halo, teman-teman!</p>
+            <h1 className="text-balance text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">Mau baca apa hari ini?</h1>
+            <div className="mt-1 flex justify-center">
+              <DoodleUnderline color="#617CD1" width="260px" />
+            </div>
+            <div className="relative mt-6">
+              <Search className="pointer-events-none absolute left-6 top-1/2 h-6 w-6 -translate-y-1/2 text-brand-500" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Cari judul atau pengarang…"
+                aria-label="Cari buku"
+                className="h-16 w-full rounded-full border-2 border-brand-200 bg-white pl-16 pr-16 text-xl shadow-lg shadow-brand-600/10 outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/20"
+              />
+              {q && (
+                <button onClick={() => setQ('')} aria-label="Hapus pencarian" className="absolute right-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-slate-500">
+                  <X className="h-5 w-5" />
+                </button>
+              )}
+            </div>
           </div>
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            {actions.map((a) => (
-              <button key={a.label} onClick={a.run} className={cn('flex h-20 items-center justify-center gap-3 rounded-3xl text-lg font-bold text-white shadow-md transition active:scale-95 sm:h-28 sm:flex-col sm:gap-2', a.cls)}>
-                <a.icon className="h-8 w-8" />
-                {a.label}
-              </button>
-            ))}
+          <div className="mx-auto w-full max-w-md lg:max-w-none">
+            <ReadingDoodle />
           </div>
         </section>
 
-        <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-          {CATEGORIES.map((c) => (
-            <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)} className={cn('h-11 shrink-0 rounded-full px-5 text-base font-medium', category === c ? 'bg-slate-900 text-white' : 'border border-border bg-card text-slate-600')}>
-              {c === 'all' ? 'Semua' : c}
+        <div className="mb-10 grid gap-3 sm:grid-cols-3 sm:gap-5">
+          {actions.map((a) => (
+            <button key={a.label} onClick={a.run} className={cn('flex h-20 items-center justify-center gap-3 rounded-3xl text-lg font-bold text-white shadow-lg transition hover:-translate-y-1 hover:rotate-1 active:scale-95 sm:h-28 sm:flex-col sm:gap-2', a.cls)}>
+              <a.icon className="h-8 w-8" />
+              {a.label}
             </button>
           ))}
+        </div>
+
+        <div className="mb-6 text-center">
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Katalog Buku</h2>
+          <div className="flex justify-center">
+            <DoodleUnderline color="#f59e0b" width="160px" />
+          </div>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {CATEGORIES.map((c) => (
+              <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)} className={cn('h-11 rounded-full px-5 text-base font-medium transition', category === c ? 'bg-brand-600 text-white shadow-md' : 'border border-brand-200 bg-white text-slate-600 hover:bg-brand-50')}>
+                {c === 'all' ? 'Semua' : c}
+              </button>
+            ))}
+          </div>
         </div>
 
         {booksQ.isLoading ? (
@@ -123,15 +162,12 @@ export function Kiosk() {
         ) : booksQ.isError ? (
           <p className="py-10 text-center text-rose-600">Katalog gagal dimuat. Periksa koneksi internet.</p>
         ) : !books.length ? (
-          <p className="py-10 text-center text-lg text-muted-foreground">Bukunya belum ketemu. Coba kata lain ya.</p>
+          <p className="font-hand py-10 text-center text-3xl text-slate-500">Bukunya belum ketemu. Coba kata lain ya!</p>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="flex flex-wrap justify-center gap-4">
             {books.map((b) => (
-              <button key={b.id} onClick={() => setPicked(b)} className="flex flex-col overflow-hidden rounded-3xl border border-border bg-card text-left shadow-sm transition hover:-translate-y-1 hover:shadow-md">
-                <span className={cn('flex h-28 flex-col items-center justify-center gap-1', COVERS[b.category] ?? 'bg-slate-100 text-slate-600')}>
-                  <BookOpen className="h-10 w-10" />
-                  <span className="text-xs font-semibold uppercase">{b.category}</span>
-                </span>
+              <button key={b.id} onClick={() => setPicked(b)} aria-haspopup="dialog" className="flex w-[calc(50%-0.5rem)] flex-col overflow-hidden rounded-3xl border border-border bg-white text-left shadow-sm transition hover:-translate-y-1 hover:-rotate-1 hover:border-brand-300 hover:shadow-lg sm:w-52">
+                <Cover category={b.category} className="h-32" />
                 <span className="flex flex-1 flex-col p-3">
                   <span className="line-clamp-2 font-bold text-slate-900">{b.title}</span>
                   <span className="truncate text-sm text-muted-foreground">{b.author}</span>
@@ -146,27 +182,42 @@ export function Kiosk() {
       </main>
 
       <Dialog open={!!picked} onOpenChange={(v) => !v && setPicked(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md rounded-3xl">
+        <DialogContent aria-describedby={undefined} className="max-h-[90vh] max-w-lg overflow-y-auto rounded-3xl">
           {picked && (
             <>
+              <Cover category={picked.category} className="mt-5 h-36 rounded-2xl" />
               <DialogHeader className="text-left">
-                <DialogTitle className="text-2xl">{picked.title}</DialogTitle>
+                <DialogTitle className="text-2xl leading-tight">{picked.title}</DialogTitle>
               </DialogHeader>
-              <p className="text-base text-slate-600">
-                {picked.author} · {picked.category} · kode <span className="font-mono">{picked.code}</span>
-              </p>
-              <p className="text-base">
-                {picked.available} dari {picked.copies} buku tersedia
-              </p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-base">
+                {[
+                  ['Pengarang', picked.author],
+                  ['Kategori', picked.category],
+                  ['Kode buku', picked.code],
+                  ['ISBN', picked.isbn],
+                  ['Tersedia', `${picked.available} dari ${picked.copies} buku`],
+                ].map(([label, value]) =>
+                  value ? (
+                    <Fragment key={label}>
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="font-semibold text-slate-800">{value}</dd>
+                    </Fragment>
+                  ) : null
+                )}
+              </dl>
+              <div className="rounded-2xl bg-brand-50 p-4">
+                <p className="font-hand text-2xl font-bold text-brand-700">Tentang buku ini</p>
+                <p className="whitespace-pre-line text-base leading-relaxed text-slate-700">{picked.description || 'Belum ada deskripsi untuk buku ini.'}</p>
+              </div>
               <Button
                 disabled={!picked.available}
                 onClick={() => {
                   setScan({ mode: 'pinjam', hint: `Ambil buku "${picked.title}" dari rak, lalu scan label QR-nya.` })
                   setPicked(null)
                 }}
-                className="h-14 rounded-2xl bg-indigo-600 text-lg hover:bg-indigo-700"
+                className="h-14 shrink-0 rounded-2xl bg-brand-600 text-lg hover:bg-brand-700"
               >
-                Pinjam buku ini
+                {picked.available ? 'Pinjam buku ini' : 'Sedang dipinjam semua'}
               </Button>
             </>
           )}
@@ -177,5 +228,18 @@ export function Kiosk() {
       <VisitDialog open={visitOpen} onOpenChange={setVisitOpen} />
       <KioskLock mode="keluar" open={exitOpen} onOpenChange={setExitOpen} />
     </div>
+  )
+}
+
+/** Sampul bergambar coretan, warnanya mengikuti kategori */
+function Cover({ category, className }: { category: string; className?: string }) {
+  return (
+    <span className={cn('relative flex shrink-0 flex-col items-center justify-center gap-1 overflow-hidden', COVERS[category] ?? 'bg-slate-100 text-slate-600', className)}>
+      <span className="absolute inset-y-0 left-3 border-l-2 border-dashed border-current opacity-30" aria-hidden="true" />
+      <DoodleStar className="absolute right-3 top-3" size="20px" />
+      <BookOpen className="h-11 w-11" strokeWidth={1.5} aria-hidden="true" />
+      <span className="text-xs font-bold uppercase tracking-wide">{category}</span>
+      <DoodleSquiggle className="absolute bottom-1" />
+    </span>
   )
 }

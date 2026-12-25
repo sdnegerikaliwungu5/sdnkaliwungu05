@@ -220,7 +220,7 @@ function ScanFlow({ mode }: { mode: ScanMode }) {
                   <Select value={days} onValueChange={setDays}>
                     <SelectTrigger className="h-10 w-full rounded-xl" aria-label="Lama pinjam"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {['7', '14', '30'].map((d) => (
+                      {['7', '14'].map((d) => (
                         <SelectItem key={d} value={d}>Lama pinjam {d} hari</SelectItem>
                       ))}
                     </SelectContent>
