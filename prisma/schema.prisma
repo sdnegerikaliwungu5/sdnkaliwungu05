@@ -415,8 +415,9 @@ model BookLoan {
   id         Int      @id @default(autoincrement())
   bookId     Int
   book       Book     @relation(fields: [bookId], references: [id])
-  studentId  Int
-  student    Student  @relation(fields: [studentId], references: [id])
+  studentId  Int? // null = peminjam umum (bukan siswa aktif)
+  student    Student? @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  borrowerName String? // nama peminjam umum
   borrowDate String // YYYY-MM-DD
   dueDate    String // YYYY-MM-DD
   returnDate String? // YYYY-MM-DD
@@ -425,6 +426,21 @@ model BookLoan {
   createdAt  DateTime @default(now())
 
   @@index([status])
+}
+
+/// Buku kunjungan perpustakaan (perorangan atau rombongan kelas)
+model LibraryVisit {
+  id        Int      @id @default(autoincrement())
+  date      String // YYYY-MM-DD (WIB)
+  time      String // HH:mm (WIB)
+  kind      String // individu | rombongan
+  name      String // nama pengunjung, atau "Kelas 4A"
+  detail    String? // cth. kelas siswa, atau nama guru pendamping
+  count     Int      @default(1)
+  purpose   String?
+  createdAt DateTime @default(now())
+
+  @@index([date])
 }
 
 model InventoryItem {

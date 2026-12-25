@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError } from '@/lib/api-helpers'
+import { today as todayWib } from '@/lib/library/date'
 import { parseBookCode } from '@/lib/library/qr'
 
 /** GET /api/library/scan?code=BUKU:BK-001:2 → buku, eksemplar, dan status pinjamnya */
@@ -25,12 +26,11 @@ export async function GET(req: Request) {
       return bad(`Buku ini punya ${book.copies} eksemplar, tambahkan nomornya, cth. ${book.code}/1`)
     }
 
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayWib()
     const view = (l: (typeof book.loans)[number]) => ({
       id: l.id,
-      studentName: l.student.name,
-      studentNis: l.student.nis,
-      className: l.student.classroom?.name ?? '-',
+      studentName: l.student?.name ?? l.borrowerName ?? '-',
+      className: l.student ? `Kelas ${l.student.classroom?.name ?? '-'}` : 'Umum',
       borrowDate: l.borrowDate,
       dueDate: l.dueDate,
       overdue: l.dueDate < today,

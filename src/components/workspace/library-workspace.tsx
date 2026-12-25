@@ -15,18 +15,20 @@ import {
   BookOpenCheck,
   AlarmClock,
   CheckCircle2,
-  Circle,
   Layers,
   RotateCcw,
   QrCode,
   ScanLine,
+  MonitorSmartphone,
+  MoreVertical,
+  ChartSpline,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
 import { avatarColor, formatDateID, formatDateIDShort, getInitials } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
-import { DataTransfer } from '@/components/shared/data-transfer'
+import { DataTransferMenu } from '@/components/shared/data-transfer'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -35,7 +37,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { HandwrittenText } from '@/components/ui/doodles'
 import {
   Dialog,
   DialogContent,
@@ -50,6 +51,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { BorrowerPicker, type Borrower } from '@/components/library/borrower-picker'
+import { StatsPanel } from '@/components/library/stats-panel'
+import { KioskLock } from '@/components/library/kiosk-lock'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { ScanDialog } from '@/components/library/scan-dialog'
 import { LabelDialog, type LabelBook } from '@/components/library/label-dialog'
 
@@ -73,6 +83,7 @@ interface Loan {
   id: number
   bookTitle: string
   bookCode: string
+  borrowerType: 'siswa' | 'umum'
   studentName: string
   studentNis: string
   className: string
@@ -83,13 +94,6 @@ interface Loan {
   overdue: boolean
 }
 
-interface StudentLite {
-  id: number
-  name: string
-  nis: string
-  classroom?: { name: string } | null
-}
-
 interface BooksResponse {
   data: Book[]
   total: number
@@ -97,11 +101,6 @@ interface BooksResponse {
 
 interface LoansResponse {
   data: Loan[]
-  total: number
-}
-
-interface StudentsAllResponse {
-  data: StudentLite[]
   total: number
 }
 
@@ -144,6 +143,8 @@ export function LibraryWorkspace() {
   const debouncedQ = useDebounced(q)
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [loanFilter, setLoanFilter] = useState('semua')
+  const [loanSort, setLoanSort] = useState('terbaru')
+  const [kioskLock, setKioskLock] = useState(false)
 
   // QR
   const [scanOpen, setScanOpen] = useState(false)
@@ -157,9 +158,7 @@ export function LibraryWorkspace() {
 
   // borrow dialog
   const [borrowFor, setBorrowFor] = useState<Book | null>(null)
-  const [studentSearch, setStudentSearch] = useState('')
-  const debouncedStudentQ = useDebounced(studentSearch)
-  const [studentId, setStudentId] = useState('')
+  const [borrower, setBorrower] = useState<Borrower | null>(null)
   const [borrowDays, setBorrowDays] = useState('14')
   const [borrowing, setBorrowing] = useState(false)
 
@@ -182,20 +181,13 @@ export function LibraryWorkspace() {
     queryFn: () => apiGet<LoansResponse>(`/library/loans${qs({ status: loanStatusParam })}`),
   })
 
-  const studentsQ = useQuery({
-    queryKey: ['students-all', debouncedStudentQ],
-    queryFn: () => apiGet<StudentsAllResponse>(`/students${qs({ all: 1, q: debouncedStudentQ })}`),
-    enabled: !!borrowFor,
-  })
-
   const books = booksQ.data?.data ?? []
   const loans = useMemo(() => {
-    const all = loansQ.data?.data ?? []
-    if (loanFilter === 'terlambat') return all.filter((l) => l.overdue && l.status === 'dipinjam')
-    return all
-  }, [loansQ.data, loanFilter])
-  const students = studentsQ.data?.data ?? []
-  const selectedStudent = students.find((s) => String(s.id) === studentId)
+    let all = loansQ.data?.data ?? []
+    if (loanFilter === 'terlambat') all = all.filter((l) => l.overdue && l.status === 'dipinjam')
+    const dir = loanSort === 'terbaru' ? -1 : 1
+    return [...all].sort((a, b) => dir * (a.borrowDate.localeCompare(b.borrowDate) || a.id - b.id))
+  }, [loansQ.data, loanFilter, loanSort])
 
   const stats = useMemo(() => ({
     titles: booksQ.data?.total ?? 0,
@@ -255,27 +247,27 @@ export function LibraryWorkspace() {
   /* ---- borrow ---- */
   function openBorrow(b: Book) {
     setBorrowFor(b)
-    setStudentSearch('')
-    setStudentId('')
+    setBorrower(null)
     setBorrowDays('14')
   }
 
   async function handleBorrow() {
     if (!borrowFor) return
-    if (!studentId) {
-      toast.error('Pilih siswa peminjam terlebih dahulu')
+    if (!borrower) {
+      toast.error('Pilih atau isi peminjam terlebih dahulu')
       return
     }
     setBorrowing(true)
     try {
       await apiPost('/library/loans', {
         bookId: borrowFor.id,
-        studentId: Number(studentId),
+        studentId: borrower.studentId,
+        borrowerName: borrower.borrowerName,
         days: Number(borrowDays),
       })
       const due = new Date()
       due.setDate(due.getDate() + Number(borrowDays))
-      toast.success(`Buku dipinjamkan ke ${selectedStudent?.name ?? 'siswa'}`, {
+      toast.success(`Buku dipinjamkan ke ${borrower.name}`, {
         description: `${borrowFor.title} — jatuh tempo ${formatDateID(due)}`,
       })
       setBorrowFor(null)
@@ -345,8 +337,11 @@ export function LibraryWorkspace() {
           <QrCode className="h-4 w-4" />
           Cetak Label QR
         </Button>
-        <DataTransfer entity="books" label="Buku" />
-        <DataTransfer entity="loans" label="Pinjaman" />
+        <Button size="sm" variant="outline" onClick={() => setKioskLock(true)} className="h-9 gap-1.5 rounded-xl">
+          <MonitorSmartphone className="h-4 w-4" />
+          Mode Pengunjung
+        </Button>
+        <DataTransferMenu items={[{ entity: 'books', label: 'Buku' }, { entity: 'loans', label: 'Pinjaman' }]} />
         <Button
           size="sm"
           onClick={openCreate}
@@ -367,6 +362,10 @@ export function LibraryWorkspace() {
             <TabsTrigger value="loans" className="h-9 gap-1.5 rounded-lg px-4 text-sm data-[state=active]:bg-card data-[state=active]:text-indigo-700 data-[state=active]:shadow-sm">
               <BookUser className="h-4 w-4" />
               Peminjaman
+            </TabsTrigger>
+            <TabsTrigger value="stats" className="h-9 gap-1.5 rounded-lg px-4 text-sm data-[state=active]:bg-card data-[state=active]:text-indigo-700 data-[state=active]:shadow-sm">
+              <ChartSpline className="h-4 w-4" />
+              Kunjungan
             </TabsTrigger>
           </TabsList>
         </div>
@@ -527,13 +526,6 @@ export function LibraryWorkspace() {
                             >
                               <Pencil className="h-4 w-4" />
                             </button>
-                            <button
-                              onClick={() => setConfirmDelete({ kind: 'book', item: b })}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                              title="Hapus"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
                           </div>
                         </td>
                       </motion.tr>
@@ -596,13 +588,6 @@ export function LibraryWorkspace() {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
-                      <button
-                        onClick={() => setConfirmDelete({ kind: 'book', item: b })}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                        aria-label="Hapus buku"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
                     </div>
                   </motion.div>
                 ))}
@@ -624,6 +609,15 @@ export function LibraryWorkspace() {
                 <SelectItem value="dipinjam">Dipinjam</SelectItem>
                 <SelectItem value="terlambat">Terlambat</SelectItem>
                 <SelectItem value="kembali">Dikembalikan</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={loanSort} onValueChange={setLoanSort}>
+              <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[200px]" aria-label="Urutkan peminjaman">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="terbaru">Peminjam terbaru</SelectItem>
+                <SelectItem value="terlama">Peminjam terlama</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground sm:ml-auto">
@@ -678,11 +672,11 @@ export function LibraryWorkspace() {
                         transition={{ delay: i * 0.02 }}
                         className={cn(
                           'transition-colors hover:bg-indigo-50/40',
-                          l.overdue && l.status === 'dipinjam' && 'bg-rose-50/50'
+                          l.overdue && l.status === 'dipinjam' && 'bg-rose-100/70 text-rose-700 hover:bg-rose-100'
                         )}
                       >
                         <td className="px-5 py-3">
-                          <p className="max-w-[200px] truncate font-semibold text-slate-800">{l.bookTitle}</p>
+                          <p className={cn('max-w-[200px] truncate font-semibold', l.overdue ? 'text-rose-700' : 'text-slate-800')}>{l.bookTitle}</p>
                           <p className="font-mono text-xs text-muted-foreground">{l.bookCode}</p>
                         </td>
                         <td className="px-3 py-3">
@@ -691,8 +685,8 @@ export function LibraryWorkspace() {
                               {getInitials(l.studentName)}
                             </span>
                             <div className="min-w-0">
-                              <p className="max-w-[160px] truncate font-medium text-slate-800">{l.studentName}</p>
-                              <p className="text-xs text-muted-foreground">Kelas {l.className}</p>
+                              <p className={cn('max-w-[160px] truncate font-medium', l.overdue ? 'text-rose-700' : 'text-slate-800')}>{l.studentName}</p>
+                              <p className="text-xs text-muted-foreground">{l.borrowerType === 'umum' ? 'Umum' : `Kelas ${l.className}`}</p>
                             </div>
                           </div>
                         </td>
@@ -725,13 +719,7 @@ export function LibraryWorkspace() {
                                 <span className="hidden lg:inline">Kembalikan</span>
                               </button>
                             )}
-                            <button
-                              onClick={() => setConfirmDelete({ kind: 'loan', item: l })}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                              title="Hapus"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            <LoanMenu onDelete={() => setConfirmDelete({ kind: 'loan', item: l })} />
                           </div>
                         </td>
                       </motion.tr>
@@ -751,7 +739,7 @@ export function LibraryWorkspace() {
                     transition={{ delay: i * 0.03 }}
                     className={cn(
                       'rounded-2xl border bg-card p-4 shadow-sm',
-                      l.overdue && l.status === 'dipinjam' ? 'border-rose-200 bg-rose-50/30' : 'border-border/70'
+                      l.overdue && l.status === 'dipinjam' ? 'border-rose-400 bg-rose-100/70' : 'border-border/70'
                     )}
                   >
                     <div className="flex items-center gap-3">
@@ -759,8 +747,8 @@ export function LibraryWorkspace() {
                         {getInitials(l.studentName)}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-slate-800">{l.studentName}</p>
-                        <p className="text-xs text-muted-foreground">Kelas {l.className} · {l.studentNis}</p>
+                        <p className={cn('truncate font-semibold', l.overdue ? 'text-rose-700' : 'text-slate-800')}>{l.studentName}</p>
+                        <p className="text-xs text-muted-foreground">{l.borrowerType === 'umum' ? 'Umum' : `Kelas ${l.className} · ${l.studentNis}`}</p>
                       </div>
                       <LoanStatusBadge loan={l} />
                     </div>
@@ -794,13 +782,7 @@ export function LibraryWorkspace() {
                           Dikembalikan {l.returnDate ? formatDateIDShort(l.returnDate) : '-'}
                         </p>
                       )}
-                      <button
-                        onClick={() => setConfirmDelete({ kind: 'loan', item: l })}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                        aria-label="Hapus peminjaman"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <LoanMenu onDelete={() => setConfirmDelete({ kind: 'loan', item: l })} />
                     </div>
                   </motion.div>
                 ))}
@@ -808,9 +790,15 @@ export function LibraryWorkspace() {
             </>
           )}
         </TabsContent>
+
+        {/* ============ TAB: KUNJUNGAN & GRAFIK ============ */}
+        <TabsContent value="stats">
+          <StatsPanel />
+        </TabsContent>
       </Tabs>
 
       <ScanDialog open={scanOpen} onOpenChange={setScanOpen} />
+      <KioskLock mode="masuk" open={kioskLock} onOpenChange={setKioskLock} />
       <LabelDialog books={labelBooks} onClose={() => setLabelBooks(null)} />
 
       {/* Add/Edit book dialog */}
@@ -873,6 +861,18 @@ export function LibraryWorkspace() {
             </p>
           </div>
           <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {editing && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setFormOpen(false)
+                  setConfirmDelete({ kind: 'book', item: editing })
+                }}
+                className="h-10 gap-1.5 rounded-xl text-rose-600 hover:bg-rose-50 hover:text-rose-700 sm:mr-auto"
+              >
+                <Trash2 className="h-4 w-4" /> Hapus Buku
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setFormOpen(false)} className="h-10 rounded-xl">
               Batal
             </Button>
@@ -909,65 +909,7 @@ export function LibraryWorkspace() {
           </DialogHeader>
 
           <div className="space-y-4">
-            <Field label="Cari Siswa Peminjam">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <Input
-                  value={studentSearch}
-                  onChange={(e) => setStudentSearch(e.target.value)}
-                  placeholder="Ketik nama siswa atau NIS…"
-                  className="h-10 rounded-xl border-border bg-background pl-10"
-                />
-              </div>
-            </Field>
-
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <Label className="text-xs font-medium text-slate-600">Pilih Siswa *</Label>
-                <HandwrittenText className="text-sm text-indigo-400 -rotate-1">pilih salah satu ya~</HandwrittenText>
-              </div>
-              <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-border/70 bg-background p-1.5">
-                {studentsQ.isLoading ? (
-                  <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Memuat daftar siswa…
-                  </p>
-                ) : students.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-muted-foreground">
-                    Tidak ada siswa yang cocok dengan pencarian.
-                  </p>
-                ) : (
-                  students.map((s) => {
-                    const active = String(s.id) === studentId
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setStudentId(String(s.id))}
-                        className={cn(
-                          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors',
-                          active ? 'bg-indigo-50' : 'hover:bg-muted/70'
-                        )}
-                      >
-                        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white', avatarColor(s.name))}>
-                          {getInitials(s.name)}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-slate-800">{s.name}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {s.nis} · Kelas {s.classroom?.name ?? '-'}
-                          </span>
-                        </span>
-                        {active ? (
-                          <CheckCircle2 className="h-5 w-5 shrink-0 text-indigo-600" />
-                        ) : (
-                          <Circle className="h-5 w-5 shrink-0 text-slate-300" />
-                        )}
-                      </button>
-                    )
-                  })
-                )}
-              </div>
-            </div>
+            <BorrowerPicker value={borrower} onChange={setBorrower} />
 
             <Field label="Durasi Peminjaman">
               <Select value={borrowDays} onValueChange={setBorrowDays}>
@@ -987,7 +929,7 @@ export function LibraryWorkspace() {
             </Button>
             <Button
               onClick={handleBorrow}
-              disabled={borrowing || !studentId}
+              disabled={borrowing || !borrower}
               className="h-10 gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700"
             >
               {borrowing && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -1010,6 +952,24 @@ export function LibraryWorkspace() {
 }
 
 /* ---------------- small local components ---------------- */
+
+/** Aksi yang jarang dipakai disembunyikan di sini agar tidak salah pencet */
+function LoanMenu({ onDelete }: { onDelete: () => void }) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-muted hover:text-slate-700" aria-label="Aksi lainnya">
+          <MoreVertical className="h-4 w-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="rounded-xl">
+        <DropdownMenuItem onSelect={onDelete} variant="destructive">
+          <Trash2 className="h-4 w-4" /> Hapus data
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 function confirmDeleteDesc(confirm: { kind: 'book' | 'loan'; item: Book | Loan } | null): string {
   if (!confirm) return ''

@@ -31,6 +31,10 @@ export async function migrateClassSubjects() {
     // peminjaman lewat scan QR: nomor eksemplar, dan satu eksemplar hanya bisa dipinjam sekali
     'ALTER TABLE "BookLoan" ADD COLUMN "copyNo" INTEGER',
     `CREATE UNIQUE INDEX IF NOT EXISTS "BookLoan_eksemplar_dipinjam" ON "BookLoan" ("bookId", "copyNo") WHERE "status" = 'dipinjam' AND "copyNo" IS NOT NULL`,
+    // peminjam umum + buku kunjungan
+    'ALTER TABLE "BookLoan" ADD COLUMN "borrowerName" TEXT',
+    'CREATE TABLE IF NOT EXISTS "LibraryVisit" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "date" TEXT NOT NULL, "time" TEXT NOT NULL, "kind" TEXT NOT NULL, "name" TEXT NOT NULL, "detail" TEXT, "count" INTEGER NOT NULL DEFAULT 1, "purpose" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    'CREATE INDEX IF NOT EXISTS "LibraryVisit_date_idx" ON "LibraryVisit" ("date")',
   ]
   for (const sql of ddl) {
     try {
@@ -84,6 +88,30 @@ export async function migrateOptionalNip() {
         'UPDATE "Teacher" SET "nip" = "nip_lama"',
         'ALTER TABLE "Teacher" DROP COLUMN "nip_lama"',
         'CREATE UNIQUE INDEX "Teacher_nip_key" ON "Teacher" ("nip")',
+      ]) await tx.$executeRawUnsafe(sql)
+    },
+    { maxWait: 10_000, timeout: 60_000 }
+  )
+}
+
+/**
+ * BookLoan.studentId menjadi opsional (peminjam umum). SQLite tidak bisa mengubah kolom ber-foreign-key,
+ * jadi tabel disalin ulang. Aman karena tidak ada tabel lain yang merujuk ke BookLoan.
+ */
+export async function migratePublicBorrower() {
+  const cols = await db.$queryRawUnsafe<{ name: string; notnull: number | bigint | boolean }[]>(`PRAGMA table_info("BookLoan")`)
+  if (!Number(cols.find((c) => c.name === 'studentId')?.notnull)) return
+
+  const columns = '"id", "bookId", "studentId", "borrowDate", "dueDate", "returnDate", "status", "createdAt", "copyNo", "borrowerName"'
+  await db.$transaction(
+    async (tx) => {
+      for (const sql of [
+        `CREATE TABLE "BookLoan_baru" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "bookId" INTEGER NOT NULL, "studentId" INTEGER, "borrowDate" TEXT NOT NULL, "dueDate" TEXT NOT NULL, "returnDate" TEXT, "status" TEXT NOT NULL DEFAULT 'dipinjam', "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "copyNo" INTEGER, "borrowerName" TEXT, CONSTRAINT "BookLoan_bookId_fkey" FOREIGN KEY ("bookId") REFERENCES "Book" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, CONSTRAINT "BookLoan_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student" ("id") ON DELETE RESTRICT ON UPDATE CASCADE)`,
+        `INSERT INTO "BookLoan_baru" (${columns}) SELECT ${columns} FROM "BookLoan"`,
+        `DROP TABLE "BookLoan"`,
+        `ALTER TABLE "BookLoan_baru" RENAME TO "BookLoan"`,
+        `CREATE INDEX "BookLoan_status_idx" ON "BookLoan" ("status")`,
+        `CREATE UNIQUE INDEX "BookLoan_eksemplar_dipinjam" ON "BookLoan" ("bookId", "copyNo") WHERE "status" = 'dipinjam' AND "copyNo" IS NOT NULL`,
       ]) await tx.$executeRawUnsafe(sql)
     },
     { maxWait: 10_000, timeout: 60_000 }

@@ -68,9 +68,9 @@ export const ENTITIES = {
   loans: {
     label: 'Peminjaman Buku',
     module: 'library',
-    rule: 'Peminjaman dengan kode buku, NIS, dan tanggal pinjam yang sama diperbarui.',
+    rule: 'Peminjaman dengan kode buku, peminjam, dan tanggal pinjam yang sama diperbarui. Peminjam umum: kosongkan NIS, isi Nama.',
     columns: [
-      c('code', 'Kode Buku', 'BK-001', req), c('nis', 'NIS', '2020001', req), c('name', 'Nama (info)'),
+      c('code', 'Kode Buku', 'BK-001', req), c('nis', 'NIS', '2020001'), c('name', 'Nama'),
       c('borrowDate', 'Tanggal Pinjam', '2026-07-15', { ...date, ...req }),
       c('dueDate', 'Jatuh Tempo', '2026-07-29', { ...date, ...req }), c('returnDate', 'Tanggal Kembali', '', date),
     ],

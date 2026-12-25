@@ -15,6 +15,8 @@ export interface LabelBook {
   id: number
   code: string
   title: string
+  author: string
+  category: string
   copies: number
 }
 
@@ -47,7 +49,7 @@ function LabelForm({ books }: { books: LabelBook[] }) {
     .flatMap((b) => {
       const first = single ? Math.max(1, Number(from) || 1) : 1
       const last = single ? Math.min(b.copies, Number(to) || b.copies) : b.copies
-      return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => ({ code: b.code, title: b.title, copyNo: first + i }))
+      return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => ({ code: b.code, title: b.title, author: b.author, category: b.category, copyNo: first + i }))
     })
 
   async function download() {

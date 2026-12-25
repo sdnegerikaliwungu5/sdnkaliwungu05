@@ -213,11 +213,11 @@ export const HANDLERS: Record<EntityKey, Entity> = {
   loans: {
     async rows(ctx) {
       const list = await db.bookLoan.findMany({
-        where: { student: studentScope(ctx) },
+        where: ctx.classIds ? { student: studentScope(ctx) } : {},
         include: { book: true, student: true },
         orderBy: { borrowDate: 'asc' },
       })
-      return list.map((l) => ({ ...l, code: l.book.code, nis: l.student.nis, name: l.student.name }))
+      return list.map((l) => ({ ...l, code: l.book.code, nis: l.student?.nis ?? '', name: l.student?.name ?? l.borrowerName ?? '' }))
     },
     async plan(rows, ctx) {
       const p = planner()
@@ -228,23 +228,26 @@ export const HANDLERS: Record<EntityKey, Entity> = {
       const seen = new Set<string>()
       eachRow('loans', rows, p, (r, line) => {
         const book = byCode.get(r.code.trim())
-        const student = students.get(r.nis.trim())
+        const nis = r.nis?.trim() ?? ''
+        const student = nis ? students.get(nis) : undefined
+        const borrowerName = nis ? null : (r.name?.trim() || null) // tanpa NIS = peminjam umum
         if (!book) return p.fail(line, `Kode buku ${r.code} tidak ada`)
-        if (!student) return p.fail(line, `NIS ${r.nis} tidak ditemukan`)
+        if (nis && !student) return p.fail(line, `NIS ${nis} tidak ditemukan`)
+        if (!nis && !borrowerName) return p.fail(line, 'Isi NIS, atau Nama untuk peminjam umum')
         if (!isDate(r.borrowDate) || !isDate(r.dueDate)) return p.fail(line, 'Tanggal tidak terbaca')
-        const k = `${book.id}|${student.id}|${r.borrowDate}`
+        const k = `${book.id}|${student?.id ?? borrowerName}|${r.borrowDate}`
         if (seen.has(k)) return p.fail(line, 'Peminjaman muncul dua kali')
         seen.add(k)
         const returnDate = isDate(r.returnDate) ? r.returnDate : null
         const data = { dueDate: r.dueDate, returnDate, status: returnDate ? 'kembali' : 'dipinjam' }
-        const old = book.loans.find((l) => l.studentId === student.id && l.borrowDate === r.borrowDate)
+        const old = book.loans.find((l) => (student ? l.studentId === student.id : l.studentId === null && l.borrowerName === borrowerName) && l.borrowDate === r.borrowDate)
         const delta = (data.status === 'dipinjam' ? 1 : 0) - (old?.status === 'dipinjam' ? 1 : 0)
         if (delta > 0 && out.get(book.id)! + delta > book.copies) return p.fail(line, `Stok ${book.title} tidak cukup`)
         out.set(book.id, out.get(book.id)! + delta)
         // pinjaman yang dibuka lagi lewat impor dilepas dari nomor eksemplarnya (bisa jadi sudah dipakai)
         const reopened = old?.status !== 'dipinjam' && data.status === 'dipinjam'
         if (old) p.update(() => db.bookLoan.update({ where: { id: old.id }, data: { ...data, ...(reopened && { copyNo: null }) } }))
-        else p.add(() => db.bookLoan.create({ data: { bookId: book.id, studentId: student.id, borrowDate: r.borrowDate, ...data } }))
+        else p.add(() => db.bookLoan.create({ data: { bookId: book.id, studentId: student?.id ?? null, borrowerName, borrowDate: r.borrowDate, ...data } }))
       })
       return p.plan
     },
