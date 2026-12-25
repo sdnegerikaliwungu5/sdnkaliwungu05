@@ -23,7 +23,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { DoodleUnderline, DoodleStar, FloatingDoodle, HandwrittenText } from '@/components/ui/doodles'
+import { DoodleUnderline, DoodleStar, FloatingDoodle } from '@/components/ui/doodles'
+import { HeroDoodle } from '@/components/school-home/hero-doodle'
 import { BackToTop } from '@/components/homepage/back-to-top'
 import { useAuthUI } from '@/lib/auth-store'
 
@@ -217,15 +218,13 @@ export function SchoolHomepage() {
           </FloatingDoodle>
 
           <div
-            className={`relative mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:px-8 ${
-              ppdbOpen ? 'lg:grid-cols-[1.4fr_1fr] lg:gap-16' : ''
-            }`}
+            className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:px-8"
           >
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease: 'easeOut' }}
-              className={ppdbOpen ? 'text-center lg:text-left' : 'mx-auto max-w-3xl text-center'}
+              className="text-center lg:text-left"
             >
               {place && (
                 <p className="mb-6 inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-100 px-4 py-1.5 text-sm font-medium text-brand-700 shadow-sm">
@@ -243,13 +242,13 @@ export function SchoolHomepage() {
                   <div className="mx-auto h-12 w-3/5 animate-pulse rounded-xl bg-slate-200" />
                 </div>
               )}
-              <div className={`mt-2 flex justify-center ${ppdbOpen ? 'lg:justify-start' : ''}`}>
+              <div className="mt-2 flex justify-center lg:justify-start">
                 <DoodleUnderline color="#617CD1" width="240px" />
               </div>
-              <p className={`mx-auto mt-6 max-w-xl text-balance text-lg leading-relaxed text-slate-600 lg:text-xl ${ppdbOpen ? 'lg:mx-0' : ''}`}>
+              <p className="mx-auto mt-6 max-w-xl text-balance text-lg leading-relaxed text-slate-600 lg:mx-0 lg:text-xl">
                 Kabar terbaru sekolah, jumlah murid dan guru, serta pendaftaran murid baru dapat dilihat di halaman ini.
               </p>
-              <div className={`mt-10 flex flex-col gap-3 sm:flex-row sm:justify-center ${ppdbOpen ? 'lg:justify-start' : ''}`}>
+              <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
                 {ppdbOpen && (
                   <Button asChild size="lg" className={PRIMARY_BUTTON}>
                     <a href="#ppdb">Isi formulir pendaftaran</a>
@@ -261,32 +260,13 @@ export function SchoolHomepage() {
               </div>
             </motion.div>
 
-            {ppdbOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7, ease: 'easeOut', delay: 0.2 }}
-                className="relative mx-auto w-full max-w-sm overflow-hidden rounded-3xl border border-border/70 bg-white text-center shadow-2xl shadow-brand-600/15"
-              >
-                <div className="h-1.5 bg-gradient-to-r from-brand-700 via-brand-500 to-brand-400" aria-hidden="true" />
-                <div className="px-6 py-10">
-                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-700 shadow-sm">
-                    <GraduationCap className="h-7 w-7" aria-hidden="true" />
-                  </span>
-                  <p className="mt-5 text-4xl font-extrabold tracking-tight text-slate-900">
-                    PPDB <span className="text-brand-600">dibuka</span>
-                  </p>
-                  {data.school.ppdbYear && (
-                    <p className="mt-3 inline-block rounded-full bg-emerald-100 px-4 py-1 text-sm font-semibold text-emerald-700">
-                      T.A. {data.school.ppdbYear}
-                    </p>
-                  )}
-                  <HandwrittenText className="mt-4 block -rotate-2 text-xl font-bold text-warm-deep">
-                    yuk, daftar!
-                  </HandwrittenText>
-                </div>
-              </motion.div>
-            )}
+            <motion.div
+              initial={{ opacity: 0, y: 30 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: 'easeOut', delay: 0.2 }}
+            >
+              <HeroDoodle ppdbOpen={!!ppdbOpen} ppdbYear={data?.school.ppdbYear} />
+            </motion.div>
           </div>
         </section>
 
