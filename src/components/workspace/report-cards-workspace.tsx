@@ -1357,7 +1357,7 @@ function DecisionDialog({
 
   const save = useMutation({
     mutationFn: () =>
-      apiPost('/report-cards/decision', {
+      apiPost<{ updated: number }>('/report-cards/decision', {
         classId,
         academicYear: data.academicYear,
         date,

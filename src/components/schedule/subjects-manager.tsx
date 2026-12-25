@@ -85,13 +85,13 @@ export function SubjectsManager({ info, year, onSubjectsChanged }: {
     const trimmed = name.trim()
     if (!trimmed) return toast.error('Tulis nama mata pelajarannya dulu')
     void run(
-      () => apiPost('/subjects', scope === 'class' ? { name: trimmed, category, classId } : { name: trimmed, category }),
+      () => apiPost('/subjects', scope === 'class' ? { name: trimmed, category, classId, year } : { name: trimmed, category, year }),
       scope === 'class' ? `Mapel "${trimmed}" diaktifkan di kelas` : `Mapel "${trimmed}" ditambahkan`
     )
   }
 
   const activate = (s: SubjectItem) =>
-    void run(() => apiPost('/subjects', { name: s.name, classId }), `Mapel "${s.name}" diaktifkan di kelas`)
+    void run(() => apiPost('/subjects', { name: s.name, classId, year }), `Mapel "${s.name}" diaktifkan di kelas`)
 
   const removeFromClass = (s: SubjectItem) =>
     void run(() => apiDelete(`/subjects/${s.id}${qs({ classId })}`), `Mapel "${s.name}" dikeluarkan dari kelas`)
