@@ -65,7 +65,7 @@ export function NumberFormatButton() {
           <DialogHeader className="text-left">
             <DialogTitle className="text-base">Format Nomor Surat</DialogTitle>
             <DialogDescription>
-              Ketik bagian tetap di kiri dan kanan kotak merah. Kotak merah adalah nomor urut dan tidak bisa dihapus.
+              Ketik teks di kiri dan kanan kotak merah. Kotak merah adalah nomor urut yang tidak bisa dihapus — tarik (drag &amp; drop) untuk memindahkannya di antara teks nomor.
             </DialogDescription>
           </DialogHeader>
           {form && (
