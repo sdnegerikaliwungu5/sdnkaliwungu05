@@ -202,6 +202,8 @@ export const HANDLERS: Record<EntityKey, Entity> = {
           category: opt(r.category) ?? 'Lainnya',
           isbn: opt(r.isbn),
           copies: Math.max(1, int(r.copies) ?? 1),
+          // berkas lama tanpa kolom ini tidak menghapus deskripsi yang sudah ada
+          ...(r.description?.trim() && { description: r.description.trim().slice(0, 1000) }),
         }
         if (existing.has(code)) p.update(() => db.book.update({ where: { code }, data }))
         else p.add(() => db.book.create({ data: { code, ...data } }))

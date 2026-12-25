@@ -29,6 +29,7 @@ export async function GET(req: Request) {
         author: b.author,
         category: b.category,
         isbn: b.isbn,
+        description: b.description,
         copies: b.copies,
         available,
         activeLoans: active.length,
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
         author,
         category: asString(b.category) ?? 'Lainnya',
         isbn: asString(b.isbn) ?? null,
+        description: asString(b.description)?.slice(0, 1000) ?? null,
         copies: Math.max(1, asInt(b.copies) ?? 1),
       },
     })

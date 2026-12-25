@@ -406,6 +406,7 @@ model Book {
   author    String
   category  String // Fiksi | Non-Fiksi | Pelajaran | Referensi | Ensiklopedia | Majalah
   isbn      String?
+  description String?
   copies    Int        @default(1)
   createdAt DateTime   @default(now())
   loans     BookLoan[]

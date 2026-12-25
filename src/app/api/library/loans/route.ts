@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       if (book.loans.some((l) => l.status === 'dipinjam' && l.copyNo === copyNo)) return bad('Eksemplar ini masih dipinjam')
     }
 
-    const days = Math.min(60, Math.max(1, asInt(b.days) ?? 14))
+    const days = asInt(b.days) === 7 ? 7 : 14
     const borrow = asString(b.borrowDate) ?? todayWib()
     const loan = await db.bookLoan.create({
       data: {
