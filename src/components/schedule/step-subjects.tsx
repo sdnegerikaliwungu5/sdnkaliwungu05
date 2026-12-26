@@ -20,6 +20,7 @@ export function StepSubjects({ data, reload }: { data: Payload; reload: () => Pr
   const [busy, setBusy] = useState(false)
   const [order, setOrder] = useState<number[] | null>(null)
   const [removing, setRemoving] = useState<(SubjectInfo & { tps: number; grades: number }) | null>(null)
+  const [unchecking, setUnchecking] = useState<{ subject: SubjectInfo; levels: number[]; removed: number[]; tps: number; grades: number } | null>(null)
   // di luar mode edit daftar terkunci, agar tidak ada yang berubah/terhapus karena salah sentuh
   const [editing, setEditing] = useState(false)
   const sensors = useSensors(
@@ -51,6 +52,21 @@ export function StepSubjects({ data, reload }: { data: Payload; reload: () => Pr
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal memeriksa nilai mata pelajaran')
     }
+  }
+
+  /** lepas centang kelas: minta konfirmasi ketik bila kelas itu sudah punya TP/nilai */
+  async function changeLevels(subject: SubjectInfo, levels: number[]) {
+    if (!levels.length) return askRemove(subject)
+    const removed = subject.levels.filter((n) => !levels.includes(n))
+    if (removed.length) {
+      try {
+        const used = await apiGet<{ tps: number; grades: number }>(`/jadwal/mapel?id=${subject.id}&levels=${removed.join(',')}`)
+        if (used.tps + used.grades > 0) return setUnchecking({ subject, levels, removed, ...used })
+      } catch (e) {
+        return void toast.error(e instanceof Error ? e.message : 'Gagal memeriksa nilai mata pelajaran')
+      }
+    }
+    await run(() => apiPatch('/jadwal/mapel', { id: subject.id, levels }))
   }
 
   const hasData = !!removing && removing.tps + removing.grades > 0
@@ -105,7 +121,7 @@ export function StepSubjects({ data, reload }: { data: Payload; reload: () => Pr
             {list.map((s) => (
               <Row key={s.id} subject={s} color={subjectColor(s.id, data.subjects.map((x) => x.id)).borderColor} busy={busy} editing={editing}
                 onRename={(value) => void run(() => apiPatch('/jadwal/mapel', { id: s.id, name: value }))}
-                onLevels={(value) => (value.length ? void run(() => apiPatch('/jadwal/mapel', { id: s.id, levels: value })) : void askRemove(s))}
+                onLevels={(value) => void changeLevels(s, value)}
                 onRemove={() => void askRemove(s)} />
             ))}
           </ul>
@@ -117,7 +133,7 @@ export function StepSubjects({ data, reload }: { data: Payload; reload: () => Pr
         onOpenChange={(v) => !v && setRemoving(null)}
         title={`Hapus mata pelajaran ${removing?.name ?? ''}?`}
         desc={hasData
-          ? `Perhatian: mata pelajaran ini sudah punya ${removing.tps} tujuan pembelajaran dan ${removing.grades} isian nilai. Setelah dihapus, ia hilang dari modul Nilai dan rapor di semua kelas. Datanya disimpan dan muncul lagi bila mapel dengan nama yang sama ditambahkan kembali.`
+          ? `Perhatian: ${removing.tps} tujuan pembelajaran dan ${removing.grades} isian nilai di modul Nilai (semua kelas, semester 1 dan 2) akan dihapus permanen. Riwayat nilai di Buku Induk dan Arsip Buku Daftar Nilai tidak berubah.`
           : 'Belum ada nilai maupun tujuan pembelajaran. Mapel akan hilang dari jadwal dan modul Nilai.'}
         typeToConfirm={hasData ? 'HAPUS' : undefined}
         loading={busy}
@@ -126,6 +142,22 @@ export function StepSubjects({ data, reload }: { data: Payload; reload: () => Pr
           if (!target) return
           await run(() => apiDelete(`/jadwal/mapel?id=${target.id}`))
           setRemoving(null)
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!unchecking}
+        onOpenChange={(v) => !v && setUnchecking(null)}
+        title={`Lepas ${unchecking?.subject.name ?? ''} dari kelas ${unchecking?.removed.join(', ') ?? ''}?`}
+        desc={`Perhatian: ${unchecking?.tps ?? 0} tujuan pembelajaran dan ${unchecking?.grades ?? 0} isian nilai di modul Nilai untuk kelas tersebut (semester 1 dan 2) akan dihapus permanen. Riwayat nilai di Buku Induk dan Arsip Buku Daftar Nilai tidak berubah.`}
+        confirmLabel="Ya, lepas dan hapus"
+        typeToConfirm="HAPUS"
+        loading={busy}
+        onConfirm={async () => {
+          const target = unchecking
+          if (!target) return
+          await run(() => apiPatch('/jadwal/mapel', { id: target.subject.id, levels: target.levels, deleteData: true }))
+          setUnchecking(null)
         }}
       />
     </Card>

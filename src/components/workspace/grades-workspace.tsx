@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import {
-  AlertTriangle,
+  Archive,
   BookOpenCheck,
   ChevronDown,
   Download,
@@ -16,13 +16,9 @@ import {
   Pencil,
   Plus,
   Save,
-  Star,
   Table2,
-  TrendingUp,
   Trash2,
   Upload,
-  Users,
-  X,
   Zap,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,7 +26,6 @@ import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { finalGrade, tpAverage, fmtScore, type RaporWeights, DEFAULT_WEIGHTS } from '@/lib/grade-math'
 import { PageHeader } from '@/components/shared/page-header'
 import { QuickInputView } from '@/components/grades/input-quick'
-import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { Button } from '@/components/ui/button'
@@ -62,6 +57,9 @@ import { cn } from '@/lib/utils'
 import { drain } from '@/lib/sync'
 import { useAuthUI } from '@/lib/auth-store'
 import { ArsipNilaiView } from '@/components/grades/archive-view'
+
+type Tab = 'lihat' | 'kolom' | 'semua'
+const TABS = [['lihat', 'Lihat nilai', Table2], ['kolom', 'Isi per kolom', Zap], ['semua', 'Isi semua', Pencil]] as const
 
 /* ---------------- types & api ---------------- */
 
@@ -197,33 +195,6 @@ function gradeBadgeClass(v: number | null): string {
 /* ---------------- workspace ---------------- */
 
 export function GradesWorkspace() {
-  const [view, setView] = useState<'nilai' | 'arsip'>('nilai')
-  return (
-    <div>
-      <nav aria-label="Bagian Nilai" className="no-print mb-4 flex gap-1.5 overflow-x-auto">
-        {([['nilai', 'Daftar Nilai'], ['arsip', 'Arsip Buku Daftar Nilai']] as const).map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setView(key)}
-            className={cn(
-              'shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium',
-              view === key ? 'bg-green-600 text-white' : 'border border-border bg-card text-slate-600 hover:bg-muted'
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      {/* disembunyikan, bukan dilepas, agar draf nilai yang belum disimpan tidak hilang */}
-      <div className={cn(view !== 'nilai' && 'hidden')}>
-        <DaftarNilaiView />
-      </div>
-      {view === 'arsip' && <ArsipNilaiView />}
-    </div>
-  )
-}
-
-function DaftarNilaiView() {
   const queryClient = useQueryClient()
   const { openWorkspace, user } = useAuthUI()
 
@@ -244,8 +215,11 @@ function DaftarNilaiView() {
   const [tpDialog, setTpDialog] = useState<{ mode: 'add' | 'edit'; tp?: TpItem } | null>(null)
   /** dialog: hapus TP */
   const [deleteDialog, setDeleteDialog] = useState<{ kind: 'tp'; tp: TpItem; nilai: number } | null>(null)
-  /** dialog: buang perubahan saat keluar mode edit */
-  const [discardDialog, setDiscardDialog] = useState(false)
+  /** dialog: buang perubahan saat keluar mode edit; isinya tab tujuan */
+  const [discardTo, setDiscardTo] = useState<Tab | null>(null)
+  const [switching, setSwitching] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [formatOpen, setFormatOpen] = useState(false)
 
   const importInputRef = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
@@ -421,12 +395,31 @@ function DaftarNilaiView() {
     )
   }
 
-  function requestExitEdit() {
-    if (changedRows.length > 0) setDiscardDialog(true)
-    else {
-      setDraftOverrides({ key: '', values: {} })
-      setEditMode(false)
-    }
+  const tab: Tab = mode === 'input' ? 'kolom' : editMode ? 'semua' : 'lihat'
+
+  /** simpan dulu isian "per kolom" sebelum layarnya diganti; false = gagal, jangan pindah */
+  async function flushQuick() {
+    if (mode !== 'input' || !quickFlushRef.current) return true
+    setSwitching(true)
+    const ok = await quickFlushRef.current()
+    setSwitching(false)
+    return ok
+  }
+
+  function openTab(next: Tab) {
+    setDraftOverrides({ key: '', values: {} })
+    setMode(next === 'kolom' ? 'input' : 'tabel')
+    setEditMode(next === 'semua')
+  }
+
+  async function goTab(next: Tab) {
+    if (next === tab || switching) return
+    if (editMode && changedRows.length > 0) return setDiscardTo(next)
+    if (await flushQuick()) openTab(next)
+  }
+
+  async function pick(set: (value: string) => void, value: string) {
+    if (await flushQuick()) set(value)
   }
 
   function enterEditForStudent(studentId: number) {
@@ -445,49 +438,30 @@ function DaftarNilaiView() {
     }, 60)
   }
 
-  /** masuk mode tabel + langsung edit — flush dulu autosave mode input cepat */
-  async function handleEnterTableEdit() {
-    const flushQuick = quickFlushRef.current
-    if (flushQuick) {
-      const ok = await flushQuick()
-      if (!ok) return // autosave gagal — tetap di mode input agar nilai tidak hilang
-    }
-    setMode('tabel')
-    setEditMode(true)
-  }
-
   /* ---- ekspor / import excel ---- */
 
-  async function handleExport() {
-    if (!rows.length) {
-      toast.info('Tidak ada data untuk diekspor')
-      return
-    }
+  async function handleDownload(classId: string, subjectId: string, template: boolean) {
     try {
       await drain() // pastikan isian terbaru ikut
       const res = await fetch(
-        `/api/grades/export${qs({ classId: effectiveClassId, subjectId: effectiveSubjectId, semester, year: academicYear })}`
+        `/api/grades/export${qs({ classId, subjectId, semester, year: academicYear, template: template ? '1' : undefined })}`
       )
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        throw new Error((body as { error?: string })?.error || 'Gagal mengekspor nilai')
+        throw new Error((body as { error?: string })?.error || 'Gagal mengunduh file')
       }
-      const blob = await res.blob()
-      const disposition = res.headers.get('Content-Disposition') ?? ''
-      const m = disposition.match(/filename="(.+)"/)
-      const url = URL.createObjectURL(blob)
+      const url = URL.createObjectURL(await res.blob())
       const a = document.createElement('a')
       a.href = url
-      a.download = m?.[1] ?? 'nilai.xlsx'
+      a.download = res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] ?? 'nilai.xlsx'
       document.body.appendChild(a)
       a.click()
       a.remove()
       URL.revokeObjectURL(url)
-      toast.success('File Excel berhasil diunduh', {
-        description: 'File ini juga bisa diedit lalu di-import kembali.',
-      })
+      toast.success('File Excel berhasil diunduh')
+      setFormatOpen(false)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Gagal mengekspor nilai')
+      toast.error(e instanceof Error ? e.message : 'Gagal mengunduh file')
     }
   }
 
@@ -498,29 +472,30 @@ function DaftarNilaiView() {
     setImporting(true)
     try {
       const fd = new FormData()
-      fd.append('classId', effectiveClassId)
-      fd.append('subjectId', effectiveSubjectId)
-      fd.append('semester', semester)
-      fd.append('year', academicYear)
       fd.append('file', file)
+      if (!(await flushQuick())) return
       await drain()
       const res = await fetch('/api/grades/import', { method: 'POST', body: fd })
       const body = (await res.json().catch(() => ({}))) as {
         error?: string
-        matched?: number
-        cells?: number
+        results?: { label: string; students: number; cells: number }[]
         unmatched?: string[]
         unmatchedCount?: number
       }
       if (!res.ok) throw new Error(body.error || 'Gagal mengimpor nilai')
-      toast.success(`Import berhasil — ${body.matched} siswa diperbarui (${body.cells} nilai)`)
+      toast.success('Import nilai berhasil', {
+        description: body.results?.map((r) => `${r.label}: ${r.students} siswa, ${r.cells} nilai`).join(' · '),
+        duration: 10000,
+      })
       if (body.unmatchedCount) {
-        toast.warning(`${body.unmatchedCount} baris tidak dikenali`, {
-          description: `NIS tidak ada di kelas ini: ${body.unmatched?.slice(0, 5).join(', ')}${body.unmatchedCount > 5 ? '…' : ''}`,
+        toast.warning(`${body.unmatchedCount} baris dilewati karena NIS tidak ada di kelasnya`, {
+          description: body.unmatched?.slice(0, 5).join(', '),
         })
       }
       setDraftOverrides({ key: '', values: {} })
       setEditMode(false)
+      setMode('tabel')
+      queryClient.invalidateQueries({ queryKey: ['subjects'] })
       queryClient.invalidateQueries({ queryKey: ['grades'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['report-cards'] })
@@ -574,146 +549,27 @@ function DaftarNilaiView() {
 
   return (
     <div className={cn(editMode ? 'pb-48' : 'pb-24')}>
-      <PageHeader moduleKey="grades" subtitle="Isi TP dan nilai sumatif siswa per mata pelajaran">
-        <input
-          ref={importInputRef}
-          type="file"
-          accept=".xlsx,.xls"
-          className="hidden"
-          onChange={handleImportFile}
-          aria-label="Pilih file Excel untuk diimpor"
-        />
-        {/* Menu Excel — import & ekspor dalam satu tempat agar header tetap ringkas */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={controlsLocked || !rows.length || !tps.length}
-              className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              <span className="hidden sm:inline">Excel</span>
-              <ChevronDown className="h-3 w-3 opacity-60" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 rounded-xl">
-            <DropdownMenuItem
-              onClick={handleExport}
-              disabled={controlsLocked || !rows.length || !tps.length}
-              className="cursor-pointer gap-2 rounded-lg"
-            >
-              <Download className="h-4 w-4" /> Ekspor ke Excel
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => importInputRef.current?.click()}
-              disabled={controlsLocked || importing || mode === 'input' || !rows.length || !tps.length}
-              className="cursor-pointer gap-2 rounded-lg"
-              title={mode === 'input' ? 'Keluar dari mode input cepat dulu untuk mengimpor Excel' : undefined}
-            >
-              {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              Import dari Excel
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {editMode ? (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={requestExitEdit}
-              className="h-9 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-            >
-              <X className="h-4 w-4" />
-              <span className="hidden sm:inline">Batal</span>
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleSave}
-              disabled={saveDisabled}
-              className="h-9 gap-1.5 rounded-xl bg-green-600 text-white shadow-lg shadow-green-600/20 transition-all hover:-translate-y-0.5 hover:bg-green-700 hover:shadow-xl hover:shadow-green-600/30"
-            >
-              {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Simpan Nilai
-            </Button>
-          </>
-        ) : mode === 'input' ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleEnterTableEdit}
-            className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-            title="Edit semua kolom sekaligus dalam tabel"
-          >
-            <Pencil className="h-4 w-4" />
-            <span className="hidden sm:inline">Edit Tabel</span>
-          </Button>
-        ) : (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setEditMode(true)}
-              disabled={!rows.length || !tps.length}
-              className="h-9 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted"
-              title="Edit semua kolom sekaligus dalam tabel"
-            >
-              <Table2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Edit Tabel</span>
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => setMode('input')}
-              className="h-9 gap-1.5 rounded-xl bg-green-600 text-white shadow-lg shadow-green-600/20 transition-all hover:-translate-y-0.5 hover:bg-green-700 hover:shadow-xl hover:shadow-green-600/30"
-              title="Mode input fokus satu kolom — cocok saat mengajar"
-            >
-              <Zap className="h-4 w-4" />
-              Input Nilai
-            </Button>
-          </>
-        )}
-      </PageHeader>
+      <div className="relative">
+        <PageHeader moduleKey="grades" subtitle="Isi TP dan nilai sumatif siswa per mata pelajaran" />
+        <Button variant="outline" onClick={() => setArchiveOpen(true)} aria-label="Arsip Buku Daftar Nilai"
+          className="absolute right-0 top-0 h-9 gap-1.5 rounded-xl bg-card text-slate-600">
+          <Archive className="h-4 w-4" />
+          <span className="sm:hidden">Arsip</span>
+          <span className="hidden sm:inline">Arsip Buku Daftar Nilai</span>
+        </Button>
+      </div>
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".xlsx,.xls"
+        className="hidden"
+        onChange={handleImportFile}
+        aria-label="Pilih file Excel untuk diimpor"
+      />
 
-      {/* Stats — hanya mode tabel */}
-      {mode === 'tabel' && (
-        <StatRow
-          items={[
-            {
-              label: 'Jumlah Siswa',
-              value: stats.total,
-              sub: `kelas ${activeClass?.name ?? '…'} · ${activeSubject?.name ?? '…'}`,
-              icon: Users,
-              chip: 'bg-green-100 text-green-700',
-            },
-            {
-              label: 'Rata-rata Kelas',
-              value: fmtScore(stats.avg),
-              sub: 'dari nilai akhir yang terisi',
-              icon: TrendingUp,
-              chip: 'bg-sky-100 text-sky-700',
-            },
-            {
-              label: 'Nilai Belum Lengkap',
-              value: stats.incomplete,
-              sub: `siswa · ${tps.length} TP + ASTS + ASAS`,
-              icon: AlertTriangle,
-              chip: 'bg-amber-100 text-amber-700',
-            },
-            {
-              label: 'Nilai ≥ 90',
-              value: stats.excellent,
-              sub: 'siswa berprestasi',
-              icon: Star,
-              chip: 'bg-violet-100 text-violet-700',
-            },
-          ]}
-        />
-      )}
-
-      {/* Filter bar — hanya mode tabel (mode input punya pemilih kelas/mapel sendiri) */}
-      {mode === 'tabel' && (
-        <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
-        <Select value={effectiveClassId} onValueChange={setClassId} disabled={controlsLocked}>
+      {/* pemilih kelas/mapel dan tab selalu di tempat yang sama pada semua mode */}
+      <div className="mb-3 flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+        <Select value={effectiveClassId} onValueChange={(v) => void pick(setClassId, v)} disabled={controlsLocked || switching}>
           <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[150px]" aria-label="Pilih kelas">
             <SelectValue placeholder="Pilih Kelas" />
           </SelectTrigger>
@@ -725,7 +581,7 @@ function DaftarNilaiView() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={effectiveSubjectId} onValueChange={setSubjectId} disabled={controlsLocked}>
+        <Select value={effectiveSubjectId} onValueChange={(v) => void pick(setSubjectId, v)} disabled={controlsLocked || switching}>
           <SelectTrigger className="h-10 w-full rounded-xl border-border bg-background sm:w-[210px]" aria-label="Pilih mata pelajaran">
             <SelectValue placeholder="Mata Pelajaran" />
           </SelectTrigger>
@@ -737,13 +593,52 @@ function DaftarNilaiView() {
             ))}
           </SelectContent>
         </Select>
-        <div className="flex flex-1 items-center justify-end">
-          <Badge className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700">
+        <div className="flex flex-col-reverse gap-2.5 sm:flex-1 sm:flex-row sm:items-center sm:justify-end">
+          <Badge className="self-end rounded-lg bg-green-50 px-3 py-1.5 text-xs sm:self-auto font-medium text-green-700">
             Semester {semester} ({semester === '1' ? 'Ganjil' : 'Genap'}) · TA {academicYear}
           </Badge>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" disabled={controlsLocked || importing} className="h-10 w-full gap-1.5 rounded-xl bg-card text-slate-600 sm:w-auto">
+                {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+                Excel
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60 rounded-xl">
+              <DropdownMenuItem onClick={() => setFormatOpen(true)} className="cursor-pointer gap-2 rounded-lg">
+                <Table2 className="h-4 w-4" /> Unduh format import
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => importInputRef.current?.click()} className="cursor-pointer gap-2 rounded-lg">
+                <Upload className="h-4 w-4" /> Import nilai
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => void handleDownload(effectiveClassId, effectiveSubjectId, false)}
+                disabled={!rows.length || !effectiveSubjectId}
+                className="cursor-pointer gap-2 rounded-lg"
+              >
+                <Download className="h-4 w-4" /> Ekspor nilai
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-        </div>
-      )}
+      </div>
+
+      <div role="group" aria-label="Cara melihat atau mengisi nilai" className="mb-3 grid grid-cols-3 gap-1.5">
+        {TABS.map(([key, label, Icon]) => (
+          <Button key={key} type="button" variant="outline" aria-pressed={tab === key} disabled={switching}
+            onClick={() => void goTab(key)}
+            className={cn('h-10 gap-1.5 rounded-xl px-2 text-xs sm:text-sm',
+              tab === key ? 'border-green-600 bg-green-600 text-white hover:bg-green-700 hover:text-white' : 'bg-card text-slate-600')}>
+            <Icon className="h-4 w-4" /> {label}
+          </Button>
+        ))}
+      </div>
+
+      <p className="mb-3 px-1 text-xs text-muted-foreground">
+        <b className="text-slate-700">{stats.total}</b> siswa · rata-rata <b className="text-slate-700">{fmtScore(stats.avg)}</b> ·{' '}
+        <b className="text-slate-700">{stats.incomplete}</b> belum lengkap · <b className="text-slate-700">{stats.excellent}</b> nilai ≥ 90
+      </p>
 
       {/* Konten */}
       {subjectsQ.isPending || gradesQ.isPending ? (
@@ -765,24 +660,6 @@ function DaftarNilaiView() {
             )
           }
         />
-      ) : mode === 'input' ? (
-        <QuickInputView
-          key={sheetKey}
-          classes={classesQ.data ?? []}
-          subjects={subjectsQ.data ?? []}
-          rows={rows}
-          tps={tps}
-          classId={effectiveClassId}
-          subjectId={effectiveSubjectId}
-          semester={semester}
-          academicYear={academicYear}
-          queryKey={['grades', effectiveClassId, effectiveSubjectId, semester, academicYear]}
-          onClassChange={setClassId}
-          onSubjectChange={setSubjectId}
-          onExit={() => setMode('tabel')}
-          onAddTp={() => setTpDialog({ mode: 'add' })}
-          flushRef={quickFlushRef}
-        />
       ) : !tps.length ? (
         <EmptyState
           icon={ListPlus}
@@ -800,24 +677,19 @@ function DaftarNilaiView() {
           title="Belum ada siswa di kelas ini"
           desc="Pilih kelas lain atau tambahkan siswa terlebih dahulu lewat menu Data Siswa."
         />
+      ) : mode === 'input' ? (
+        <QuickInputView
+          key={sheetKey}
+          rows={rows}
+          tps={tps}
+          subjectId={effectiveSubjectId}
+          semester={semester}
+          academicYear={academicYear}
+          queryKey={['grades', effectiveClassId, effectiveSubjectId, semester, academicYear]}
+          flushRef={quickFlushRef}
+        />
       ) : (
         <>
-          {/* Panel TP — daftar baris rapi; aksi edit/hapus dalam menu ⋮ agar tidak salah pencet */}
-          <TpPanel
-            tps={tps}
-            rows={rows}
-            locked={controlsLocked}
-            onAdd={() => setTpDialog({ mode: 'add' })}
-            onEdit={(tp) => setTpDialog({ mode: 'edit', tp })}
-            onDelete={(tp) =>
-              setDeleteDialog({
-                kind: 'tp',
-                tp,
-                nilai: rows.filter((r) => r.tpScores[String(tp.id)] !== null && r.tpScores[String(tp.id)] !== undefined).length,
-              })
-            }
-          />
-
           {/* Daftar nilai */}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
             <p className="text-sm font-medium text-slate-600">
@@ -1064,6 +936,44 @@ function DaftarNilaiView() {
         </>
       )}
 
+      {/* TP di bawah nilai */}
+      {tps.length > 0 && mode === 'tabel' && (
+        <div className="mt-4">
+          <TpPanel
+            tps={tps}
+            rows={rows}
+            locked={controlsLocked}
+            onAdd={() => setTpDialog({ mode: 'add' })}
+            onEdit={(tp) => setTpDialog({ mode: 'edit', tp })}
+            onDelete={(tp) =>
+              setDeleteDialog({
+                kind: 'tp',
+                tp,
+                nilai: rows.filter((r) => r.tpScores[String(tp.id)] !== null && r.tpScores[String(tp.id)] !== undefined).length,
+              })
+            }
+          />
+        </div>
+      )}
+      {formatOpen && (
+        <FormatDialog
+          classes={classesQ.data ?? []}
+          classId={effectiveClassId}
+          subjectId={effectiveSubjectId}
+          onClose={() => setFormatOpen(false)}
+          onDownload={(c, s) => handleDownload(c, s, true)}
+        />
+      )}
+      <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
+        <DialogContent className="max-h-[92vh] content-start overflow-y-auto rounded-2xl p-4 sm:max-w-5xl">
+          <DialogHeader className="no-print text-left">
+            <DialogTitle className="text-base">Arsip Buku Daftar Nilai</DialogTitle>
+            <DialogDescription className="text-xs">Daftar nilai semester yang sudah ditutup. Hanya untuk dilihat, dicetak, atau diunduh.</DialogDescription>
+          </DialogHeader>
+          <div className="min-w-0"><ArsipNilaiView /></div>
+        </DialogContent>
+      </Dialog>
+
       {/* Sticky edit bar — mobile: di atas bottom nav; desktop: mengambang */}
       {editMode && (
         <div className="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-40 border-t border-green-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(22,163,74,0.08)] backdrop-blur lg:inset-x-4 lg:bottom-4 lg:rounded-2xl lg:border">
@@ -1082,7 +992,7 @@ function DaftarNilaiView() {
               )}
             </p>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={requestExitEdit} className="h-9 rounded-xl">
+              <Button variant="outline" size="sm" onClick={() => void goTab('lihat')} className="h-9 rounded-xl">
                 Batal
               </Button>
               <Button
@@ -1123,15 +1033,14 @@ function DaftarNilaiView() {
       />
 
       <ConfirmDialog
-        open={discardDialog}
-        onOpenChange={setDiscardDialog}
+        open={!!discardTo}
+        onOpenChange={(v) => !v && setDiscardTo(null)}
         title="Buang perubahan nilai?"
         desc={`${changedRows.length} siswa memiliki perubahan yang belum disimpan. Jika dilanjutkan, perubahan tersebut hilang.`}
         confirmLabel="Ya, buang"
         onConfirm={() => {
-          setDraftOverrides({ key: '', values: {} })
-          setEditMode(false)
-          setDiscardDialog(false)
+          if (discardTo) openTab(discardTo)
+          setDiscardTo(null)
         }}
       />
     </div>
@@ -1143,6 +1052,61 @@ function DaftarNilaiView() {
 /** Panel daftar TP — tiap TP = satu kolom sumatif di daftar nilai.
  *  Tata letak baris lurus (tanpa kart yang membungkus acak di desktop);
  *  edit & hapus tersimpan di menu ⋮ sehingga tombol hapus tidak terpicu tak sengaja. */
+/** pilih kelas & mapel yang formatnya akan diunduh */
+function FormatDialog({ classes, classId, subjectId, onClose, onDownload }: {
+  classes: ClassItem[]
+  classId: string
+  subjectId: string
+  onClose: () => void
+  onDownload: (classId: string, subjectId: string) => Promise<void>
+}) {
+  const [room, setRoom] = useState(classId)
+  const [subject, setSubject] = useState(subjectId)
+  const [busy, setBusy] = useState(false)
+  const subjectsQ = useQuery({
+    queryKey: ['subjects', room],
+    queryFn: () => apiGet<SubjectItem[]>(`/subjects${qs({ classId: room })}`),
+    enabled: !!room,
+  })
+  const list = subjectsQ.data ?? []
+  const chosen = subject === 'all' || list.some((s) => String(s.id) === subject) ? subject : String(list[0]?.id ?? '')
+  const field = 'h-10 w-full rounded-xl border border-border bg-background px-3 text-sm'
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-sm rounded-2xl">
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-base">Unduh format import</DialogTitle>
+          <DialogDescription className="text-xs">Kolom TP mengikuti TP yang sudah diisi. Isi nilainya, lalu pilih Import nilai.</DialogDescription>
+        </DialogHeader>
+        <label className="space-y-1 text-xs font-medium text-slate-600">
+          Kelas
+          <select className={field} value={room} onChange={(e) => setRoom(e.target.value)}>
+            {classes.map((c) => <option key={c.id} value={c.id}>Kelas {c.name}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-xs font-medium text-slate-600">
+          Mata pelajaran
+          <select className={field} value={chosen} onChange={(e) => setSubject(e.target.value)}>
+            {list.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.tpCount} TP</option>)}
+            {list.length > 1 && <option value="all">Semua mata pelajaran (satu lembar per mapel)</option>}
+          </select>
+        </label>
+        <Button
+          disabled={busy || !chosen}
+          className="h-10 rounded-xl bg-green-600 text-white hover:bg-green-700"
+          onClick={async () => {
+            setBusy(true)
+            await onDownload(room, chosen)
+            setBusy(false)
+          }}
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Unduh
+        </Button>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function TpPanel({
   tps,
   rows,
