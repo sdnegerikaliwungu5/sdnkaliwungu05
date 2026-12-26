@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, User, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
-import { apiGet, apiPost } from '@/lib/api'
+import { PENDING_NOTE, useLibrarySource } from '@/components/library/source'
 import { StudentSearch } from '@/components/library/borrower-picker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,10 +35,12 @@ function VisitForm({ onDone }: { onDone: () => void }) {
   const [count, setCount] = useState('')
   const [purpose, setPurpose] = useState(PURPOSES[0])
   const [busy, setBusy] = useState(false)
+  const source = useLibrarySource()
   const classesQ = useQuery({
-    queryKey: ['classes'],
-    queryFn: () => apiGet<{ id: number; name: string; studentCount: number }[]>('/classes'),
+    queryKey: ['classes', source.key],
+    queryFn: source.classes,
     enabled: kind === 'rombongan',
+    networkMode: 'always',
   })
 
   function reset() {
@@ -50,8 +52,8 @@ function VisitForm({ onDone }: { onDone: () => void }) {
   async function save() {
     setBusy(true)
     try {
-      await apiPost('/library/visits', { kind, name, detail, count: Number(count), purpose })
-      toast.success('Selamat datang di perpustakaan!', { description: name })
+      const sent = await source.addVisit({ kind, name, detail, count: Number(count), purpose })
+      toast.success('Selamat datang di perpustakaan!', { description: sent ? name : name + PENDING_NOTE })
       for (const key of ['library-visits', 'library-stats']) queryClient.invalidateQueries({ queryKey: [key] })
       onDone()
     } catch (e) {

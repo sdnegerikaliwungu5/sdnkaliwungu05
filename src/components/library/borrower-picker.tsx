@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { apiGet, qs } from '@/lib/api'
+import { useLibrarySource, type StudentOption as Student } from '@/components/library/source'
 import { useDebounced } from '@/hooks/use-debounced'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,13 +15,6 @@ export interface Borrower {
   studentId?: number
   /** terisi untuk peminjam umum */
   borrowerName?: string
-}
-
-interface Student {
-  id: number
-  name: string
-  nis: string
-  classroom?: { name: string } | null
 }
 
 /** Pilih peminjam: Siswa (hanya yang aktif) atau Umum (ketik nama) */
@@ -91,10 +84,12 @@ export function StudentSearch({ onPick, requireQuery = false }: { onPick: (s: St
   const debounced = useDebounced(search.trim())
   // di mode pengunjung daftar nama baru muncul setelah mengetik
   const enabled = !requireQuery || debounced.length >= 2
+  const source = useLibrarySource()
   const studentsQ = useQuery({
-    queryKey: ['students-active', debounced],
-    queryFn: () => apiGet<{ data: Student[] }>(`/students${qs({ all: 1, status: 'Aktif', q: debounced })}`),
+    queryKey: ['students-active', source.key, debounced],
+    queryFn: () => source.searchStudents(debounced),
     enabled,
+    networkMode: 'always',
   })
 
   return (
@@ -104,10 +99,10 @@ export function StudentSearch({ onPick, requireQuery = false }: { onPick: (s: St
         <div className="max-h-48 overflow-y-auto rounded-xl border border-border/70 p-1">
           {studentsQ.isLoading ? (
             <p className="py-4 text-center text-sm text-muted-foreground">Memuat daftar siswa…</p>
-          ) : !studentsQ.data?.data.length ? (
+          ) : !studentsQ.data?.length ? (
             <p className="py-4 text-center text-sm text-muted-foreground">Siswa aktif tidak ditemukan.</p>
           ) : (
-            studentsQ.data.data.slice(0, 40).map((s) => (
+            studentsQ.data.slice(0, 40).map((s) => (
               <button key={s.id} type="button" onClick={() => onPick(s)} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-muted">
                 <span className="block truncate text-sm font-medium text-slate-800">{s.name}</span>
                 <span className="block text-xs text-muted-foreground">

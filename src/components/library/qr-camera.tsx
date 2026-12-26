@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
 /** Browser tanpa BarcodeDetector (iPhone, Firefox, sebagian desktop) memakai jsQR dari CDN */
-const JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'
+export const JSQR_URL = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'
 
 type JsQr = (data: Uint8ClampedArray, width: number, height: number) => { data: string } | null
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }

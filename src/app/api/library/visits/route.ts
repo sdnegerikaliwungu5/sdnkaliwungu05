@@ -1,15 +1,27 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
-import { today, nowTime } from '@/lib/library/date'
+import { ok, bad, handleDbError } from '@/lib/api-helpers'
+import { today } from '@/lib/library/date'
+import { createVisit } from '@/lib/library/ops'
 
-/** GET → 30 kunjungan terakhir + jumlah pengunjung hari ini */
-export async function GET() {
+/**
+ * GET → 30 kunjungan terakhir yang belum diarsipkan, jumlah pengunjung hari ini,
+ * dan daftar arsip. GET ?year=2025/2026 → seluruh kunjungan arsip tahun itu.
+ */
+export async function GET(req: Request) {
   try {
-    const [data, sum] = await Promise.all([
-      db.libraryVisit.findMany({ orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 30 }),
+    const year = new URL(req.url).searchParams.get('year')
+    const order = [{ date: 'desc' as const }, { time: 'desc' as const }, { id: 'desc' as const }]
+    if (year) return ok({ data: await db.libraryVisit.findMany({ where: { archivedYear: year }, orderBy: order }) })
+
+    const [data, sum, groups] = await Promise.all([
+      db.libraryVisit.findMany({ where: { archivedYear: null }, orderBy: order, take: 30 }),
       db.libraryVisit.aggregate({ where: { date: today() }, _sum: { count: true } }),
+      db.libraryVisit.groupBy({ by: ['archivedYear'], where: { archivedYear: { not: null } }, _sum: { count: true }, _count: { _all: true } }),
     ])
-    return ok({ data, today: sum._sum.count ?? 0 })
+    const archives = groups
+      .map((g) => ({ year: g.archivedYear!, visits: g._count._all, people: g._sum.count ?? 0 }))
+      .sort((a, b) => b.year.localeCompare(a.year))
+    return ok({ data, today: sum._sum.count ?? 0, archives })
   } catch (e) {
     return handleDbError(e)
   }
@@ -18,25 +30,9 @@ export async function GET() {
 /** POST { kind: 'individu'|'rombongan', name, detail?, count?, purpose? } */
 export async function POST(req: Request) {
   try {
-    const b = await req.json()
-    const kind = b.kind === 'rombongan' ? 'rombongan' : 'individu'
-    const name = asString(b.name)?.slice(0, 80)
-    if (!name) return bad(kind === 'rombongan' ? 'Kelas wajib dipilih' : 'Nama wajib diisi')
-    const count = kind === 'rombongan' ? asInt(b.count) : 1
-    if (!count || count < 1 || count > 500) return bad('Jumlah pengunjung tidak valid')
-
-    const visit = await db.libraryVisit.create({
-      data: {
-        kind,
-        name,
-        count,
-        detail: asString(b.detail)?.slice(0, 80) ?? null,
-        purpose: asString(b.purpose)?.slice(0, 80) ?? null,
-        date: today(),
-        time: nowTime(),
-      },
-    })
-    return ok(visit, 201)
+    const result = await createVisit(await req.json())
+    if ('error' in result) return bad(result.error, result.status)
+    return ok(result.visit, 201)
   } catch (e) {
     return handleDbError(e)
   }
