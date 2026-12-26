@@ -25,7 +25,13 @@ import { AdvanceYearSection } from '@/components/settings/advance-year-card'
 import { KopSuratSection, type SchoolSettings } from '@/components/settings/kop-surat'
 import { MobileNavSection } from '@/components/settings/mobile-nav-picker'
 import { ContactsEditor } from '@/components/settings/contacts-editor'
-import { defaultDescription, parseContacts, type SchoolContact } from '@/lib/school-profile'
+import {
+  defaultDescription,
+  mergeContacts,
+  parseContacts,
+  splitContacts,
+  type SchoolContact,
+} from '@/lib/school-profile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -44,12 +50,12 @@ type ProfileForm = {
   district: string
   city: string
   province: string
-  phone: string
-  email: string
   principal: string
   principalNip: string
   description: string
   contacts: SchoolContact[]
+  vision: string
+  mission: string
 }
 type YearForm = Pick<SchoolSettings, 'academicYear' | 'semester'>
 
@@ -61,12 +67,12 @@ function toProfileForm(s: SchoolSettings): ProfileForm {
     district: s.district ?? '',
     city: s.city ?? '',
     province: s.province ?? '',
-    phone: s.phone ?? '',
-    email: s.email ?? '',
     principal: s.principal ?? '',
     principalNip: s.principalNip ?? '',
     description: s.description ?? '',
-    contacts: parseContacts(s.contacts),
+    contacts: mergeContacts(s.phone, s.email, parseContacts(s.contacts)),
+    vision: s.vision ?? '',
+    mission: s.mission ?? '',
   }
 }
 
@@ -150,7 +156,10 @@ export function SettingsWorkspace() {
     }
     setSavingProfile(true)
     try {
-      const updated = await apiPatch<SchoolSettings>('/settings', profileForm)
+      const updated = await apiPatch<SchoolSettings>('/settings', {
+        ...profileForm,
+        ...splitContacts(profileForm.contacts),
+      })
       setProfileForm(toProfileForm(updated))
       toast.success('Profil sekolah tersimpan', { description: profileForm.name })
       queryClient.invalidateQueries({ queryKey: ['school'] })
@@ -273,14 +282,6 @@ export function SettingsWorkspace() {
                   className="h-10 rounded-xl"
                 />
               </Field>
-              <Field label="No. Telepon">
-                <Input
-                  value={profileForm.phone}
-                  onChange={(e) => setProfileForm((f) => (f ? { ...f, phone: e.target.value } : f))}
-                  placeholder="cth. 022-1234567"
-                  className="h-10 rounded-xl"
-                />
-              </Field>
               <Field label="Alamat" className="sm:col-span-2">
                 <Textarea
                   value={profileForm.address}
@@ -313,16 +314,7 @@ export function SettingsWorkspace() {
                   className="h-10 rounded-xl"
                 />
               </Field>
-              <Field label="Email Sekolah">
-                <Input
-                  type="email"
-                  value={profileForm.email}
-                  onChange={(e) => setProfileForm((f) => (f ? { ...f, email: e.target.value } : f))}
-                  placeholder="cth. info@sdn3bandung.sch.id"
-                  className="h-10 rounded-xl"
-                />
-              </Field>
-              <Field label="Kontak Lain (tampil di beranda)" className="sm:col-span-2">
+              <Field label="Kontak Sekolah (tampil di beranda)" className="sm:col-span-2">
                 <ContactsEditor
                   value={profileForm.contacts}
                   onChange={(contacts) => setProfileForm((f) => (f ? { ...f, contacts } : f))}
@@ -337,6 +329,25 @@ export function SettingsWorkspace() {
                   className="min-h-[88px] rounded-xl"
                 />
                 <p className="text-xs text-muted-foreground">Kosongkan untuk memakai kalimat otomatis seperti contoh di atas.</p>
+              </Field>
+              <Field label="Visi" className="sm:col-span-2">
+                <Textarea
+                  value={profileForm.vision}
+                  onChange={(e) => setProfileForm((f) => (f ? { ...f, vision: e.target.value } : f))}
+                  placeholder="Visi sekolah"
+                  maxLength={2000}
+                  className="min-h-[72px] rounded-xl"
+                />
+              </Field>
+              <Field label="Misi" className="sm:col-span-2">
+                <Textarea
+                  value={profileForm.mission}
+                  onChange={(e) => setProfileForm((f) => (f ? { ...f, mission: e.target.value } : f))}
+                  placeholder={'Tulis satu misi per baris\ncth. Membiasakan murid gemar membaca'}
+                  maxLength={2000}
+                  className="min-h-[120px] rounded-xl"
+                />
+                <p className="text-xs text-muted-foreground">Satu baris = satu poin misi di beranda.</p>
               </Field>
               <Field label="Kepala Sekolah" className="sm:col-span-2">
                 <div className="flex gap-2">

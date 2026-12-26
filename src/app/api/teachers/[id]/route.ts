@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
-import { ok, bad, notFound, handleDbError, parseId, asString, asInt } from '@/lib/api-helpers'
+import { ok, bad, notFound, handleDbError, parseId, asString, asInt, requireUser } from '@/lib/api-helpers'
+import { parseClassIds, setHomeroom } from '@/lib/homeroom'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -23,7 +24,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
     }
     if (b.joinYear !== undefined) data.joinYear = asInt(b.joinYear)
 
+    const classIds = parseClassIds(b.homeroomClassIds)
+    if (classIds && (await requireUser(req))?.role === 'guru') {
+      return bad('Hanya admin/operator yang dapat mengatur wali kelas', 403)
+    }
+
     const teacher = await db.teacher.update({ where: { id }, data })
+    if (classIds) await setHomeroom(id, classIds)
     return ok(teacher)
   } catch (e) {
     return handleDbError(e)

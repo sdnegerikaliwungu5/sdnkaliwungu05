@@ -38,6 +38,8 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "Book" ADD COLUMN "description" TEXT',
     'ALTER TABLE "School" ADD COLUMN "description" TEXT',
     'ALTER TABLE "School" ADD COLUMN "contacts" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "vision" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "mission" TEXT',
   ]
   for (const sql of ddl) {
     try {

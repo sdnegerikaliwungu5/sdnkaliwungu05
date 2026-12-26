@@ -1,6 +1,8 @@
 /** Deskripsi beranda & kontak tambahan sekolah — diisi di Pengaturan, tampil di beranda. */
 
 export const CONTACT_TYPES = [
+  { value: 'telepon', label: 'Telepon', placeholder: 'cth. 0280-123456' },
+  { value: 'email', label: 'Email', placeholder: 'sekolah@contoh.sch.id' },
   { value: 'whatsapp', label: 'WhatsApp', placeholder: '08xxxxxxxxxx' },
   { value: 'instagram', label: 'Instagram', placeholder: '@namaakun atau tautan' },
   { value: 'youtube', label: 'YouTube', placeholder: '@namakanal atau tautan' },
@@ -19,7 +21,7 @@ export interface SchoolContact {
   value: string
 }
 
-export const MAX_CONTACTS = 10
+export const MAX_CONTACTS = 12
 
 /** Terima array atau string JSON; buang baris kosong/tidak sah. */
 export function parseContacts(raw: unknown): SchoolContact[] {
@@ -58,6 +60,8 @@ const PROFILE_BASE: Partial<Record<ContactType, string>> = {
 /** Tautan yang aman (hanya http/https); null = tampilkan sebagai teks biasa. */
 export function contactHref(c: SchoolContact): string | null {
   const v = c.value.trim()
+  if (c.type === 'email') return /^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(v) ? `mailto:${v}` : null
+  if (c.type === 'telepon') return /^\+?[\d\s().-]{5,}$/.test(v) ? `tel:${v.replace(/[^\d+]/g, '')}` : null
   if (/^https?:\/\/\S+$/i.test(v)) return v
   if (/\s/.test(v)) {
     if (c.type !== 'whatsapp') return null
@@ -91,4 +95,31 @@ export function defaultDescription(s: SchoolPlace): string {
     s.province?.trim(),
   ].filter(Boolean).join(', ')
   return `${name}${place ? ` berada di ${place}.` : '.'} Tempat anak-anak belajar, bermain, dan tumbuh bersama dalam suasana yang hangat.`
+}
+
+/** Telepon & email utama (dipakai kop surat) digabung jadi satu daftar di Pengaturan. */
+export function mergeContacts(phone: string | null, email: string | null, extra: SchoolContact[]): SchoolContact[] {
+  return [
+    ...(phone ? [{ type: 'telepon' as const, label: '', value: phone }] : []),
+    ...(email ? [{ type: 'email' as const, label: '', value: email }] : []),
+    ...extra,
+  ]
+}
+
+/** Kebalikan mergeContacts: telepon & email pertama jadi data utama, sisanya kontak tambahan. */
+export function splitContacts(list: SchoolContact[]) {
+  const rest = list.filter((c) => c.value.trim())
+  const take = (type: ContactType) => {
+    const i = rest.findIndex((c) => c.type === type)
+    return i < 0 ? '' : rest.splice(i, 1)[0].value.trim()
+  }
+  return { phone: take('telepon'), email: take('email'), contacts: rest }
+}
+
+/** Teks misi per baris → daftar poin, nomor/tanda di depan dibuang. */
+export function missionPoints(text: string | null | undefined): string[] {
+  return (text ?? '')
+    .split('\n')
+    .map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim())
+    .filter(Boolean)
 }

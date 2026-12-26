@@ -46,6 +46,9 @@ export async function PATCH(req: Request) {
     }
 
     if (typeof b.description === 'string') data.description = b.description.trim().slice(0, 500) || null
+    for (const k of ['vision', 'mission'] as const) {
+      if (typeof b[k] === 'string') data[k] = b[k].trim().slice(0, 2000) || null
+    }
     if (Array.isArray(b.contacts)) {
       const contacts = parseContacts(b.contacts)
       data.contacts = contacts.length ? JSON.stringify(contacts) : null

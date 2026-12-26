@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CONTACT_TYPES, MAX_CONTACTS, type ContactType, type SchoolContact } from '@/lib/school-profile'
 
-/** Daftar kontak tambahan sekolah: bebas tambah/hapus. */
+/** Daftar kontak sekolah: bebas tambah/hapus. */
 export function ContactsEditor({
   value,
   onChange,

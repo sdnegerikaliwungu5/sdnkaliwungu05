@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+import { useAuthUI } from '@/lib/auth-store'
 import { useDebounced } from '@/hooks/use-debounced'
 import { avatarColor, formatDateID, getInitials } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
@@ -69,6 +70,7 @@ interface Teacher {
   phone: string | null
   email: string | null
   joinYear: number | null
+  classrooms: { id: number; name: string }[]
 }
 
 interface TeachersResponse {
@@ -92,6 +94,7 @@ const EMPTY_FORM = {
   email: '',
   joinYear: '',
   address: '',
+  classIds: [] as number[],
 }
 
 type TeacherForm = typeof EMPTY_FORM
@@ -105,6 +108,13 @@ const rowVariants = {
 
 export function TeachersWorkspace() {
   const queryClient = useQueryClient()
+  // wali kelas hanya diatur admin/operator (menentukan tanda tangan rapor)
+  const canSetHomeroom = useAuthUI((s) => s.user?.role !== 'guru')
+  const classesQ = useQuery({
+    queryKey: ['classes'],
+    queryFn: () => apiGet<{ id: number; name: string; homeroomTeacher: { id: number; name: string } | null }[]>('/classes'),
+  })
+  const classes = [...(classesQ.data ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }))
 
   // filters
   const [q, setQ] = useState('')
@@ -157,6 +167,7 @@ export function TeachersWorkspace() {
       email: t.email ?? '',
       joinYear: t.joinYear ? String(t.joinYear) : '',
       address: t.address ?? '',
+      classIds: (t.classrooms ?? []).map((c) => c.id),
     })
     setFormOpen(true)
   }
@@ -181,6 +192,10 @@ export function TeachersWorkspace() {
         email: form.email,
         joinYear: form.joinYear ? Number(form.joinYear) : null,
         address: form.address,
+        // hanya dikirim bila diubah
+        ...(canSetHomeroom && String([...form.classIds].sort()) !== String((editing?.classrooms ?? []).map((c) => c.id).sort())
+          ? { homeroomClassIds: form.classIds }
+          : {}),
       }
       if (editing) {
         await apiPatch(`/teachers/${editing.id}`, payload)
@@ -192,6 +207,7 @@ export function TeachersWorkspace() {
       setFormOpen(false)
       queryClient.invalidateQueries({ queryKey: ['teachers'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      for (const key of ['classes', 'report-cards', 'teachers-all']) queryClient.invalidateQueries({ queryKey: [key] })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
     } finally {
@@ -311,6 +327,7 @@ export function TeachersWorkspace() {
                   <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Guru</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">JK</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Jabatan</th>
+                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Wali Kelas</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Mapel</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
                   <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">No Telp</th>
@@ -346,6 +363,9 @@ export function TeachersWorkspace() {
                     </td>
                     <td className="px-3 py-3">
                       <p className="max-w-[150px] truncate text-slate-700">{t.position ?? '-'}</p>
+                    </td>
+                    <td className="px-3 py-3">
+                      <p className="font-semibold text-teal-700">{t.classrooms?.map((c) => c.name).join(', ') || '-'}</p>
                     </td>
                     <td className="px-3 py-3">
                       <p className="max-w-[150px] truncate text-slate-700">{t.subject ?? '-'}</p>
@@ -402,6 +422,7 @@ export function TeachersWorkspace() {
                     <p className="truncate font-semibold text-slate-800">{t.name}</p>
                     <p className="font-mono text-xs text-muted-foreground">
                       {t.nip || '-'} · {t.position ?? '-'}
+                      {t.classrooms?.length ? ` · Wali ${t.classrooms.map((c) => c.name).join(', ')}` : ''}
                     </p>
                   </div>
                   <span className={cn('inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold', t.status === 'Aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
@@ -477,6 +498,41 @@ export function TeachersWorkspace() {
                 </SelectContent>
               </Select>
             </Field>
+            {canSetHomeroom && (
+              <Field label="Wali Kelas (tanda tangan di rapor)" className="sm:col-span-2">
+                {classes.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Belum ada rombel. Tambahkan di Buku Induk → Rombel.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {classes.map((c) => {
+                      const on = form.classIds.includes(c.id)
+                      const other = c.homeroomTeacher && c.homeroomTeacher.id !== editing?.id ? c.homeroomTeacher.name : null
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            setForm((f) => ({ ...f, classIds: on ? f.classIds.filter((i) => i !== c.id) : [...f.classIds, c.id] }))
+                          }
+                          className={cn(
+                            'rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors',
+                            on ? 'border-teal-600 bg-teal-600 text-white' : 'border-border bg-background text-slate-700 hover:bg-teal-50'
+                          )}
+                        >
+                          Kelas {c.name}
+                          {other && (
+                            <span className={cn('block text-[10px] font-normal', on ? 'text-white/85' : 'text-muted-foreground')}>
+                              {on ? `menggantikan ${other}` : other}
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </Field>
+            )}
             <Field label="Jabatan">
               <Input value={form.position} onChange={(e) => setForm((f) => ({ ...f, position: e.target.value }))} placeholder="cth. Guru Kelas 6A" className="h-10 rounded-xl" />
             </Field>
@@ -554,6 +610,7 @@ export function TeachersWorkspace() {
                 </div>
                 <div className="grid grid-cols-2 gap-3 rounded-xl border border-teal-200 bg-teal-50/60 p-3.5">
                   <InfoTile icon={Briefcase} label="Jabatan" value={detail.position ?? '-'} />
+                  <InfoTile icon={GraduationCap} label="Wali Kelas" value={detail.classrooms?.map((c) => c.name).join(', ') || '-'} />
                   <InfoTile icon={BookOpen} label="Mata Pelajaran" value={detail.subject ?? '-'} />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
