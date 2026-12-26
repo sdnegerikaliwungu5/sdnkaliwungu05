@@ -38,6 +38,8 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "Book" ADD COLUMN "description" TEXT',
     'ALTER TABLE "School" ADD COLUMN "description" TEXT',
     'ALTER TABLE "School" ADD COLUMN "contacts" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "vision" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "mission" TEXT',
     // sampul buku
     'ALTER TABLE "Book" ADD COLUMN "coverVersion" INTEGER NOT NULL DEFAULT 0',
     'CREATE TABLE IF NOT EXISTS "BookCover" ("bookId" INTEGER NOT NULL PRIMARY KEY, "data" TEXT NOT NULL, CONSTRAINT "BookCover_bookId_fkey" FOREIGN KEY ("bookId") REFERENCES "Book" ("id") ON DELETE CASCADE ON UPDATE CASCADE)',

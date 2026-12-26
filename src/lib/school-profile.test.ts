@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { contactHref, defaultDescription, parseContacts, type ContactType } from './school-profile'
+import {
+  contactHref,
+  defaultDescription,
+  mergeContacts,
+  missionPoints,
+  parseContacts,
+  splitContacts,
+  type ContactType,
+} from './school-profile'
 
 const href = (type: ContactType, value: string) => contactHref({ type, label: '', value })
 
@@ -30,4 +38,16 @@ describe('kontak sekolah', () => {
       'SDN Contoh berada di Kecamatan A, Kab. B.'
     )
   })
+})
+
+test('telepon & email utama bolak-balik tanpa hilang', () => {
+  const ig = { type: 'instagram' as const, label: '', value: '@a' }
+  const tel2 = { type: 'telepon' as const, label: '', value: '222' }
+  const merged = mergeContacts('111', 'a@b.id', [tel2, ig])
+  expect(splitContacts(merged)).toEqual({ phone: '111', email: 'a@b.id', contacts: [tel2, ig] })
+  expect(splitContacts([ig])).toEqual({ phone: '', email: '', contacts: [ig] })
+})
+
+test('misi dipecah per baris', () => {
+  expect(missionPoints('1. Satu\n\n- Dua\n2045 Tiga')).toEqual(['Satu', 'Dua', '2045 Tiga'])
 })

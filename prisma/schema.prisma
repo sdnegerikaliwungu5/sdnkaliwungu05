@@ -47,6 +47,8 @@ model School {
   semester      String   @default("1")
   description   String? // deskripsi singkat di beranda
   contacts      String? // JSON kontak tambahan (Instagram, YouTube, dll.)
+  vision        String?
+  mission       String? // satu poin per baris
   ppdbOpen      Boolean  @default(true)
   ppdbAnnounce  String?
   ppdbYear      String? // TA penerimaan PPDB; null = TA berjalan + 1

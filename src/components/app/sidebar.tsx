@@ -1,8 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import Link from 'next/link'
-import { LogOut, ExternalLink, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useAuthUI } from '@/lib/auth-store'
 import { MODULE_GROUPS, getModule, accessibleModules, type ModuleMeta } from '@/lib/modules'
 import { getInitials, avatarColor } from '@/lib/format'
@@ -63,7 +62,7 @@ export function SidebarContent({
   /** hanya di desktop: tombol buka/tutup sidebar */
   onToggle?: () => void
 }) {
-  const { activeModule, user, logout, goHome } = useAuthUI()
+  const { activeModule, user, logout } = useAuthUI()
   // hanya tampilkan modul yang boleh dibuka akun ini
   const modules = accessibleModules(user?.allowedModules)
 
@@ -122,19 +121,6 @@ export function SidebarContent({
 
       {/* Bottom: links + user */}
       <div className={cn('shrink-0 border-t border-sidebar-border', collapsed ? 'p-2' : 'p-3')}>
-        <Link
-          href="/"
-          onClick={goHome}
-          title={collapsed ? 'Beranda Lahseko' : undefined}
-          aria-label="Beranda Lahseko"
-          className={cn(
-            'mb-2 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-slate-500 transition-colors hover:bg-muted/70 hover:text-slate-800',
-            collapsed && 'justify-center px-0'
-          )}
-        >
-          <ExternalLink className="h-4 w-4" />
-          {!collapsed && 'Beranda Lahseko'}
-        </Link>
         <div
           className={cn(
             'flex items-center gap-2.5 rounded-xl bg-muted/50',

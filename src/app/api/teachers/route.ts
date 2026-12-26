@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, asString, asInt, requireUser } from '@/lib/api-helpers'
+import { parseClassIds, setHomeroom } from '@/lib/homeroom'
 
 /** GET /api/teachers?q=&status= | all=1 */
 export async function GET(req: Request) {
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
       db.teacher.findMany({
         where,
         orderBy: { name: 'asc' },
+        include: { classrooms: { select: { id: true, name: true }, orderBy: { name: 'asc' } } },
         ...(all ? {} : { skip: (page - 1) * perPage, take: perPage }),
       }),
     ])
@@ -50,6 +52,11 @@ export async function POST(req: Request) {
     const gender = asString(b.gender)
     if (!name || !gender) return bad('Nama dan jenis kelamin wajib diisi')
 
+    const classIds = parseClassIds(b.homeroomClassIds)
+    if (classIds && (await requireUser(req))?.role === 'guru') {
+      return bad('Hanya admin/operator yang dapat mengatur wali kelas', 403)
+    }
+
     const teacher = await db.teacher.create({
       data: {
         name,
@@ -66,6 +73,7 @@ export async function POST(req: Request) {
         joinYear: asInt(b.joinYear),
       },
     })
+    if (classIds) await setHomeroom(teacher.id, classIds)
     return ok(teacher, 201)
   } catch (e) {
     return handleDbError(e)

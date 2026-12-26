@@ -26,6 +26,8 @@ export interface SchoolSettings {
   email: string | null
   description: string | null
   contacts: string | null
+  vision: string | null
+  mission: string | null
   principal: string | null
   principalNip: string | null
   academicYear: string

@@ -23,6 +23,8 @@ import {
   Music2,
   Globe,
   Link2,
+  Target,
+  Eye,
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -37,6 +39,8 @@ import { useAuthUI } from '@/lib/auth-store'
 import { contactHref, contactName, type ContactType, type SchoolContact } from '@/lib/school-profile'
 
 const CONTACT_ICONS: Record<ContactType, typeof Globe> = {
+  telepon: Phone,
+  email: Mail,
   whatsapp: MessageCircle,
   instagram: Instagram,
   youtube: Youtube,
@@ -53,6 +57,8 @@ interface PublicSummary {
     name: string
     description: string
     contacts: SchoolContact[]
+    vision: string | null
+    mission: string[]
     address: string | null
     district: string | null
     city: string | null
@@ -129,10 +135,11 @@ function SectionHead({ eyebrow, title, subtitle }: { eyebrow: string; title: str
   )
 }
 
-function Header({ name }: { name?: string }) {
+function Header({ name, hasVision }: { name?: string; hasVision: boolean }) {
   const { openLogin } = useAuthUI()
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const nav = hasVision ? [NAV[0], ['Visi & Misi', '#visi-misi'], ...NAV.slice(1)] : NAV
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20)
@@ -158,7 +165,7 @@ function Header({ name }: { name?: string }) {
         </a>
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Navigasi utama">
-          {NAV.map(([label, href]) => (
+          {nav.map(([label, href]) => (
             <a
               key={href}
               href={href}
@@ -186,7 +193,7 @@ function Header({ name }: { name?: string }) {
                 <SheetDescription className="sr-only">Menu navigasi beranda sekolah</SheetDescription>
               </SheetHeader>
               <nav className="flex flex-col gap-1 px-4" aria-label="Navigasi seluler">
-                {NAV.map(([label, href]) => (
+                {nav.map(([label, href]) => (
                   <a
                     key={href}
                     href={href}
@@ -205,6 +212,58 @@ function Header({ name }: { name?: string }) {
   )
 }
 
+function VisionMission({ vision, mission }: { vision: string | null; mission: string[] }) {
+  const tones = [
+    'bg-brand-100 text-brand-700',
+    'bg-amber-100 text-amber-700',
+    'bg-teal-100 text-teal-700',
+    'bg-rose-100 text-rose-700',
+  ]
+  return (
+    <section id="visi-misi" className="scroll-mt-20 bg-gradient-to-b from-white to-amber-50/50 py-20 md:py-24">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+        <SectionHead eyebrow="Arah sekolah" title="Visi & Misi" subtitle="Cita-cita kami dan cara mewujudkannya." />
+        {vision && (
+          <Reveal>
+            <figure className="relative overflow-hidden rounded-3xl bg-brand-600 px-6 py-10 text-center text-white shadow-xl shadow-brand-600/25 md:px-14 md:py-14">
+              <div className="pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full bg-white/10" aria-hidden="true" />
+              <div className="pointer-events-none absolute -bottom-20 -left-12 h-48 w-48 rounded-full bg-white/10" aria-hidden="true" />
+              <span className="relative mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15">
+                <Eye className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <figcaption className="relative text-sm font-semibold uppercase tracking-widest text-white/75">Visi</figcaption>
+              <blockquote className="relative mt-3 whitespace-pre-line text-balance break-words text-2xl font-bold leading-snug md:text-3xl">
+                {vision}
+              </blockquote>
+            </figure>
+          </Reveal>
+        )}
+        {mission.length > 0 && (
+          <>
+            <h3 className="mt-12 flex items-center justify-center gap-2 text-xl font-bold text-slate-900">
+              <Target className="h-5 w-5 text-brand-600" aria-hidden="true" /> Misi
+            </h3>
+            <ol className="mt-6 flex flex-wrap justify-center gap-4">
+              {mission.map((m, i) => (
+                <li key={i} className="w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.7rem)]">
+                  <Reveal delay={(i % 3) * 0.1} className="h-full">
+                    <div className={`${CARD} h-full p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-brand-600/10`}>
+                      <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-base font-extrabold ${tones[i % tones.length]}`}>
+                        {i + 1}
+                      </span>
+                      <p className="mt-4 break-words text-base leading-relaxed text-slate-600">{m}</p>
+                    </div>
+                  </Reveal>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 /* ---------- halaman ---------- */
 
 export function SchoolHomepage() {
@@ -213,10 +272,13 @@ export function SchoolHomepage() {
   const name = data?.school.name
   const place = [data?.school.district, data?.school.city, data?.school.province].filter(Boolean).join(', ')
   const ppdbOpen = data?.school.ppdbOpen
+  const vision = data?.school.vision
+  const mission = data?.school.mission ?? []
+  const hasVision = !!vision || mission.length > 0
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-800">
-      <Header name={name} />
+      <Header name={name} hasVision={hasVision} />
 
       <main className="flex-1">
         {/* Hero */}
@@ -320,6 +382,8 @@ export function SchoolHomepage() {
             )}
           </div>
         </section>
+
+        {hasVision && <VisionMission vision={vision ?? null} mission={mission} />}
 
         {/* Pengumuman */}
         <section id="pengumuman" className="scroll-mt-20 bg-gradient-to-b from-white via-brand-50/50 to-white py-20 md:py-24">
