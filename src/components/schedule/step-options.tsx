@@ -35,13 +35,26 @@ export function StepOptions({ data, config, change }: StepProps) {
   const days = schoolDays(config)
   const lessons = buildLessons(config, data.classes, data.classSubjects)
   const teachers = data.teachers.filter((t) => lessons.some((l) => l.teacherId === t.id))
-  const subjects = [...data.subjects, ...(config.koku ? [{ id: KOKU, name: 'Kokurikuler', levels: [] }] : [])]
+  const subjects = [...data.subjects, ...(config.koku && !config.kokuDay ? [{ id: KOKU, name: 'Kokurikuler', levels: [] }] : [])]
   const [teacher, setTeacher] = useState(0)
   const rule = config.teacherRules[teacher]
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">Semua di bawah ini boleh dilewati. Buka hanya yang diperlukan.</p>
+
+      <Section title="Kokurikuler disatukan di hari tertentu" hint="Seluruh jam kokurikuler ditaruh di satu hari, mis. Sabtu." active={config.koku && !!config.kokuDay}>
+        {config.koku ? (
+          <div className="flex flex-wrap gap-1.5">
+            <Chip on={!config.kokuDay} onClick={() => change((c) => void (c.kokuDay = 0))}>Disebar</Chip>
+            {days.map((d) => (
+              <Chip key={d} on={config.kokuDay === d} onClick={() => change((c) => void (c.kokuDay = d))}>{DAY_NAMES[d]}</Chip>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Aktifkan dulu Kokurikuler di langkah 2 (Waktu &amp; JP).</p>
+        )}
+      </Section>
 
       <Section title="Kegiatan pembiasaan" hint="Upacara, senam, literasi, dll. sebelum JP pertama." active={config.habits.length > 0}>
         {config.habits.map((h, i) => (

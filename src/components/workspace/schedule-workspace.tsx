@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, FileDown, FileSpreadsheet, Loader2, Wand2 } from 'lucide-react'
+import { Archive as ArchiveIcon, ArrowLeft, ArrowRight, FileDown, FileSpreadsheet, Loader2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { PageHeader } from '@/components/shared/page-header'
+import { ArchiveDialog } from '@/components/schedule/archive-dialog'
 import { Board } from '@/components/schedule/board'
 import { exportExcel, exportPdf } from '@/components/schedule/export'
 import { nameMaps, type Payload } from '@/components/schedule/shared'
@@ -15,6 +16,7 @@ import { StepSubjects } from '@/components/schedule/step-subjects'
 import { StepTeachers } from '@/components/schedule/step-teachers'
 import { StepTime } from '@/components/schedule/step-time'
 import { apiGet, apiPut } from '@/lib/api'
+import { applyArchive, type Archive } from '@/lib/jadwal/archive'
 import { buildLessons, signature, type Config, type Doc, type Placed } from '@/lib/jadwal/model'
 import type { SolveInput, SolveResult } from '@/lib/jadwal/solve'
 import { cn } from '@/lib/utils'
@@ -46,6 +48,7 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
   const [error, setError] = useState('')
   const [building, setBuilding] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const [messages, setMessages] = useState<{ kind: 'problem' | 'note'; list: string[] } | null>(null)
   const worker = useRef<Worker | null>(null)
   const state = useRef({ doc, rev: data.rev, dirty: false, saving: false, timer: 0 })
@@ -144,6 +147,14 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
       {building ? 'Menyusun…' : label}
     </Button>
   )
+  function applySaved(archive: Archive) {
+    const { doc: next, missing } = applyArchive(archive, data)
+    update((d) => Object.assign(d, next))
+    setArchiveOpen(false)
+    go(next.placed.length ? 4 : 0)
+    if (missing.length) setMessages({ kind: 'note', list: missing.map((m) => `${m} tidak ada di data sekarang, jadi dilewati.`) })
+    toast.success('Arsip dipakai')
+  }
   const onMove = (next: Placed[]) => update((d) => void (d.placed = next))
   const props = { data, config, change }
 
@@ -151,9 +162,12 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
     <div className="space-y-4">
       <PageHeader moduleKey="schedule" subtitle={`Tahun ajaran ${data.year} · Semester ${data.semester}`}>
         <span role="status" className={cn('text-xs', status === 'error' ? 'text-rose-700' : 'text-muted-foreground')}>
-          {status === 'saved' ? 'Tersimpan otomatis' : status === 'saving' ? 'Menyimpan…' : error}
+          {status === 'saved' ? '' : status === 'saving' ? 'Menyimpan…' : error}
         </span>
         {status === 'error' && <Button size="sm" variant="outline" className="rounded-xl" onClick={() => void flush()}>Coba simpan lagi</Button>}
+        <Button variant="outline" className="h-10 rounded-xl" onClick={() => setArchiveOpen(true)}>
+          <ArchiveIcon className="size-4" /> Arsip Jadwal Pelajaran
+        </Button>
       </PageHeader>
 
       <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Langkah penyusunan jadwal">
@@ -169,7 +183,7 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
 
       {messages && (
         <div role="alert" className={cn('rounded-2xl border p-4 text-sm', messages.kind === 'problem' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900')}>
-          <b>{messages.kind === 'problem' ? 'Jadwal belum bisa dibuat' : 'Jadwal jadi, dengan catatan'}</b>
+          <b>{messages.kind === 'problem' ? 'Jadwal belum bisa dibuat' : 'Catatan'}</b>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {messages.list.slice(0, 8).map((m) => <li key={m}>{m}</li>)}
             {messages.list.length > 8 && <li>dan {messages.list.length - 8} catatan lain</li>}
@@ -212,6 +226,7 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
         </div>
       )}
 
+      <ArchiveDialog open={archiveOpen} onOpenChange={setArchiveOpen} data={data} doc={doc} onUse={applySaved} />
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Buat ulang jadwal?" desc="Susunan sekarang, termasuk yang sudah digeser manual, akan diganti." confirmLabel="Buat ulang" onConfirm={build} />
     </div>
   )

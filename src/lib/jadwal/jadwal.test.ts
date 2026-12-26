@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { KOKU, buildLessons, dayGrid, defaultConfig, subjectColor, toTime, type Config, type Klass, type Lesson, type Placed } from './model'
+import { applyArchive, archiveSchema, makeArchive } from './archive'
+import { KOKU, buildLessons, dayGrid, defaultConfig, signature, subjectColor, toTime, type Config, type Klass, type Lesson, type Placed } from './model'
 import { moveBlock, problemAt } from './move'
 import { solve, type SolveInput, type SolveResult } from './solve'
 
@@ -67,6 +68,38 @@ describe('penyusun jadwal', () => {
     const placed = check(s, solve(input(s)))
     expect(placed.filter((p) => p.subjectId === 5).every((p) => p.day === 3)).toBe(true)
     expect(placed.filter((p) => p.subjectId === 6 && p.day === 6).every((p) => p.jp + p.n <= 4)).toBe(true)
+  })
+
+  test('kokurikuler disatukan di hari yang dipilih', () => {
+    for (const [days, kokuDay] of [[6, 6], [5, 3]] as const) {
+      const s = school({ days, koku: true, kokuDay }, [1, 2, 3])
+      const koku = check(s, solve(input(s))).filter((p) => p.subjectId === KOKU)
+      expect(koku.every((p) => p.day === kokuDay)).toBe(true)
+    }
+  })
+
+  test('arsip bisa dipakai lagi walau id berbeda', () => {
+    const s = school()
+    const subjects = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, name: `M${id}` }))
+    const teachers = [1, 2, 3, 4, 5, 6, 10, 11].map((id) => ({ id, name: `G${id}` }))
+    const classSubjects = Object.fromEntries(s.classes.map((c) => [c.id, [1, 2, 3, 4, 5, 6, 7]]))
+    const data = { classes: s.classes, subjects, teachers, classSubjects }
+    const placed = check(s, solve(input(s)))
+    const sig = signature(s.config, s.lessons)
+    const archive = archiveSchema.parse(makeArchive('uji', '2026/2027', '1', data, { config: s.config, placed, sig }))
+    const moved = {
+      classes: s.classes.map((c) => ({ ...c, id: c.id + 100, homeroomId: c.homeroomId! + 100 })),
+      subjects: subjects.map((x) => ({ ...x, id: x.id + 100 })),
+      teachers: teachers.map((x) => ({ ...x, id: x.id + 100 })),
+      classSubjects: Object.fromEntries(s.classes.map((c) => [c.id + 100, [101, 102, 103, 104, 105, 106, 107]])),
+    }
+    const next = applyArchive(archive, moved)
+    expect(next.missing).toEqual([])
+    expect(next.doc.placed.length).toBe(placed.length)
+    expect(next.doc.sig).toBe(signature(next.doc.config, buildLessons(next.doc.config, moved.classes, moved.classSubjects)))
+    const without = applyArchive(archive, { ...moved, subjects: moved.subjects.slice(1) })
+    expect(without.missing).toContain('Mapel M1')
+    expect(without.doc.sig).toBe('')
   })
 
   test('menjelaskan bila beban guru tidak mungkin', () => {
