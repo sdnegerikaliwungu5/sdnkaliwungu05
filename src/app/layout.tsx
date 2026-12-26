@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Caveat } from "next/font/google";
 import "./globals.css";
+import { db } from "@/lib/db";
 import { Toaster } from "@/components/ui/sonner";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -14,29 +15,24 @@ const caveat = Caveat({
   weight: ["400", "500", "600", "700"],
 });
 
-export const metadata: Metadata = {
-  title: "SD Negeri Kaliwungu 05 Kedungreja — Cilacap",
-  description:
-    "Situs resmi SD Negeri Kaliwungu 05 Kedungreja, Kabupaten Cilacap: informasi sekolah, pengumuman terbaru, dan pendaftaran murid baru (PPDB) online.",
-  keywords: [
-    "SD Negeri Kaliwungu 05",
-    "SDN Kaliwungu 05 Kedungreja",
-    "SD Kedungreja",
-    "PPDB SD Cilacap",
-    "pendaftaran murid baru",
-    "sekolah dasar Cilacap",
-  ],
-  authors: [{ name: "SD Negeri Kaliwungu 05 Kedungreja" }],
+// Judul & deskripsi mengikuti Pengaturan, supaya aplikasi bisa dipakai sekolah mana pun
+export const revalidate = 300;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const school = await db.school
+    .findUnique({ where: { id: "school" }, select: { name: true, district: true, city: true, province: true } })
+    .catch(() => null);
+  const name = school?.name ?? "Beranda Sekolah";
+  const title = school?.city ? `${name} — ${school.city}` : name;
+  const description = `Situs resmi ${name}: informasi sekolah, pengumuman terbaru, dan pendaftaran murid baru (PPDB) online.`;
   // Ikon situs memakai file convention: src/app/icon.png & apple-icon.png
-  openGraph: {
-    title: "SD Negeri Kaliwungu 05 Kedungreja — Cilacap",
-    description:
-      "Informasi sekolah, pengumuman, dan pendaftaran murid baru (PPDB) online SD Negeri Kaliwungu 05 Kedungreja.",
-    type: "website",
-    locale: "id_ID",
-    siteName: "SD Negeri Kaliwungu 05 Kedungreja",
-  },
-};
+  return {
+    title,
+    description,
+    authors: [{ name }],
+    openGraph: { title, description, type: "website", locale: "id_ID", siteName: name },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
