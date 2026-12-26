@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { remainingBlocks, validate, type Source } from '@/lib/jadwal/engine'
 import { toTime, type Period } from '@/lib/jadwal/time'
+import { swapInDay } from '@/lib/jadwal/tidy'
 import { DAY_NAMES, type Placed } from '@/lib/jadwal/types'
 import { viewOptions, lessonText, lessonsFor, type ViewType } from './view'
 import { inputClass, type StepProps } from './shared'
@@ -51,7 +52,15 @@ export function BoardStep({ doc, info, ctx, change, editable }: StepProps & { ed
     if (from.id === target.id) return
     if (from.locked || target.locked) return toast.error('Blok ini dikunci')
     if (from.n !== target.n) {
-      return toast.error(`Hanya blok yang sama panjang bisa ditukar (${from.n} JP dan ${target.n} JP)`)
+      // beda panjang: hanya dalam hari yang sama, urutannya ditukar lalu dirapatkan
+      if (from.day !== target.day) return toast.error(`Beda hari hanya bisa ditukar bila sama panjang (${from.n} JP dan ${target.n} JP)`)
+      const periods = ctx.days.get(Number(id))?.get(from.day)?.periods ?? []
+      const today = mine.map((x) => x.p).filter((p) => p.day === from.day)
+      const next = swapInDay(periods, today, from.id, target.id)
+      if (!next) return toast.error('Tidak bisa ditukar: ada pelajaran yang akan terpotong istirahat')
+      if (next.some((p) => p.locked && today.find((o) => o.id === p.id)!.start !== p.start)) return toast.error('Ada blok terkunci yang akan bergeser')
+      change((d) => void (d.placed = d.placed.map((p) => next.find((x) => x.id === p.id) ?? p)))
+      return setPicked(null)
     }
     const a = { day: from.day, start: from.start, end: from.end }
     const b = { day: target.day, start: target.start, end: target.end }
@@ -80,7 +89,7 @@ export function BoardStep({ doc, info, ctx, change, editable }: StepProps & { ed
           e.stopPropagation()
           if (!editable) return
           // sudah ada blok terpilih → ketuk blok lain untuk menukar
-          if (canMove && selected && !active && selected.n === p.n) return swap(p, picked)
+          if (canMove && selected && !active) return swap(p, picked)
           setPicked(active ? null : { id: p.id })
         }}
         style={{ minHeight: height * 58 }}
@@ -167,10 +176,16 @@ export function BoardStep({ doc, info, ctx, change, editable }: StepProps & { ed
           {report.general.slice(0, 5).map((x) => <div key={x}>• {x}</div>)}
         </div>
       )}
+      {report.notes.length > 0 && (
+        <details className="text-sm text-amber-700">
+          <summary className="cursor-pointer">{report.notes.length} catatan pemerataan jam (tidak wajib diperbaiki)</summary>
+          {report.notes.map((x) => <div key={x}>• {x}</div>)}
+        </details>
+      )}
       {report.ok && <p className="text-sm text-emerald-700">Jadwal memenuhi semua aturan wajib.</p>}
 
       {editable && type === 'class' && (
-        <p className="text-xs text-muted-foreground">Ubah jadwal: geser blok, atau ketuk blok lalu ketuk tujuannya. Kotak kosong = pindah, blok lain yang sama panjang = tukar tempat.</p>
+        <p className="text-xs text-muted-foreground">Ubah jadwal: geser blok, atau ketuk blok lalu ketuk tujuannya. Kotak kosong = pindah, blok lain = tukar tempat.</p>
       )}
       {selected && (
         <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 text-sm shadow-sm">
