@@ -336,15 +336,6 @@ export function UserAccountsSection() {
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
-                    <button
-                      onClick={() => setDeleteUser(u)}
-                      disabled={isSelf}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
-                      title={isSelf ? 'Akun sendiri tidak dapat dihapus' : 'Hapus akun'}
-                      aria-label={`Hapus akun ${u.name}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
                   </div>
                 </li>
               )
@@ -582,7 +573,21 @@ export function UserAccountsSection() {
             </div>
           )}
 
-          <div className="mt-2 flex justify-end gap-2">
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+            {/* hapus sengaja disembunyikan di sini agar tidak kepencet dari daftar */}
+            {dialog?.mode === 'edit' && dialog.user && dialog.user.id !== me?.id && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteUser(dialog.user!)
+                  setDialog(null)
+                }}
+                disabled={saving}
+                className="mr-auto flex items-center gap-1.5 text-xs text-slate-400 underline-offset-2 hover:text-rose-600 hover:underline"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Hapus akun ini
+              </button>
+            )}
             <Button variant="outline" onClick={() => setDialog(null)} disabled={saving} className="h-10 rounded-xl">
               Batal
             </Button>
@@ -604,6 +609,7 @@ export function UserAccountsSection() {
         title={`Hapus akun ${deleteUser?.name ?? ''}?`}
         desc={`${deleteUser?.email ?? ''} tidak akan bisa masuk lagi. Riwayat data sekolah tidak terpengaruh.`}
         loading={deleting}
+        typeToConfirm="HAPUS"
         onConfirm={handleDelete}
       />
     </motion.section>
