@@ -549,7 +549,15 @@ export function GradesWorkspace() {
 
   return (
     <div className={cn(editMode ? 'pb-48' : 'pb-24')}>
-      <PageHeader moduleKey="grades" subtitle="Isi TP dan nilai sumatif siswa per mata pelajaran" />
+      <div className="relative">
+        <PageHeader moduleKey="grades" subtitle="Isi TP dan nilai sumatif siswa per mata pelajaran" />
+        <Button variant="outline" onClick={() => setArchiveOpen(true)} aria-label="Arsip Buku Daftar Nilai"
+          className="absolute right-0 top-0 h-9 gap-1.5 rounded-xl bg-card text-slate-600">
+          <Archive className="h-4 w-4" />
+          <span className="sm:hidden">Arsip</span>
+          <span className="hidden sm:inline">Arsip Buku Daftar Nilai</span>
+        </Button>
+      </div>
       <input
         ref={importInputRef}
         type="file"
@@ -585,10 +593,34 @@ export function GradesWorkspace() {
             ))}
           </SelectContent>
         </Select>
-        <div className="flex flex-1 items-center justify-end">
-          <Badge className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700">
+        <div className="flex flex-col-reverse gap-2.5 sm:flex-1 sm:flex-row sm:items-center sm:justify-end">
+          <Badge className="self-end rounded-lg bg-green-50 px-3 py-1.5 text-xs sm:self-auto font-medium text-green-700">
             Semester {semester} ({semester === '1' ? 'Ganjil' : 'Genap'}) · TA {academicYear}
           </Badge>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" disabled={controlsLocked || importing} className="h-10 w-full gap-1.5 rounded-xl bg-card text-slate-600 sm:w-auto">
+                {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+                Excel
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60 rounded-xl">
+              <DropdownMenuItem onClick={() => setFormatOpen(true)} className="cursor-pointer gap-2 rounded-lg">
+                <Table2 className="h-4 w-4" /> Unduh format import
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => importInputRef.current?.click()} className="cursor-pointer gap-2 rounded-lg">
+                <Upload className="h-4 w-4" /> Import nilai
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => void handleDownload(effectiveClassId, effectiveSubjectId, false)}
+                disabled={!rows.length || !effectiveSubjectId}
+                className="cursor-pointer gap-2 rounded-lg"
+              >
+                <Download className="h-4 w-4" /> Ekspor nilai
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -904,7 +936,7 @@ export function GradesWorkspace() {
         </>
       )}
 
-      {/* TP & Excel di bawah nilai */}
+      {/* TP di bawah nilai */}
       {tps.length > 0 && mode === 'tabel' && (
         <div className="mt-4">
           <TpPanel
@@ -923,36 +955,6 @@ export function GradesWorkspace() {
           />
         </div>
       )}
-      <div className="mt-4 flex justify-end">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" disabled={controlsLocked || importing} className="h-10 gap-1.5 rounded-xl bg-card text-slate-600">
-              {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-              Excel
-              <ChevronDown className="h-3 w-3 opacity-60" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="top" className="w-60 rounded-xl">
-            <DropdownMenuItem onClick={() => setFormatOpen(true)} className="cursor-pointer gap-2 rounded-lg">
-              <Table2 className="h-4 w-4" /> Unduh format import
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => importInputRef.current?.click()} className="cursor-pointer gap-2 rounded-lg">
-              <Upload className="h-4 w-4" /> Import nilai
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => void handleDownload(effectiveClassId, effectiveSubjectId, false)}
-              disabled={!rows.length || !effectiveSubjectId}
-              className="cursor-pointer gap-2 rounded-lg"
-            >
-              <Download className="h-4 w-4" /> Ekspor nilai
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setArchiveOpen(true)} className="cursor-pointer gap-2 rounded-lg">
-              <Archive className="h-4 w-4" /> Arsip Buku Daftar Nilai
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
       {formatOpen && (
         <FormatDialog
           classes={classesQ.data ?? []}

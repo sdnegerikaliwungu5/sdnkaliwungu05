@@ -23,7 +23,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** data turunan: tunggu antrean terunggah dulu agar angkanya sudah terbaru */
-const NEEDS_UPLOAD = /^\/(report-cards|dashboard|attendance\/|grades\/|students|buku-induk)/
+const NEEDS_UPLOAD = /^\/(report-cards|dashboard|attendance\/|grades\/|students|buku-induk|jadwal\/mapel)/
 
 export async function apiGet<T>(path: string): Promise<T> {
   if (NEEDS_UPLOAD.test(path)) await drain()

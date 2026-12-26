@@ -1,7 +1,7 @@
 /** Mata pelajaran dikelola dari modul Jadwal; daftar yang sama dipakai modul Nilai. */
 import { db } from '@/lib/db'
 import { ok, bad, notFound, asString, asInt, handleDbError } from '@/lib/api-helpers'
-import { parseLevels, setTemplateLevels } from '@/lib/class-subjects'
+import { parseLevels } from '@/lib/class-subjects'
 import { canSchedule } from '../access'
 
 const DENIED = 'Anda tidak punya akses ke jadwal'
@@ -24,19 +24,48 @@ async function applyAdded(subjectId: number, added: number[]) {
   await db.classSubject.deleteMany({ where: { subjectId, classId: { in: rooms.map((r) => r.id) } } })
 }
 
-/** GET ?id — sudah dipakai menilai atau belum, untuk menentukan jenis konfirmasi hapus */
+const roomsAt = async (levels: number[]) =>
+  (await db.classroom.findMany({ where: { level: { in: levels } }, select: { id: true } })).map((r) => r.id)
+
+/**
+ * Data modul Nilai milik satu mapel: TP, nilai per TP, ASTS & ASAS. Tanpa rooms = semua kelas.
+ * Riwayat Buku Induk (GradeRecord) dan Arsip Buku Daftar Nilai (ArsipNilai) sengaja tidak pernah disentuh.
+ */
+function nilaiWhere(subjectId: number, rooms?: number[]) {
+  return {
+    tp: { subjectId, ...(rooms ? { classId: { in: rooms } } : {}) },
+    sumatif: { subjectId, ...(rooms ? { student: { classId: { in: rooms } } } : {}) },
+  }
+}
+
+async function countNilai(subjectId: number, rooms?: number[]) {
+  const where = nilaiWhere(subjectId, rooms)
+  const [tps, sumatif, scores] = await Promise.all([
+    db.learningObjective.count({ where: where.tp }),
+    db.subjectGrade.count({ where: { ...where.sumatif, OR: [{ sts: { not: null } }, { sas: { not: null } }] } }),
+    db.tpScore.count({ where: { value: { not: null }, tp: where.tp } }),
+  ])
+  return { tps, grades: sumatif + scores }
+}
+
+function deleteNilai(subjectId: number, rooms?: number[]) {
+  const where = nilaiWhere(subjectId, rooms)
+  return [
+    db.tpScore.deleteMany({ where: { tp: where.tp } }),
+    db.learningObjective.deleteMany({ where: where.tp }),
+    db.subjectGrade.deleteMany({ where: where.sumatif }),
+  ]
+}
+
+/** GET ?id[&levels=1,2] — sudah dipakai menilai atau belum, untuk menentukan jenis konfirmasi */
 export async function GET(req: Request) {
   try {
     if (!(await canSchedule(req))) return bad(DENIED, 403)
-    const subjectId = asInt(new URL(req.url).searchParams.get('id'))
+    const params = new URL(req.url).searchParams
+    const subjectId = asInt(params.get('id'))
     if (!subjectId) return notFound('Mata pelajaran')
-    const scored = { OR: [{ sts: { not: null } }, { sas: { not: null } }] }
-    const [tps, sumatif, scores] = await Promise.all([
-      db.learningObjective.count({ where: { subjectId } }),
-      db.subjectGrade.count({ where: { subjectId, ...scored } }),
-      db.tpScore.count({ where: { value: { not: null }, tp: { subjectId } } }),
-    ])
-    return ok({ tps, grades: sumatif + scores })
+    const levels = params.get('levels')
+    return ok(await countNilai(subjectId, levels ? await roomsAt(parseLevels(levels)) : undefined))
   } catch (e) {
     return handleDbError(e)
   }
@@ -79,7 +108,20 @@ export async function PATCH(req: Request) {
     const levels = cleanLevels(b.levels)
     if (levels) {
       const before = parseLevels(subject.levels)
-      await setTemplateLevels(subject.id, levels)
+      const removed = before.filter((n) => !levels.includes(n))
+      const update = () => db.subject.update({ where: { id: subject.id }, data: { levels: levels.join(',') } })
+      if (removed.length) {
+        const rooms = await roomsAt(removed)
+        const used = await countNilai(subject.id, rooms)
+        if (used.tps + used.grades > 0 && b.deleteData !== true) {
+          return bad('Kelas ini sudah punya TP atau nilai. Muat ulang lalu konfirmasi penghapusannya.', 409)
+        }
+        await db.$transaction([
+          update(),
+          db.classSubject.deleteMany({ where: { subjectId: subject.id, classId: { in: rooms } } }),
+          ...deleteNilai(subject.id, rooms),
+        ])
+      } else await update()
       await applyAdded(subject.id, levels.filter((n) => !before.includes(n)))
     }
     return ok({ success: true })
@@ -118,9 +160,7 @@ export async function DELETE(req: Request) {
     await db.$transaction([
       db.subject.update({ where: { id: subject.id }, data: { levels: '' } }),
       db.classSubject.deleteMany({ where: { subjectId: subject.id } }),
-      db.tpScore.deleteMany({ where: { tp: { subjectId: subject.id } } }),
-      db.learningObjective.deleteMany({ where: { subjectId: subject.id } }),
-      db.subjectGrade.deleteMany({ where: { subjectId: subject.id } }),
+      ...deleteNilai(subject.id),
     ])
     return ok({ success: true })
   } catch (e) {
