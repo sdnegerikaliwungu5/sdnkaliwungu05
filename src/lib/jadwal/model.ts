@@ -24,6 +24,8 @@ export const configSchema = z.object({
   start: time,
   breaks: z.array(z.object({ afterJp: num.min(1).max(12), minutes: num.min(5).max(90) })).max(4),
   koku: z.boolean(),
+  /** 0 / kosong = kokurikuler disebar; 1–6 = disatukan di hari itu */
+  kokuDay: num.min(0).max(6).optional(),
   /** JP seminggu per "idMapel:tingkat" */
   jp: z.record(z.string(), num.min(0).max(20)),
   /** guru mapel; selain ini dipegang wali kelas */
@@ -159,7 +161,7 @@ export function buildLessons(c: Config, classes: Klass[], classSubjects: Record<
 export function signature(c: Config, lessons: Lesson[]) {
   const times = [c.days, c.jpMinutes, c.start, c.breaks, c.maxEnd, c.habits.map((h) => [h.minutes, h.days]), c.teacherRules]
   const need = lessons.map((l) => `${l.classId}.${l.subjectId}.${l.jp}.${l.teacherId ?? 0}.${l.roomId}`).sort()
-  return JSON.stringify([times, need])
+  return JSON.stringify(c.koku && c.kokuDay ? [times, need, c.kokuDay] : [times, need])
 }
 
 export function teacherFree(c: Config, teacherId: number, day: number, start: number, end: number) {

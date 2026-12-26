@@ -66,22 +66,56 @@ const supplyOf = (mine: Lesson[]) =>
     [0, 0]
   )
 
+/**
+ * Bagi jatah kokurikuler ke potongan-potongan satu hari (di awal potongan), sesedikit mungkin
+ * terpotong, tanpa pertemuan 1 JP. Hasil: JP kokurikuler tiap potongan, atau null bila tidak bisa.
+ */
+export function reserveIn(pieces: number[], k: number, ones: number): number[] | null {
+  let best: number[] | null = null
+  let fewest = Infinity
+  const walk = (i: number, left: number, out: number[]) => {
+    if (i === pieces.length) {
+      const used = out.filter(Boolean).length
+      if (!left && used < fewest) {
+        fewest = used
+        best = [...out]
+      }
+      return
+    }
+    for (let n = Math.min(left, pieces[i]); n >= 0; n--) {
+      if (n === 1 && k > 1) continue
+      if (pieces[i] - n === 1 && n && !ones) continue
+      walk(i + 1, left - n, [...out, n])
+    }
+  }
+  walk(0, k, [])
+  return best
+}
+
+/** panjang tiap bagian hari yang terisi bila hari itu berisi n JP */
+const loadedPieces = (slots: Slot[], n: number) =>
+  segmentsOf(slots).flatMap((seg) => {
+    const size = Math.min(n, seg.length)
+    n -= size
+    return size ? [size] : []
+  })
+
 /** semua pembagian JP seminggu ke hari, jam pulang paling rata di urutan pertama */
-export function dayPlans(total: number, days: Slot[][], supply: [number, number] = [0, 99], ones = 0) {
+export function dayPlans(total: number, days: Slot[][], supply: [number, number] = [0, 99], ones = 0, reserved?: { i: number; n: number }) {
   const cap = Math.ceil(total / Math.max(1, days.length)) + 3
-  const options = days.map((slots) => {
+  const options = days.map((slots, i) => {
+    const hold = reserved?.i === i ? reserved.n : 0
     const lens = segmentsOf(slots).map((s) => s.length)
     return allowedLoads(lens)
-      .filter((n) => n <= cap)
-      .map((n) => {
-        let left = n
-        const pieces: number[] = []
-        for (const len of lens) {
-          const size = Math.min(left, len)
-          left -= size
-          if (size) pieces.push(size)
+      .filter((n) => n <= Math.max(cap, hold) && n >= hold)
+      .flatMap((n) => {
+        let pieces = loadedPieces(slots, n)
+        if (hold) {
+          const taken = reserveIn(pieces, hold, ones)
+          if (!taken) return []
+          pieces = pieces.map((size, j) => size - taken[j]).filter(Boolean)
         }
-        return { n, pieces, end: n ? slots[n - 1].end : (slots[0]?.start ?? 0) }
+        return [{ n, pieces, end: n ? slots[n - 1].end : (slots[0]?.start ?? 0) }]
       })
   })
   const rest = options.map((_, i) => options.slice(i).reduce((a, o) => a + Math.max(...o.map((x) => x.n)), 0))
@@ -161,11 +195,24 @@ export function solve(input: SolveInput): SolveResult {
     if (load > free) problems.push(`${name}: harus mengajar ${load} JP, padahal jam yang tersedia hanya ${free} JP seminggu.`)
   }
 
+  // kokurikuler yang disatukan ditaruh lebih dulu, mapel lain mengisi sisanya
+  const kokuAt = config.koku && config.kokuDay ? days.findIndex((d) => d.day === config.kokuDay) : -1
   const plans = classes.flatMap((c) => {
-    const mine = lessons.filter((l) => l.classId === c.id)
-    if (!mine.length) return []
-    const total = mine.reduce((a, l) => a + l.jp, 0)
-    const options = dayPlans(total, days.map((d) => d.slots), supplyOf(mine), mine.filter((l) => l.jp === 1).length)
+    const all = lessons.filter((l) => l.classId === c.id)
+    if (!all.length) return []
+    const total = all.reduce((a, l) => a + l.jp, 0)
+    const koku = kokuAt < 0 ? undefined : all.find((l) => l.subjectId === KOKU)
+    const mine = all.filter((l) => l !== koku)
+    const ones = mine.filter((l) => l.jp === 1).length
+    if (koku) {
+      const room = Math.max(...allowedLoads(segmentsOf(days[kokuAt].slots).map((s) => s.length)))
+      if (koku.jp > room) {
+        problems.push(`Kelas ${c.name}: kokurikuler ${koku.jp} JP tidak muat di hari ${DAY_NAMES[days[kokuAt].day]} (paling banyak ${room} JP). Longgarkan jam pulang atau sebar kokurikulernya.`)
+        return []
+      }
+    }
+    const reserved = koku ? { i: kokuAt, n: koku.jp } : undefined
+    const options = dayPlans(total, days.map((d) => d.slots), supplyOf(mine), ones, reserved)
     if (!options.length) {
       const max = days.reduce((a, d) => a + Math.max(...allowedLoads(segmentsOf(d.slots).map((s) => s.length))), 0)
       problems.push(
@@ -175,7 +222,7 @@ export function solve(input: SolveInput): SolveResult {
       )
       return []
     }
-    return [{ c, mine, options }]
+    return [{ c, mine, koku, ones, options }]
   })
   if (problems.length) return { problems }
   if (!plans.length) return { problems: ['Isi dulu jumlah JP mata pelajaran.'] }
@@ -195,14 +242,21 @@ export function solve(input: SolveInput): SolveResult {
     const strictDays = attempt < 80
     const slack = attempt < 40 ? 0 : attempt < 120 ? config.jpMinutes : config.jpMinutes * 3
 
-    const spotsAll = plans.map(({ options }) => {
+    const fixed: { l: Lesson; day: number; slots: Slot[] }[] = []
+    const spotsAll = plans.map(({ options, koku, ones }) => {
       const fit = options.filter((o) => o.spread <= options[0].spread + slack)
       const loads = fit[attempt ? Math.floor(rng() * fit.length) : 0].loads
       return days.flatMap(({ day, slots }, i) => {
         let left = loads[i]
+        const taken = koku && i === kokuAt ? reserveIn(loadedPieces(slots, left), koku.jp, ones) : null
         return segmentsOf(slots).flatMap((seg, part) => {
-          const take = seg.slice(0, left)
+          let take = seg.slice(0, left)
           left -= take.length
+          const held = taken?.[part] ?? 0
+          if (held) {
+            fixed.push({ l: koku!, day, slots: take.slice(0, held) })
+            take = take.slice(held)
+          }
           return take.length ? [{ day, seg: take, part }] : []
         })
       })
@@ -226,6 +280,20 @@ export function solve(input: SolveInput): SolveResult {
     const cursor = plans.map(() => ({ i: 0, at: 0 }))
     let nodes = 0
     const limit = plans.length * 200
+    const clash = fixed.some(({ l, day, slots }) => {
+      const start = slots[0].start
+      const end = slots[slots.length - 1].end
+      const keys = keysOf(l)
+      if (l.teacherId && !teacherFree(config, l.teacherId, day, start, end)) return true
+      if (busy.some((b) => b.day === day && b.start < end && start < b.end && b.keys.some((k) => keys.includes(k)))) return true
+      busy.push({ day, start, end, keys })
+      placed.push({ id: `${l.classId}-${day}-${slots[0].jp}`, classId: l.classId, subjectId: KOKU, day, jp: slots[0].jp, n: slots.length })
+      return false
+    })
+    if (clash) {
+      stuck = 'kokurikuler: cek jam hadir wali kelas di hari itu'
+      continue
+    }
 
     /** pilihan yang sah untuk jam kosong pertama milik kelas ke-c */
     const optionsFor = (c: number) => {
@@ -314,6 +382,7 @@ export function solve(input: SolveInput): SolveResult {
     if (search()) {
       const notes = new Set<string>()
       for (const p of placed) {
+        if (p.subjectId === KOKU && kokuAt >= 0) continue
         const who = `Kelas ${classes.find((c) => c.id === p.classId)?.name}: ${nameOf(p.subjectId)}`
         const wanted = config.onDays[p.subjectId]
         if (wanted?.length && !wanted.includes(p.day)) notes.add(`${who} terpaksa ditaruh di hari ${DAY_NAMES[p.day]}.`)
@@ -329,7 +398,7 @@ export function solve(input: SolveInput): SolveResult {
   const late = Object.values(config.maxEnd).some((t) => toMin(t) > 0)
   return {
     problems: [
-      `Belum ketemu susunan yang pas (tersangkut di kelas ${stuck}). Coba tekan "Buat Jadwal" lagi, pindahkan istirahat, ${late ? 'longgarkan jam pulang maksimal, ' : ''}atau periksa apakah guru mapel mengajar terlalu banyak kelas / jam hadirnya terlalu sempit.`,
+      `Belum ketemu susunan yang pas (tersangkut di kelas ${stuck}). Coba tekan "Buat Jadwal" lagi, pindahkan istirahat, ${kokuAt >= 0 ? 'sebar kembali kokurikulernya, ' : ''}${late ? 'longgarkan jam pulang maksimal, ' : ''}atau periksa apakah guru mapel mengajar terlalu banyak kelas / jam hadirnya terlalu sempit.`,
     ],
   }
 }

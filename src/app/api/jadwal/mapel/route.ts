@@ -24,6 +24,24 @@ async function applyAdded(subjectId: number, added: number[]) {
   await db.classSubject.deleteMany({ where: { subjectId, classId: { in: rooms.map((r) => r.id) } } })
 }
 
+/** GET ?id — sudah dipakai menilai atau belum, untuk menentukan jenis konfirmasi hapus */
+export async function GET(req: Request) {
+  try {
+    if (!(await canSchedule(req))) return bad(DENIED, 403)
+    const subjectId = asInt(new URL(req.url).searchParams.get('id'))
+    if (!subjectId) return notFound('Mata pelajaran')
+    const scored = { OR: [{ sts: { not: null } }, { sas: { not: null } }] }
+    const [tps, sumatif, records] = await Promise.all([
+      db.learningObjective.count({ where: { subjectId } }),
+      db.subjectGrade.count({ where: { subjectId, ...scored } }),
+      db.gradeRecord.count({ where: { subjectId, score: { not: null } } }),
+    ])
+    return ok({ tps, grades: sumatif + records })
+  } catch (e) {
+    return handleDbError(e)
+  }
+}
+
 export async function POST(req: Request) {
   try {
     if (!(await canSchedule(req))) return bad(DENIED, 403)
@@ -87,14 +105,21 @@ export async function PUT(req: Request) {
   }
 }
 
-/** DELETE ?id — keluarkan dari daftar; nilai & TP yang sudah ada tidak dihapus */
+/**
+ * DELETE ?id — hilangkan dari semua kelas. Nilai & TP tetap tersimpan di database dan
+ * muncul lagi bila mapel bernama sama ditambahkan kembali.
+ */
 export async function DELETE(req: Request) {
   try {
     if (!(await canSchedule(req))) return bad(DENIED, 403)
     const id = asInt(new URL(req.url).searchParams.get('id'))
-    if (!id || !(await setTemplateLevels(id, []))) return notFound('Mata pelajaran')
-    const kept = await db.classSubject.count({ where: { subjectId: id, active: true } })
-    return ok({ kept })
+    const subject = id ? await db.subject.findUnique({ where: { id } }) : null
+    if (!subject) return notFound('Mata pelajaran')
+    await db.$transaction([
+      db.subject.update({ where: { id: subject.id }, data: { levels: '' } }),
+      db.classSubject.deleteMany({ where: { subjectId: subject.id } }),
+    ])
+    return ok({ success: true })
   } catch (e) {
     return handleDbError(e)
   }
