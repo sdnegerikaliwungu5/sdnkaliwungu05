@@ -1,123 +1,103 @@
 import { db } from '@/lib/db'
-import { ok, bad, notFound, asString, handleDbError, requireUser, requireAdminUser } from '@/lib/api-helpers'
-import { canAccessModule } from '@/lib/modules'
-import { subjectsForClass } from '@/lib/class-subjects'
-import { parseDoc } from '@/lib/jadwal/schema'
-import type { ScheduleDoc } from '@/lib/jadwal/types'
+import { ok, bad, asString, handleDbError } from '@/lib/api-helpers'
+import { parseLevels, subjectsForClass } from '@/lib/class-subjects'
+import { configSchema, defaultConfig, docSchema, type Config, type Doc } from '@/lib/jadwal/model'
+import { canSchedule } from './access'
 
-const draftId = (year: string, semester: string) => `draft:${year}:${semester}`
+const docId = (year: string, semester: string) => `v2:${year}:${semester}`
 
-/** user dengan akses modul jadwal; mengubah jadwal hanya admin/operator */
-async function open(req: Request) {
-  const user = await requireUser(req)
-  if (!user) return null
-  let modules: string[] | null = null
+function parse<T>(raw: string | undefined, read: (v: unknown) => T | null): T | null {
   try {
-    modules = user.allowedModules ? (JSON.parse(user.allowedModules) as string[]) : null
+    return raw ? read(JSON.parse(raw)) : null
   } catch {
-    modules = []
+    return null
   }
-  if (!canAccessModule(modules, 'schedule')) return null
-  return { canEdit: !!(await requireAdminUser(req)) }
 }
 
-/** GET /api/jadwal?year&semester — draf + daftar versi; ?version=id — satu versi */
+/** JP dari modul jadwal lama, agar tidak perlu diketik ulang */
+function legacyJp(raw: string | undefined, classes: { id: number; level: number }[], subjects: { id: number; name: string }[]) {
+  const loads = parse(raw, (v) => (v as { data?: { loads?: { classId: number; subject: string; jp: number }[] } }).data?.loads ?? null)
+  const jp: Config['jp'] = {}
+  for (const load of loads ?? []) {
+    const level = classes.find((c) => c.id === load.classId)?.level
+    const subject = subjects.find((s) => s.name.trim().toLowerCase() === String(load.subject).trim().toLowerCase())
+    if (level && subject && load.jp > 0 && load.jp <= 20) jp[`${subject.id}:${level}`] = Math.round(load.jp)
+  }
+  return jp
+}
+
+/** GET /api/jadwal — semua data penyusun jadwal untuk periode berjalan */
 export async function GET(req: Request) {
   try {
-    const access = await open(req)
-    if (!access) return bad('Anda tidak punya akses ke jadwal', 403)
-    const q = new URL(req.url).searchParams
-    const version = q.get('version')
-    if (version) {
-      const row = await db.jadwal.findUnique({ where: { id: version } })
-      return row ? ok({ name: row.name, doc: JSON.parse(row.data) as ScheduleDoc }) : notFound('Versi jadwal')
-    }
+    if (!(await canSchedule(req))) return bad('Anda tidak punya akses ke jadwal', 403)
     const school = await db.school.findFirst()
-    const year = q.get('year') || school?.academicYear || ''
-    const semester = q.get('semester') || school?.semester || ''
-    const [classes, teachers, pupils, rows, periods] = await Promise.all([
+    const year = school?.academicYear || '2025/2026'
+    const semester = school?.semester || '1'
+    const [rooms, teachers, allSubjects, rows] = await Promise.all([
       db.classroom.findMany({ orderBy: [{ level: 'asc' }, { name: 'asc' }] }),
-      db.teacher.findMany({ orderBy: { name: 'asc' }, select: { id: true, nip: true, name: true } }),
-      access.canEdit ? db.student.findMany({ where: { status: 'Aktif' }, select: { nis: true, classId: true } }) : [],
-      db.jadwal.findMany({ where: { academicYear: year, semester }, orderBy: { updatedAt: 'desc' } }),
-      db.jadwal.findMany({ distinct: ['academicYear', 'semester'], select: { academicYear: true, semester: true } }),
+      db.teacher.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+      db.subject.findMany({ where: { academicYear: year }, orderBy: [{ order: 'asc' }, { id: 'asc' }] }),
+      db.jadwal.findMany({ where: { academicYear: year }, orderBy: { updatedAt: 'desc' } }),
     ])
-    const draft = rows.find((r) => r.id === draftId(year, semester))
-    const subjects = access.canEdit
-      ? await Promise.all(classes.map(async (c) => ({ classId: c.id, names: (await subjectsForClass(c.id, year)).map((s) => s.name) })))
-      : []
+    const classSubjects = Object.fromEntries(
+      await Promise.all(rooms.map(async (c) => [c.id, (await subjectsForClass(c.id, year)).map((s) => s.id)] as const))
+    )
+    const used = new Set(Object.values(classSubjects).flat())
+    const subjects = allSubjects
+      .filter((s) => used.has(s.id) || parseLevels(s.levels).length)
+      .map((s) => ({ id: s.id, name: s.name, levels: parseLevels(s.levels) }))
+    const classes = rooms.map((c) => ({ id: c.id, name: c.name, level: c.level, homeroomId: c.homeroomTeacherId }))
+
+    const own = rows.find((r) => r.id === docId(year, semester))
+    const doc = parse(own?.data, (v) => docSchema.safeParse(v).data ?? null)
+    // semester baru: warisi pengaturan semester sebelumnya (atau JP dari modul lama)
+    let config: Config | null = doc?.config ?? null
+    if (!config) {
+      const prev = rows.find((r) => r.id.startsWith('v2:'))
+      config = parse(prev?.data, (v) => configSchema.safeParse((v as Doc).config).data ?? null)
+    }
+    if (!config) {
+      const old = rows.find((r) => r.id === `draft:${year}:${semester}`) ?? rows.find((r) => r.id.startsWith('draft:'))
+      config = { ...defaultConfig(), jp: legacyJp(old?.data, classes, subjects) }
+    }
     return ok({
       year,
       semester,
-      canEdit: access.canEdit,
-      classes: classes.map((c) => ({ id: c.id, name: c.name, level: c.level, homeroomId: c.homeroomTeacherId })),
+      classes,
       teachers,
-      pupils,
       subjects,
-      periods,
-      draft: draft ? { doc: JSON.parse(draft.data) as ScheduleDoc, rev: draft.rev } : null,
-      versions: rows.filter((r) => r.id !== draft?.id).map((r) => ({ id: r.id, name: r.name, updatedAt: r.updatedAt })),
+      classSubjects,
+      config,
+      placed: doc?.placed ?? [],
+      sig: doc?.sig ?? '',
+      rev: own?.rev ?? 0,
     })
   } catch (e) {
     return handleDbError(e)
   }
 }
 
-/** PUT — simpan draf; rev mencegah menimpa perubahan orang lain */
+/** PUT — simpan otomatis; rev mencegah menimpa perubahan dari perangkat lain */
 export async function PUT(req: Request) {
   try {
-    const access = await open(req)
-    if (!access?.canEdit) return bad('Hanya admin yang bisa mengubah jadwal', 403)
+    if (!(await canSchedule(req))) return bad('Anda tidak punya akses ke jadwal', 403)
     const b = await req.json()
     const year = asString(b.year)
     const semester = asString(b.semester)
-    const doc = parseDoc(b.doc)
-    if (!year || !semester || !doc) return bad('Data jadwal tidak sah')
-    const id = draftId(year, semester)
+    const doc = docSchema.safeParse(b.doc)
+    if (!year || !semester || !doc.success) return bad('Ada isian jadwal yang belum benar (cek angka JP, menit, atau jam).')
+    const id = docId(year, semester)
     const rev = Number(b.rev) || 0
-    const data = JSON.stringify(doc)
+    const data = JSON.stringify(doc.data)
+    const stale = 'Jadwal sudah diubah di perangkat lain. Muat ulang halaman.'
     if (rev === 0) {
-      if (await db.jadwal.findUnique({ where: { id } })) return bad('Jadwal sudah diubah di perangkat lain. Muat ulang halaman.', 409)
+      if (await db.jadwal.findUnique({ where: { id } })) return bad(stale, 409)
       await db.jadwal.create({ data: { id, academicYear: year, semester, name: '', data } })
     } else {
       const done = await db.jadwal.updateMany({ where: { id, rev }, data: { data, rev: rev + 1 } })
-      if (!done.count) return bad('Jadwal sudah diubah di perangkat lain. Muat ulang halaman.', 409)
+      if (!done.count) return bad(stale, 409)
     }
     return ok({ rev: rev + 1 })
-  } catch (e) {
-    return handleDbError(e)
-  }
-}
-
-/** POST — simpan sebagai versi bernama */
-export async function POST(req: Request) {
-  try {
-    const access = await open(req)
-    if (!access?.canEdit) return bad('Hanya admin yang bisa mengubah jadwal', 403)
-    const b = await req.json()
-    const year = asString(b.year)
-    const semester = asString(b.semester)
-    const name = asString(b.name)?.slice(0, 60)
-    const doc = parseDoc(b.doc)
-    if (!year || !semester || !doc) return bad('Data jadwal tidak sah')
-    if (!name) return bad('Nama versi wajib diisi')
-    const row = await db.jadwal.create({
-      data: { id: crypto.randomUUID(), academicYear: year, semester, name, data: JSON.stringify(doc) },
-    })
-    return ok({ id: row.id }, 201)
-  } catch (e) {
-    return handleDbError(e)
-  }
-}
-
-export async function DELETE(req: Request) {
-  try {
-    const access = await open(req)
-    if (!access?.canEdit) return bad('Hanya admin yang bisa mengubah jadwal', 403)
-    const id = new URL(req.url).searchParams.get('version') ?? ''
-    if (id.startsWith('draft:')) return bad('Draf tidak bisa dihapus')
-    await db.jadwal.deleteMany({ where: { id } })
-    return ok({ success: true })
   } catch (e) {
     return handleDbError(e)
   }

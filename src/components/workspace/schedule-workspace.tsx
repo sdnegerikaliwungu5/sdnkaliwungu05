@@ -1,76 +1,54 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { CalendarCog, CalendarDays, History, Plus, Wand2 } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ArrowRight, FileDown, FileSpreadsheet, Loader2, Wand2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { apiGet, apiPut } from '@/lib/api'
-import { buildContext } from '@/lib/jadwal/engine'
-import { emptyDoc, type ScheduleDoc } from '@/lib/jadwal/types'
-import { BoardStep } from '@/components/schedule/board-step'
-import { SetupDialog } from '@/components/schedule/setup-dialog'
-import { ExportButtons, VersionsPanel, type Version } from '@/components/schedule/save-step'
-import { inputClass, type Info } from '@/components/schedule/shared'
+import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { PageHeader } from '@/components/shared/page-header'
+import { Board } from '@/components/schedule/board'
+import { exportExcel, exportPdf } from '@/components/schedule/export'
+import { nameMaps, type Payload } from '@/components/schedule/shared'
+import { StepOptions } from '@/components/schedule/step-options'
+import { StepSubjects } from '@/components/schedule/step-subjects'
+import { StepTeachers } from '@/components/schedule/step-teachers'
+import { StepTime } from '@/components/schedule/step-time'
+import { apiGet, apiPut } from '@/lib/api'
+import { buildLessons, signature, type Config, type Doc, type Placed } from '@/lib/jadwal/model'
+import type { SolveInput, SolveResult } from '@/lib/jadwal/solve'
+import { cn } from '@/lib/utils'
 
-interface Payload extends Info {
-  year: string
-  semester: string
-  canEdit: boolean
-  periods: { academicYear: string; semester: string }[]
-  draft: { doc: ScheduleDoc; rev: number } | null
-  versions: Version[]
-}
-
-/** jadwal baru: satu istirahat setelah JP ke-3, paling luwes untuk blok 2–3 JP */
-function newDoc(): ScheduleDoc {
-  const doc = emptyDoc()
-  doc.data.settings.base.breaks = [{ afterJp: 3, minutes: 15 }]
-  return doc
-}
+const STEPS = ['Mata Pelajaran', 'Waktu & JP', 'Guru', 'Pengaturan Lain', 'Jadwal']
 
 export function ScheduleWorkspace() {
-  const [period, setPeriod] = useState<{ year: string; semester: string } | null>(null)
   const query = useQuery({
-    queryKey: ['jadwal', period],
-    queryFn: () => apiGet<Payload>(`/jadwal${period ? `?year=${encodeURIComponent(period.year)}&semester=${period.semester}` : ''}`),
+    queryKey: ['jadwal'],
+    queryFn: () => apiGet<Payload>('/jadwal'),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     staleTime: Infinity,
     gcTime: 0,
   })
-  if (query.error) return <p className="text-sm text-rose-700">{query.error.message}</p>
-  if (!query.data) return <p className="text-sm text-muted-foreground">Memuat jadwal…</p>
-  const data = query.data
-  const periods = [...data.periods]
-  if (!periods.some((p) => p.academicYear === data.year && p.semester === data.semester)) {
-    periods.push({ academicYear: data.year, semester: data.semester })
+  const client = useQueryClient()
+  // perubahan mapel juga harus terbaca di modul lain (Nilai)
+  const reload = useCallback(() => client.invalidateQueries(), [client])
+  if (!query.data) {
+    return <p className={cn('text-sm', query.error ? 'text-rose-700' : 'text-muted-foreground')}>{query.error?.message ?? 'Memuat jadwal…'}</p>
   }
-  return (
-    <Editor
-      // ganti periode = editor baru
-      key={`${data.year}|${data.semester}`}
-      data={data}
-      periods={periods}
-      onPeriod={setPeriod}
-      refresh={query.refetch}
-    />
-  )
+  return <Editor key={`${query.data.year}|${query.data.semester}`} data={query.data} reload={reload} />
 }
 
-function Editor({ data, periods, onPeriod, refresh }: {
-  data: Payload
-  periods: Payload['periods']
-  onPeriod: (p: { year: string; semester: string }) => void
-  refresh: () => Promise<unknown>
-}) {
-  const [doc, setDoc] = useState<ScheduleDoc>(() => data.draft?.doc ?? newDoc())
-  const [setupStep, setSetupStep] = useState<number | null>(null)
-  const [versionsOpen, setVersionsOpen] = useState(false)
+function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown> }) {
+  const [doc, setDoc] = useState<Doc>(() => ({ config: data.config, placed: data.placed, sig: data.sig }))
+  const [step, setStep] = useState(data.placed.length ? 4 : 0)
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [error, setError] = useState('')
-  const state = useRef({ doc, rev: data.draft?.rev ?? 0, dirty: false, saving: false, timer: 0 })
+  const [building, setBuilding] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [messages, setMessages] = useState<{ kind: 'problem' | 'note'; list: string[] } | null>(null)
+  const worker = useRef<Worker | null>(null)
+  const state = useRef({ doc, rev: data.rev, dirty: false, saving: false, timer: 0 })
 
   // simpan berurutan: satu permintaan berjalan, perubahan baru menyusul
   const flush = useCallback(async () => {
@@ -94,8 +72,7 @@ function Editor({ data, periods, onPeriod, refresh }: {
     }
   }, [data.year, data.semester])
 
-  const change = useCallback((fn: (d: ScheduleDoc) => void) => {
-    if (!data.canEdit) return
+  const update = useCallback((fn: (d: Doc) => void) => {
     const s = state.current
     const next = structuredClone(s.doc)
     fn(next)
@@ -105,7 +82,8 @@ function Editor({ data, periods, onPeriod, refresh }: {
     setStatus('saving')
     window.clearTimeout(s.timer)
     s.timer = window.setTimeout(() => void flush(), 1200)
-  }, [data.canEdit, flush])
+  }, [flush])
+  const change = useCallback((fn: (c: Config) => void) => update((d) => fn(d.config)), [update])
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -114,143 +92,127 @@ function Editor({ data, periods, onPeriod, refresh }: {
     window.addEventListener('beforeunload', warn)
     return () => {
       window.removeEventListener('beforeunload', warn)
+      worker.current?.terminate()
       void flush()
     }
   }, [flush])
 
-  const ctx = useMemo(() => buildContext(doc.data, data.classes), [doc.data, data.classes])
-  const props = { doc, info: data, ctx, change }
-  const current = `${data.year}|${data.semester}`
-  const others = periods.filter((p) => `${p.academicYear}|${p.semester}` !== current)
-  const hasData = !!doc.data.loads.length || !!doc.data.groups.length
-  const hasPlaced = doc.placed.length > 0
-  const started = hasData || hasPlaced
-
-  async function copyFrom(value: string) {
-    const [year, semester] = value.split('|')
-    const from = await apiGet<Payload>(`/jadwal?year=${encodeURIComponent(year)}&semester=${semester}`)
-    if (!from.draft) return
-    change((d) => void (d.data = from.draft!.doc.data))
+  const { config, placed } = doc
+  const lessons = useMemo(() => buildLessons(config, data.classes, data.classSubjects), [config, data.classes, data.classSubjects])
+  const stale = placed.length > 0 && doc.sig !== signature(config, lessons)
+  const board = { data, config, lessons, placed }
+  const go = (i: number) => {
+    setStep(i)
+    setMessages(null)
+    window.scrollTo({ top: 0 })
   }
 
-  const onSubjectsChanged = () => void refresh()
+  function build() {
+    setConfirm(false)
+    setMessages(null)
+    if (!lessons.length) return setMessages({ kind: 'problem', list: ['Isi dulu mata pelajaran dan jumlah JP-nya (langkah 1 dan 2).'] })
+    setBuilding(true)
+    worker.current?.terminate()
+    const job = new Worker(new URL('../../lib/jadwal/solve.worker.ts', import.meta.url))
+    worker.current = job
+    const fail = () => {
+      setBuilding(false)
+      job.terminate()
+      setMessages({ kind: 'problem', list: ['Penyusun jadwal gagal berjalan. Muat ulang halaman lalu coba lagi.'] })
+    }
+    job.onerror = fail
+    job.onmessage = (e: MessageEvent<SolveResult>) => {
+      setBuilding(false)
+      job.terminate()
+      const result = e.data
+      if ('problems' in result) return setMessages({ kind: 'problem', list: result.problems })
+      update((d) => {
+        d.placed = result.placed
+        d.sig = signature(config, lessons)
+      })
+      setStep(4)
+      setMessages(result.notes.length ? { kind: 'note', list: result.notes } : null)
+      toast.success('Jadwal berhasil dibuat')
+    }
+    const names = nameMaps(data)
+    job.postMessage({ config, classes: data.classes, lessons, subjectNames: names.subjects, teacherNames: names.teachers, seed: Date.now() % 100000 } satisfies SolveInput)
+  }
+  const askBuild = () => (placed.length ? setConfirm(true) : build())
+  const buildButton = (label: string) => (
+    <Button onClick={askBuild} disabled={building} className="h-10 gap-2 rounded-xl bg-teal-600 text-white hover:bg-teal-700">
+      {building ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />}
+      {building ? 'Menyusun…' : label}
+    </Button>
+  )
+  const onMove = (next: Placed[]) => update((d) => void (d.placed = next))
+  const props = { data, config, change }
 
   return (
     <div className="space-y-4">
-      <PageHeader moduleKey="schedule" subtitle={`Jadwal yang sudah jadi. ${data.canEdit ? 'Ubah data jadwal lewat pop-up penyusun.' : 'Perubahan jadwal disusun oleh admin sekolah.'}`}>
-        {data.canEdit && (
-          <Button className="h-9 gap-1.5 rounded-xl bg-teal-600 text-white hover:bg-teal-700" onClick={() => setSetupStep(started ? 1 : 0)}>
-            <CalendarCog className="size-4" />
-            {started ? 'Ubah Jadwal' : 'Susun Jadwal'}
-          </Button>
-        )}
-        {data.canEdit && started && (
-          <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-xl" onClick={() => setVersionsOpen(true)}>
-            <History className="size-4" /> Versi Jadwal
-          </Button>
-        )}
+      <PageHeader moduleKey="schedule" subtitle={`Tahun ajaran ${data.year} · Semester ${data.semester}`}>
+        <span role="status" className={cn('text-xs', status === 'error' ? 'text-rose-700' : 'text-muted-foreground')}>
+          {status === 'saved' ? 'Tersimpan otomatis' : status === 'saving' ? 'Menyimpan…' : error}
+        </span>
+        {status === 'error' && <Button size="sm" variant="outline" className="rounded-xl" onClick={() => void flush()}>Coba simpan lagi</Button>}
       </PageHeader>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <select className={inputClass} value={current} aria-label="Tahun ajaran dan semester"
-          onChange={(e) => {
-            const [year, semester] = e.target.value.split('|')
-            void flush().then(() => onPeriod({ year, semester }))
-          }}>
-          {periods.map((p) => (
-            <option key={`${p.academicYear}|${p.semester}`} value={`${p.academicYear}|${p.semester}`}>{p.academicYear} · Semester {p.semester}</option>
-          ))}
-        </select>
-        {data.canEdit ? (
-          <span className={`text-xs ${status === 'error' ? 'text-rose-700' : 'text-muted-foreground'}`}>
-            {status === 'saved' ? 'Tersimpan' : status === 'saving' ? 'Menyimpan…' : error}
-          </span>
-        ) : <span className="text-xs text-muted-foreground">Hanya lihat. Perubahan jadwal oleh admin.</span>}
-        {status === 'error' && (
-          <Button size="sm" variant="outline" className="rounded-xl" onClick={() => void flush()}>Coba simpan lagi</Button>
-        )}
-        {data.canEdit && !started && others.length > 0 && (
-          <select className={inputClass} value="" onChange={(e) => e.target.value && void copyFrom(e.target.value)} aria-label="Salin data">
-            <option value="">Salin data dari periode lain…</option>
-            {others.map((p) => <option key={`${p.academicYear}|${p.semester}`} value={`${p.academicYear}|${p.semester}`}>{p.academicYear} · Semester {p.semester}</option>)}
-          </select>
-        )}
-        {hasPlaced && (
-          <div className="ml-auto">
-            <ExportButtons {...props} year={data.year} semester={data.semester} />
-          </div>
-        )}
-      </div>
+      <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Langkah penyusunan jadwal">
+        {STEPS.map((label, i) => (
+          <button key={label} type="button" onClick={() => go(i)} aria-current={step === i ? 'step' : undefined}
+            className={cn('flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition',
+              step === i ? 'border-teal-600 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-teal-400')}>
+            <span className={cn('flex size-5 items-center justify-center rounded-full text-[11px]', step === i ? 'bg-white/25' : 'bg-slate-100')}>{i + 1}</span>
+            {label}
+          </button>
+        ))}
+      </nav>
 
-      {!started ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-teal-300 bg-teal-50/40 px-6 py-12 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100 text-teal-700 shadow-sm">
-            <CalendarDays className="size-7" />
-          </span>
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Jadwal TA {data.year} · Semester {data.semester} belum disusun</h2>
-            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
-              Isi dulu datanya lewat pop-up: waktu sekolah, mata pelajaran &amp; JP per minggu, guru, dan ruangan. Setelah itu jadwal bisa dibuat otomatis.
-            </p>
-          </div>
-          {data.canEdit ? (
-            <Button size="lg" className="gap-2 rounded-xl bg-teal-600 text-white shadow-lg shadow-teal-600/25 hover:bg-teal-700" onClick={() => setSetupStep(0)}>
-              <Plus className="size-5" /> Mulai Susun Jadwal
-            </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">Menunggu admin sekolah menyusun jadwal.</p>
-          )}
+      {messages && (
+        <div role="alert" className={cn('rounded-2xl border p-4 text-sm', messages.kind === 'problem' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900')}>
+          <b>{messages.kind === 'problem' ? 'Jadwal belum bisa dibuat' : 'Jadwal jadi, dengan catatan'}</b>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {messages.list.slice(0, 8).map((m) => <li key={m}>{m}</li>)}
+            {messages.list.length > 8 && <li>dan {messages.list.length - 8} catatan lain</li>}
+          </ul>
         </div>
-      ) : (
-        <>
-          {data.canEdit && hasData && !hasPlaced && (
-            <div className="flex flex-col items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:flex-row sm:items-center">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 shadow-sm">
-                <Wand2 className="size-5" />
-              </span>
-              <p className="flex-1 text-sm text-amber-900">
-                Data jadwal sudah terisi, tetapi susunan jam pelajarannya belum dibuat.
-              </p>
-              <Button size="sm" className="rounded-xl bg-amber-600 hover:bg-amber-700" onClick={() => setSetupStep(2)}>
-                Buat Jadwal Sekarang
-              </Button>
-            </div>
-          )}
-          <BoardStep {...props} editable={data.canEdit} />
-        </>
       )}
 
-      {/* pop-up penyusun jadwal */}
-      <SetupDialog
-        open={setupStep !== null}
-        step={setupStep ?? 0}
-        onStep={(i) => setSetupStep(Math.max(0, Math.min(2, i)))}
-        onClose={() => {
-          void flush()
-          setSetupStep(null)
-        }}
-        {...props}
-        year={data.year}
-        semester={data.semester}
-        onSubjectsChanged={onSubjectsChanged}
-      />
+      {step === 0 && <StepSubjects data={data} reload={reload} />}
+      {step === 1 && <StepTime {...props} />}
+      {step === 2 && <StepTeachers {...props} />}
+      {step === 3 && <StepOptions {...props} />}
+      {step === 4 && (placed.length ? (
+        <div className="space-y-3">
+          {stale && (
+            <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              Data berubah sejak jadwal ini dibuat. Tekan <b>Buat ulang</b> agar jadwal mengikuti data terbaru.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {buildButton('Buat ulang')}
+            <Button variant="outline" className="h-10 rounded-xl" onClick={() => exportExcel(board)}><FileSpreadsheet className="size-4" /> Excel</Button>
+            <Button variant="outline" className="h-10 rounded-xl" onClick={() => void exportPdf(board)}><FileDown className="size-4" /> PDF</Button>
+          </div>
+          <Board {...board} onChange={onMove} />
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-teal-300 bg-teal-50/40 px-6 py-12 text-center">
+          <h2 className="text-base font-bold">Jadwal belum dibuat</h2>
+          <p className="max-w-md text-sm text-muted-foreground">Pastikan mata pelajaran dan jumlah JP sudah diisi, lalu tekan tombol di bawah.</p>
+          {buildButton('Buat Jadwal')}
+        </div>
+      ))}
 
-      {/* versi jadwal */}
-      <Dialog open={versionsOpen} onOpenChange={setVersionsOpen}>
-        <DialogContent className="max-w-md rounded-2xl">
-          <DialogHeader className="text-left">
-            <DialogTitle className="text-base">Versi Jadwal — TA {data.year} · Semester {data.semester}</DialogTitle>
-            <DialogDescription className="text-xs">Salinan jadwal untuk berjaga-jaga sebelum revisi besar.</DialogDescription>
-          </DialogHeader>
-          <VersionsPanel
-            {...props}
-            year={data.year}
-            semester={data.semester}
-            versions={data.versions}
-            refresh={refresh}
-          />
-        </DialogContent>
-      </Dialog>
+      {step < 4 && (
+        <div className="flex items-center justify-between gap-2">
+          <Button variant="outline" className={cn('h-10 rounded-xl', step === 0 && 'invisible')} onClick={() => go(step - 1)}><ArrowLeft className="size-4" /> Kembali</Button>
+          {step === 3 ? buildButton('Buat Jadwal') : (
+            <Button className="h-10 rounded-xl bg-teal-600 text-white hover:bg-teal-700" onClick={() => go(step + 1)}>Lanjut <ArrowRight className="size-4" /></Button>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Buat ulang jadwal?" desc="Susunan sekarang, termasuk yang sudah digeser manual, akan diganti." confirmLabel="Buat ulang" onConfirm={build} />
     </div>
   )
 }
