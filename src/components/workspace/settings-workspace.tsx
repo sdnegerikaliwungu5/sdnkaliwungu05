@@ -381,10 +381,6 @@ export function SettingsWorkspace() {
               </Field>
             </div>
 
-            <p className="mt-4 rounded-xl bg-muted/40 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-              Penerimaan siswa baru (PPDB) — buka/tutup, tahun penerimaan, dan pengumumannya — kini diatur langsung di modul <b>PPDB</b>.
-            </p>
-
             <div className="mt-5 flex items-center justify-end gap-2">
               {yearDirty && (
                 <span className="text-xs text-muted-foreground">Ada perubahan belum disimpan</span>

@@ -67,7 +67,7 @@ export function QuickLoads({ doc, info, ctx, change }: StepProps) {
   const noHomeroom = info.classes.filter((c) => !c.homeroomId).map((c) => c.name)
 
   return (
-    <Panel title="Isi Cepat: jam pelajaran per minggu"
+    <Panel title="2. Jumlah JP per minggu"
       hint="Ketik jumlah JP di tiap kotak (kosong = tidak dijadwalkan). Guru otomatis wali kelas; ganti hanya untuk mapel yang dipegang guru khusus.">
       {!names.size && <p className="text-sm text-amber-700">Belum ada mata pelajaran. Tambahkan dulu di tab Mata Pelajaran.</p>}
       {!!noHomeroom.length && (

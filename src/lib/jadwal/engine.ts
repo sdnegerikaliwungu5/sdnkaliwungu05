@@ -141,6 +141,8 @@ export interface Report {
   /** pelanggaran per kelas/guru */
   general: string[]
   missing: { ref: string; jp: number }[]
+  /** catatan yang tidak membuat jadwal dianggap salah */
+  notes: string[]
   ok: boolean
 }
 
@@ -148,6 +150,7 @@ export interface Report {
 export function validate(ctx: Context, placed: Placed[], teachers: Person[]): Report {
   const byId: Record<string, string[]> = {}
   const general: string[] = []
+  const notes: string[] = []
   const flag = (id: string, why: string) => {
     const list = (byId[id] ??= [])
     if (!list.includes(why)) list.push(why)
@@ -205,7 +208,7 @@ export function validate(ctx: Context, placed: Placed[], teachers: Person[]): Re
     for (const [day, b] of ctx.bounds.get(c.id)!) {
       const load = live.filter((x) => x.p.day === day && x.s.classIds.includes(c.id)).reduce((a, x) => a + x.p.n, 0)
       if (load < b.min || load > b.max) {
-        general.push(`${c.name}: ${DAY_NAMES[day]} ${load} JP, agar merata harus ${b.min === b.max ? b.max : `${b.min}–${b.max}`} JP`)
+        notes.push(`${c.name}: ${DAY_NAMES[day]} ${load} JP, agar merata idealnya ${b.min === b.max ? b.max : `${b.min}–${b.max}`} JP`)
       }
     }
   }
@@ -215,7 +218,7 @@ export function validate(ctx: Context, placed: Placed[], teachers: Person[]): Re
     if (total > max) general.push(`${t.name}: beban ${total} JP melebihi maksimal ${max} JP`)
   }
   const ok = !Object.keys(byId).length && !general.length && !missing.length && live.length > 0
-  return { byId, general, missing, ok }
+  return { byId, general, missing, notes, ok }
 }
 
 /** Cek kelayakan sebelum membuat jadwal; daftar kosong = layak dicoba */

@@ -23,6 +23,13 @@ interface Payload extends Info {
   versions: Version[]
 }
 
+/** jadwal baru: satu istirahat setelah JP ke-3, paling luwes untuk blok 2–3 JP */
+function newDoc(): ScheduleDoc {
+  const doc = emptyDoc()
+  doc.data.settings.base.breaks = [{ afterJp: 3, minutes: 15 }]
+  return doc
+}
+
 export function ScheduleWorkspace() {
   const [period, setPeriod] = useState<{ year: string; semester: string } | null>(null)
   const query = useQuery({
@@ -58,7 +65,7 @@ function Editor({ data, periods, onPeriod, refresh }: {
   onPeriod: (p: { year: string; semester: string }) => void
   refresh: () => Promise<unknown>
 }) {
-  const [doc, setDoc] = useState<ScheduleDoc>(() => data.draft?.doc ?? emptyDoc())
+  const [doc, setDoc] = useState<ScheduleDoc>(() => data.draft?.doc ?? newDoc())
   const [setupStep, setSetupStep] = useState<number | null>(null)
   const [versionsOpen, setVersionsOpen] = useState(false)
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved')
