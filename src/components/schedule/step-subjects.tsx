@@ -117,7 +117,7 @@ export function StepSubjects({ data, reload }: { data: Payload; reload: () => Pr
         onOpenChange={(v) => !v && setRemoving(null)}
         title={`Hapus mata pelajaran ${removing?.name ?? ''}?`}
         desc={hasData
-          ? `Perhatian: mata pelajaran ini sudah punya ${removing.tps} tujuan pembelajaran dan ${removing.grades} isian nilai. Setelah dihapus, ia hilang dari modul Nilai dan rapor di semua kelas. Datanya disimpan dan muncul lagi bila mapel dengan nama yang sama ditambahkan kembali.`
+          ? `Perhatian: ${removing.tps} tujuan pembelajaran dan ${removing.grades} isian nilai di modul Nilai (semua kelas, semester 1 dan 2) akan dihapus permanen. Riwayat nilai rapor di Buku Induk tidak berubah.`
           : 'Belum ada nilai maupun tujuan pembelajaran. Mapel akan hilang dari jadwal dan modul Nilai.'}
         typeToConfirm={hasData ? 'HAPUS' : undefined}
         loading={busy}

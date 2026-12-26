@@ -1,37 +1,37 @@
-import type { TpScore, SubjectGrade } from '@prisma/client'
 import { db } from '@/lib/db'
 import { bad, handleDbError, asInt, classAccessError } from '@/lib/api-helpers'
+import { subjectsForClass } from '@/lib/class-subjects'
 import { finalGrade, DEFAULT_WEIGHTS, type RaporWeights } from '@/lib/grade-math'
+import { sheetName, sheetRows } from '@/lib/grade-sheet'
 import * as XLSX from 'xlsx'
 import { tpInPeriod } from '@/lib/tp-period'
 
 /**
- * GET /api/grades/export?classId=N&subjectId=N&semester=1&year=2025/2026
- * → unduh .xlsx daftar nilai (bernilai terakhir — sekaligus template import).
+ * GET /api/grades/export?classId=N&subjectId=N|all&semester=1&year=2025/2026[&template=1]
+ * → unduh .xlsx: satu lembar per mapel. template=1 = format import (tanpa Nilai Akhir).
  */
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url)
     const classId = asInt(url.searchParams.get('classId'))
+    const all = url.searchParams.get('subjectId') === 'all'
     const subjectId = asInt(url.searchParams.get('subjectId'))
     const semester = url.searchParams.get('semester') ?? '1'
     const academicYear = url.searchParams.get('year') ?? '2025/2026'
+    const template = url.searchParams.get('template') === '1'
 
     if (!classId) return bad('classId wajib diisi')
-    if (!subjectId) return bad('subjectId wajib diisi')
+    if (!all && !subjectId) return bad('subjectId wajib diisi')
 
     const err = await classAccessError(req, classId)
     if (err) return bad(err, 403)
 
-    const [classroom, subject] = await Promise.all([
-      db.classroom.findUnique({ where: { id: classId } }),
-      db.subject.findUnique({
-        where: { id: subjectId },
-        include: { objectives: { where: { classId, ...tpInPeriod(academicYear, semester) }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
-      }),
-    ])
+    const classroom = await db.classroom.findUnique({ where: { id: classId } })
     if (!classroom) return bad('Kelas tidak ditemukan', 404)
-    if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
+    const subjects = all
+      ? await subjectsForClass(classId, academicYear)
+      : await db.subject.findMany({ where: { id: subjectId! } })
+    if (!subjects.length) return bad('Mata pelajaran tidak ditemukan', 404)
 
     const students = await db.student.findMany({
       where: { classId, status: 'Aktif' },
@@ -39,82 +39,53 @@ export async function GET(req: Request) {
       select: { id: true, nis: true, name: true },
     })
     const ids = students.map((s) => s.id)
-
-    const [tpScores, subjectGrades] = await Promise.all([
-      ids.length
-        ? db.tpScore.findMany({
-            where: { studentId: { in: ids }, tpId: { in: subject.objectives.map((t) => t.id) } },
-          })
-        : Promise.resolve([] as TpScore[]),
-      ids.length
-        ? db.subjectGrade.findMany({ where: { studentId: { in: ids }, subjectId, semester, academicYear } })
-        : Promise.resolve([] as SubjectGrade[]),
+    const subjectIds = subjects.map((s) => s.id)
+    const [tps, subjectGrades, cfg] = await Promise.all([
+      db.learningObjective.findMany({
+        where: { classId, subjectId: { in: subjectIds }, ...tpInPeriod(academicYear, semester) },
+        orderBy: [{ order: 'asc' }, { id: 'asc' }],
+        include: { scores: { where: { studentId: { in: ids } } } },
+      }),
+      db.subjectGrade.findMany({ where: { studentId: { in: ids }, subjectId: { in: subjectIds }, semester, academicYear } }),
+      db.raporConfig.findUnique({ where: { id: 'rapor' } }),
     ])
-    const scoreMap = new Map(tpScores.map((s) => [`${s.studentId}:${s.tpId}`, s.value]))
-    const sgMap = new Map(subjectGrades.map((g) => [g.studentId, g]))
-    const cfg = await db.raporConfig.findUnique({ where: { id: 'rapor' } })
     const weights: RaporWeights = {
       lm: cfg?.lmWeight ?? DEFAULT_WEIGHTS.lm,
       asts: cfg?.astsWeight ?? DEFAULT_WEIGHTS.asts,
       asas: cfg?.asasWeight ?? DEFAULT_WEIGHTS.asas,
     }
 
-    /* ---- sheet "Nilai" — header: NIS, Nama, TP n, ASTS, ASAS, Nilai Akhir ---- */
-    const header = ['NIS', 'Nama Siswa']
-    const tpLabels = subject.objectives.map((t, i) => `TP ${i + 1}`)
-    header.push(...tpLabels, 'ASTS', 'ASAS', 'Nilai Akhir')
-
-    const rows: (string | number | null)[][] = students.map((s) => {
-      const sg = sgMap.get(s.id)
-      const tpVals = subject.objectives.map((t) => scoreMap.get(`${s.id}:${t.id}`) ?? null)
-      const fin = finalGrade({ tpValues: tpVals, sts: sg?.sts ?? null, sas: sg?.sas ?? null }, weights)
-      return [s.nis, s.name, ...tpVals, sg?.sts ?? null, sg?.sas ?? null, fin]
-    })
-
-    const ws = XLSX.utils.aoa_to_sheet([header, ...rows])
-    // lebar kolom nyaman dibaca
-    ws['!cols'] = [
-      { wch: 12 },
-      { wch: 26 },
-      ...tpLabels.map(() => ({ wch: 10 })),
-      { wch: 9 },
-      { wch: 9 },
-      { wch: 12 },
-    ]
-
     const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Nilai')
-
-    /* ---- sheet "TP" — daftar tujuan pembelajaran (dokumentasi kolom) ---- */
-    const tpSheet = XLSX.utils.aoa_to_sheet([
-      ['Kolom', 'Deskripsi TP'],
-      ...subject.objectives.map((t, i) => [`TP ${i + 1}`, t.title]),
-    ])
-    tpSheet['!cols'] = [{ wch: 10 }, { wch: 80 }]
-    XLSX.utils.book_append_sheet(wb, tpSheet, 'Daftar TP')
-
-    /* ---- sheet "Petunjuk" ---- */
-    const guide = XLSX.utils.aoa_to_sheet([
-      ['Petunjuk import nilai'],
-      [''],
-      ['1. File ini adalah template sekaligus data nilai terakhir.'],
-      ['2. Ubah / isi nilai pada sheet "Nilai" (kolom TP n, ASTS, ASAS).'],
-      ['3. Kolom NIS dan Nama Siswa jangan diubah — dipakai untuk mencocokkan siswa.'],
-      ['4. Kolom "Nilai Akhir" dihitung otomatis — nilai yang diubah akan diabaikan.'],
-      ['5. Kosongkan sel bila ingin menghapus nilai (menjadi belum dinilai).'],
-      ['6. Simpan file, lalu unggah lewat tombol "Import" di modul Nilai Lahseko.'],
-      [''],
-      [`Kelas: ${classroom.name}`, `Mapel: ${subject.name}`],
-      [`Semester: ${semester}`, `TA: ${academicYear}`],
-      [`Bobot (LM/ASTS/ASAS): ${weights.lm}/${weights.asts}/${weights.asas}`],
-    ])
-    guide['!cols'] = [{ wch: 90 }]
-    XLSX.utils.book_append_sheet(wb, guide, 'Petunjuk')
+    const used = new Set<string>()
+    for (const subject of subjects) {
+      const own = tps.filter((t) => t.subjectId === subject.id)
+      const scores = own.map((t) => new Map(t.scores.map((s) => [s.studentId, s.value])))
+      const rows = sheetRows(
+        {
+          className: classroom.name,
+          subjectName: subject.name,
+          semester,
+          academicYear,
+          tpTitles: own.map((t) => t.title),
+          students: students.map((s) => {
+            const sg = subjectGrades.find((g) => g.studentId === s.id && g.subjectId === subject.id)
+            const tp = scores.map((m) => m.get(s.id) ?? null)
+            const sts = sg?.sts ?? null
+            const sas = sg?.sas ?? null
+            return { nis: s.nis, name: s.name, tp, sts, sas, final: finalGrade({ tpValues: tp, sts, sas }, weights) }
+          }),
+        },
+        !template
+      )
+      const ws = XLSX.utils.aoa_to_sheet(rows)
+      ws['!cols'] = [{ wch: 16 }, { wch: 28 }, ...own.map(() => ({ wch: 14 })), { wch: 9 }, { wch: 9 }, { wch: 12 }]
+      ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }]
+      XLSX.utils.book_append_sheet(wb, ws, sheetName(subject.name, used))
+    }
 
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
-
     const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-    const filename = `nilai-${slug(subject.name)}-kelas-${slug(classroom.name)}-smt-${semester}.xlsx`
+    const filename = `${template ? 'format-nilai' : 'nilai'}-${all ? 'semua-mapel' : slug(subjects[0].name)}-kelas-${slug(classroom.name)}-smt-${semester}.xlsx`
 
     return new Response(new Uint8Array(buf), {
       status: 200,

@@ -31,12 +31,12 @@ export async function GET(req: Request) {
     const subjectId = asInt(new URL(req.url).searchParams.get('id'))
     if (!subjectId) return notFound('Mata pelajaran')
     const scored = { OR: [{ sts: { not: null } }, { sas: { not: null } }] }
-    const [tps, sumatif, records] = await Promise.all([
+    const [tps, sumatif, scores] = await Promise.all([
       db.learningObjective.count({ where: { subjectId } }),
       db.subjectGrade.count({ where: { subjectId, ...scored } }),
-      db.gradeRecord.count({ where: { subjectId, score: { not: null } } }),
+      db.tpScore.count({ where: { value: { not: null }, tp: { subjectId } } }),
     ])
-    return ok({ tps, grades: sumatif + records })
+    return ok({ tps, grades: sumatif + scores })
   } catch (e) {
     return handleDbError(e)
   }
@@ -106,8 +106,8 @@ export async function PUT(req: Request) {
 }
 
 /**
- * DELETE ?id — hilangkan dari semua kelas. Nilai & TP tetap tersimpan di database dan
- * muncul lagi bila mapel bernama sama ditambahkan kembali.
+ * DELETE ?id — hilangkan dari semua kelas beserta TP dan nilai proses di modul Nilai.
+ * Baris mapelnya disimpan karena riwayat nilai rapor di Buku Induk merujuk ke sana.
  */
 export async function DELETE(req: Request) {
   try {
@@ -118,6 +118,9 @@ export async function DELETE(req: Request) {
     await db.$transaction([
       db.subject.update({ where: { id: subject.id }, data: { levels: '' } }),
       db.classSubject.deleteMany({ where: { subjectId: subject.id } }),
+      db.tpScore.deleteMany({ where: { tp: { subjectId: subject.id } } }),
+      db.learningObjective.deleteMany({ where: { subjectId: subject.id } }),
+      db.subjectGrade.deleteMany({ where: { subjectId: subject.id } }),
     ])
     return ok({ success: true })
   } catch (e) {

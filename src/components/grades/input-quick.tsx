@@ -3,29 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import {
-  AlertTriangle,
-  Check,
-  ListPlus,
-  Loader2,
-  Plus,
-  Table2,
-  Users,
-  Zap,
-} from 'lucide-react'
+import { AlertTriangle, Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiPost } from '@/lib/api'
-import { EmptyState } from '@/components/shared/states'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { HandwrittenText } from '@/components/ui/doodles'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 
 /* ---------------- types (cermin grades-workspace / API) ---------------- */
@@ -44,20 +25,6 @@ interface GradeRow {
   sts: number | null
   sas: number | null
   recorded: boolean
-}
-
-interface ClassItem {
-  id: number
-  name: string
-  level: number
-  studentCount: number
-}
-
-interface SubjectItem {
-  id: number
-  name: string
-  order: number
-  tpCount: number
 }
 
 interface GradesResponse {
@@ -141,34 +108,20 @@ function columnLongTitle(col: Column): string {
  * satu input besar per siswa, autosave tersinkron per siswa.
  */
 export function QuickInputView({
-  classes,
-  subjects,
   rows,
   tps,
-  classId,
   subjectId,
   semester,
   academicYear,
   queryKey,
-  onClassChange,
-  onSubjectChange,
-  onExit,
-  onAddTp,
   flushRef,
 }: {
-  classes: ClassItem[]
-  subjects: SubjectItem[]
   rows: GradeRow[]
   tps: TpItem[]
-  classId: string
   subjectId: string
   semester: string
   academicYear: string
   queryKey: readonly unknown[]
-  onClassChange: (id: string) => void
-  onSubjectChange: (id: string) => void
-  onExit: () => void
-  onAddTp: () => void
   /** diisi agar induk (grades-workspace) bisa mem-flush sebelum berpindah mode */
   flushRef?: { current: (() => Promise<boolean>) | null }
 }) {
@@ -428,33 +381,6 @@ export function QuickInputView({
     setColumn(next)
   }
 
-  async function handleClassChange(next: string) {
-    if (next === classId || flushing) return
-    setFlushing(true)
-    const ok = await flush()
-    setFlushing(false)
-    if (!ok) return
-    onClassChange(next)
-  }
-
-  async function handleSubjectChange(next: string) {
-    if (next === subjectId || flushing) return
-    setFlushing(true)
-    const ok = await flush()
-    setFlushing(false)
-    if (!ok) return
-    onSubjectChange(next)
-  }
-
-  async function handleExit() {
-    if (flushing) return
-    setFlushing(true)
-    const ok = await flush()
-    setFlushing(false)
-    if (!ok) return
-    onExit()
-  }
-
   /* navigasi keyboard ala spreadsheet — satu kolom, pindah baris */
   function focusRow(idx: number) {
     const el = inputRefs.current[idx]
@@ -482,9 +408,6 @@ export function QuickInputView({
 
   /* ---------------- hitungan progres ---------------- */
 
-  const subjectLabel = subjects.find((s) => String(s.id) === subjectId)?.name ?? 'mapel ini'
-  const classLabel = classes.find((c) => String(c.id) === classId)?.name ?? ''
-
   const filledCount = useMemo(() => {
     if (!column) return 0
     let n = 0
@@ -505,122 +428,10 @@ export function QuickInputView({
 
   /* ---------------- render ---------------- */
 
-  const headerCard = (
-    <div className="mb-3 rounded-2xl border border-green-200/80 bg-gradient-to-br from-green-50/90 to-card p-3.5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-600 text-white shadow-md shadow-green-600/25">
-            <Zap className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="text-sm font-bold text-slate-800">Input Cepat</p>
-            <p className="text-xs text-muted-foreground">
-              fokus satu kolom · disimpan otomatis{' '}
-              <HandwrittenText className="text-xs text-green-600">tanpa perlu tombol simpan</HandwrittenText>
-            </p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleExit}
-          disabled={flushing}
-          className="h-11 gap-1.5 rounded-xl border-border bg-card text-slate-600 hover:bg-muted sm:h-9"
-          title="Kembali ke tampilan tabel"
-        >
-          <Table2 className="h-4 w-4" />
-          <span className="hidden sm:inline">Lihat Tabel</span>
-        </Button>
-      </div>
-    </div>
-  )
-
-  const selectorCard = (
-    <div className="mb-3 rounded-2xl border border-border/80 bg-card p-2.5 shadow-sm">
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-        <Select value={classId} onValueChange={handleClassChange} disabled={flushing}>
-          <SelectTrigger
-            className="h-11 w-full rounded-xl border-border bg-background text-sm font-medium sm:w-[170px]"
-            aria-label="Pilih kelas"
-          >
-            <SelectValue placeholder="Pilih Kelas" />
-          </SelectTrigger>
-          <SelectContent>
-            {classes.map((c) => (
-              <SelectItem key={c.id} value={String(c.id)}>
-                Kelas {c.name} ({c.studentCount})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={subjectId} onValueChange={handleSubjectChange} disabled={flushing}>
-          <SelectTrigger
-            className="h-11 w-full rounded-xl border-border bg-background text-sm font-medium sm:w-[230px]"
-            aria-label="Pilih mata pelajaran"
-          >
-            <SelectValue placeholder="Mata Pelajaran" />
-          </SelectTrigger>
-          <SelectContent>
-            {subjects.map((s) => (
-              <SelectItem key={s.id} value={String(s.id)}>
-                {s.name} · {s.tpCount} TP
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="col-span-2 flex justify-center sm:ml-auto sm:justify-end">
-          <Badge className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700">
-            Semester {semester} ({semester === '1' ? 'Ganjil' : 'Genap'}) · TA {academicYear}
-          </Badge>
-        </div>
-      </div>
-    </div>
-  )
-
-  if (!tps.length) {
-    return (
-      <div>
-        {headerCard}
-        {selectorCard}
-        <EmptyState
-          icon={ListPlus}
-          title={`Belum ada TP untuk ${subjectLabel}`}
-          desc="TP (Tujuan Pembelajaran) menjadi kolom nilai sumatif. Tambahkan TP terlebih dahulu, lalu kembali ke mode ini untuk input cepat."
-          action={
-            <Button
-              size="sm"
-              className="h-11 gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700 sm:h-9"
-              onClick={onAddTp}
-            >
-              <Plus className="h-4 w-4" /> Tambah TP
-            </Button>
-          }
-        />
-      </div>
-    )
-  }
-
-  if (!rows.length) {
-    return (
-      <div>
-        {headerCard}
-        {selectorCard}
-        <EmptyState
-          icon={Users}
-          title={classLabel ? `Belum ada siswa di kelas ${classLabel}` : 'Belum ada siswa di kelas ini'}
-          desc="Pilih kelas lain di atas, atau tambahkan siswa terlebih dahulu lewat menu Buku Induk."
-        />
-      </div>
-    )
-  }
-
   if (!column) return null // satu frame transisi sebelum TP pertama terpilih otomatis
 
   return (
     <div>
-      {headerCard}
-      {selectorCard}
-
       {/* Bar kolom + progres — menempel di bawah topbar saat daftar siswa digulir */}
       <div className="sticky top-14 z-20 mb-3 rounded-2xl border border-border/80 bg-card/95 p-2.5 shadow-sm backdrop-blur">
         {/* chips kolom */}

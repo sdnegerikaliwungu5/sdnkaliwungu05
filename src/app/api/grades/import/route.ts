@@ -1,181 +1,119 @@
 import type { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, asInt, classAccessError } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, classAccessError } from '@/lib/api-helpers'
+import { subjectsForClass } from '@/lib/class-subjects'
 import { clampScore } from '@/lib/grade-math'
+import { matchTp, parseScore, parseSheet, type ParsedSheet } from '@/lib/grade-sheet'
 import * as XLSX from 'xlsx'
 import { tpInPeriod } from '@/lib/tp-period'
 
 /**
- * POST /api/grades/import (multipart/form-data)
- * fields: classId, subjectId, semester, year, file (.xlsx — hasil export = template)
- * → cocokkan siswa lewat NIS, upsert nilai TP / STS / SAS.
+ * POST /api/grades/import (multipart/form-data: file)
+ * Kelas & mapel dibaca dari identitas di tiap lembar. Bila satu lembar bermasalah,
+ * tidak ada yang disimpan.
  */
 export async function POST(req: Request) {
   try {
-    const form = await req.formData()
-    const classId = asInt(form.get('classId'))
-    const subjectId = asInt(form.get('subjectId'))
-    const semester = String(form.get('semester') ?? '1')
-    const academicYear = String(form.get('year') ?? '2025/2026')
-    const file = form.get('file')
-
-    if (!classId) return bad('classId wajib diisi')
-    if (!subjectId) return bad('subjectId wajib diisi')
-
-    const err = await classAccessError(req, classId)
-    if (err) return bad(err, 403)
+    const file = (await req.formData()).get('file')
     if (!(file instanceof File)) return bad('File Excel wajib dilampirkan')
     if (file.size > 5 * 1024 * 1024) return bad('Ukuran file maksimal 5 MB')
 
-    const subject = await db.subject.findUnique({
-      where: { id: subjectId },
-      include: { objectives: { where: { classId, ...tpInPeriod(academicYear, semester) }, orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
-    })
-    if (!subject) return bad('Mata pelajaran tidak ditemukan', 404)
-
-    const students = await db.student.findMany({
-      where: { classId, status: 'Aktif' },
-      select: { id: true, nis: true, name: true },
-    })
-    const byNis = new Map(students.map((s) => [s.nis.trim(), s]))
-
-    /* ---- parse excel ---- */
     let wb: XLSX.WorkBook
     try {
-      const buf = Buffer.from(await file.arrayBuffer())
-      wb = XLSX.read(buf, { type: 'buffer' })
+      wb = XLSX.read(Buffer.from(await file.arrayBuffer()), { type: 'buffer' })
     } catch {
       return bad('File tidak dapat dibaca. Pastikan format .xlsx')
     }
-
-    const sheetName = wb.SheetNames.find((n) => n.toLowerCase() === 'nilai') ?? wb.SheetNames[0]
-    const sheet = wb.Sheets[sheetName]
-    if (!sheet) return bad('Sheet "Nilai" tidak ditemukan di dalam file')
-
-    const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: null })
-    if (!grid.length) return bad('Sheet "Nilai" kosong')
-
-    // cari baris header: harus memuat kolom NIS & Nama Siswa
-    const headerRowIdx = grid.findIndex(
-      (row) => Array.isArray(row) && String(row[0] ?? '').trim() === 'NIS' && /nama/i.test(String(row[1] ?? ''))
+    const sheets = wb.SheetNames.flatMap(
+      (n) => parseSheet(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[n], { header: 1, blankrows: false, defval: null })) ?? []
     )
-    if (headerRowIdx === -1) return bad('Format file tidak dikenali — unduh template dari tombol Ekspor dulu, ya')
-    const header = grid[headerRowIdx].map((c) => String(c ?? '').trim())
+    if (!sheets.length) return bad('Format file tidak dikenali. Unduh dulu "Format import" dari menu Excel, lalu isi nilainya di situ.')
 
-    // peta kolom: index → { kind: 'tp'|'sts'|'sas', tpId? }
-    // ASTS/ASAS = istilah baru (Asesmen Sumatif Tengah/Akhir Semester);
-    // STS/SAS (versi lama) tetap diterima agar file lama masih bisa diimpor.
-    const colMap: { index: number; kind: 'tp' | 'sts' | 'sas'; tpId?: number }[] = []
-    header.forEach((h, idx) => {
-      if (idx < 2) return // NIS, Nama
-      if (h === 'ASTS' || h === 'STS') colMap.push({ index: idx, kind: 'sts' })
-      else if (h === 'ASAS' || h === 'SAS') colMap.push({ index: idx, kind: 'sas' })
-      else {
-        const m = h.match(/^TP\s*(\d+)/i)
-        if (m) {
-          const n = Number(m[1])
-          const tp = subject.objectives[n - 1]
-          if (tp) colMap.push({ index: idx, kind: 'tp', tpId: tp.id })
-        }
-      }
-    })
-    if (!colMap.length) return bad('Tidak ada kolom nilai (TP / ASTS / ASAS) yang dikenali di file')
+    const school = await db.school.findFirst()
+    const semester = school?.semester ?? '1'
+    const academicYear = school?.academicYear ?? '2025/2026'
+    const rooms = await db.classroom.findMany()
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
-    /* ---- proses baris ---- */
-    const unmatched: string[] = []
     const ops: Prisma.PrismaPromise<unknown>[] = []
-    let matchedRows = 0
-    let cells = 0
+    const results: { label: string; students: number; cells: number }[] = []
+    const unmatched: string[] = []
 
-    for (let i = headerRowIdx + 1; i < grid.length; i++) {
-      const row = grid[i]
-      if (!Array.isArray(row)) continue
-      const nis = String(row[0] ?? '').trim()
-      const nama = String(row[1] ?? '').trim()
-      if (!nis && !nama) continue
+    for (const sheet of sheets) {
+      const done = await readSheet(sheet)
+      if (typeof done === 'string') return bad(`${sheet.subjectName} kelas ${sheet.className}: ${done}`)
+      if (done.cells) results.push(done)
+    }
 
-      const student = byNis.get(nis)
-      if (!student) {
-        if (nis || nama) unmatched.push(nis ? `${nis} — ${nama}` : nama)
-        continue
+    if (!ops.length) return bad('Tidak ada nilai terisi yang bisa diimpor. Cek isian dan NIS siswa.')
+    await db.$transaction(ops)
+    return ok({ success: true, results, unmatched: unmatched.slice(0, 10), unmatchedCount: unmatched.length })
+
+    /** kembalikan pesan kesalahan, atau ringkasan lembar */
+    async function readSheet(sheet: ParsedSheet) {
+      if (sheet.semester !== semester || sheet.academicYear !== academicYear) {
+        return `file ini untuk semester ${sheet.semester} TA ${sheet.academicYear}, sekarang semester ${semester} TA ${academicYear}. Unduh format yang baru.`
       }
+      const room = rooms.find((r) => same(r.name, sheet.className))
+      if (!room) return 'kelas tidak ditemukan'
+      const err = await classAccessError(req, room.id)
+      if (err) return err
+      const subject = (await subjectsForClass(room.id, academicYear)).find((s) => same(s.name, sheet.subjectName))
+      if (!subject) return 'mata pelajaran ini tidak ada di kelas tersebut'
 
-      const tpData: Record<string, number | null> = {}
-      let sts: number | null | undefined
-      let sas: number | null | undefined
+      const [tps, students] = await Promise.all([
+        db.learningObjective.findMany({
+          where: { classId: room.id, subjectId: subject.id, ...tpInPeriod(academicYear, semester) },
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+        }),
+        db.student.findMany({ where: { classId: room.id, status: 'Aktif' }, select: { id: true, nis: true } }),
+      ])
+      const byNis = new Map(students.map((s) => [s.nis.trim(), s.id]))
+      let filled = 0
+      let cells = 0
 
-      for (const col of colMap) {
-        const raw = row[col.index]
-        const value = parseScore(raw)
-        if (value === undefined) continue // sel terisi teks aneh → skip
-        if (col.kind === 'tp' && col.tpId !== undefined) {
-          tpData[String(col.tpId)] = value === null ? null : clampScore(value)
-          if (value !== null) cells++
-        } else if (col.kind === 'sts') {
-          sts = value === null ? null : clampScore(value)
-          if (value !== null) cells++
-        } else if (col.kind === 'sas') {
-          sas = value === null ? null : clampScore(value)
-          if (value !== null) cells++
+      for (const row of sheet.rows) {
+        const studentId = byNis.get(row.nis)
+        const values = sheet.columns.flatMap((column) => {
+          const value = parseScore(row.cells[column.index])
+          return value === null ? [] : [{ column, value: clampScore(value) }]
+        })
+        if (!values.length) continue
+        if (!studentId) {
+          unmatched.push(`${row.nis} ${row.name}`.trim())
+          continue
         }
-      }
-
-      for (const [tpId, value] of Object.entries(tpData)) {
-        // sel kosong hanya menghapus nilai lama — tidak membuat baris baru
-        if (value === null) {
-          ops.push(
-            db.tpScore.updateMany({ where: { studentId: student.id, tpId: Number(tpId) }, data: { value: null } })
-          )
-        } else {
+        const sumatif: { sts?: number | null; sas?: number | null } = {}
+        for (const { column, value } of values) {
+          if (column.kind !== 'tp') {
+            sumatif[column.kind] = value
+            continue
+          }
+          const tp = matchTp(tps, column)
+          if (!tp) return `kolom TP ${column.number} tidak cocok dengan TP sekarang. Unduh format yang baru.`
           ops.push(
             db.tpScore.upsert({
-              where: { studentId_tpId: { studentId: student.id, tpId: Number(tpId) } },
+              where: { studentId_tpId: { studentId, tpId: tp.id } },
               update: { value },
-              create: { studentId: student.id, tpId: Number(tpId), value },
+              create: { studentId, tpId: tp.id, value },
             })
           )
         }
+        if (Object.keys(sumatif).length) {
+          ops.push(
+            db.subjectGrade.upsert({
+              where: { studentId_subjectId_semester_academicYear: { studentId, subjectId: subject.id, semester, academicYear } },
+              update: sumatif,
+              create: { studentId, subjectId: subject.id, semester, academicYear, ...sumatif },
+            })
+          )
+        }
+        filled++
+        cells += values.length
       }
-      if (sts !== undefined || sas !== undefined) {
-        const data: Record<string, number | null> = {}
-        if (sts !== undefined) data.sts = sts
-        if (sas !== undefined) data.sas = sas
-        ops.push(
-          db.subjectGrade.upsert({
-            where: { studentId_subjectId_semester_academicYear: { studentId: student.id, subjectId, semester, academicYear } },
-            update: data,
-            create: { studentId: student.id, subjectId, semester, academicYear, ...data },
-          })
-        )
-      }
-      matchedRows++
+      return { label: `${subject.name} · Kelas ${room.name}`, students: filled, cells }
     }
-
-    if (!matchedRows) {
-      return bad('Tidak ada baris siswa yang cocok dengan NIS di kelas ini. Pastikan NIS tidak berubah.')
-    }
-    if (!ops.length) {
-      return bad('Tidak ada nilai yang berubah di dalam file')
-    }
-
-    await db.$transaction(ops)
-
-    return ok({
-      success: true,
-      matched: matchedRows,
-      cells,
-      unmatched: unmatched.slice(0, 20),
-      unmatchedCount: unmatched.length,
-    })
   } catch (e) {
     return handleDbError(e)
   }
-}
-
-/** sel excel → number | null (kosong) | undefined (tidak valid / teks) */
-function parseScore(raw: unknown): number | null | undefined {
-  if (raw === null || raw === undefined || String(raw).trim() === '') return null
-  const n = Number(String(raw).replace(',', '.'))
-  if (!Number.isFinite(n)) return undefined
-  return n
 }

@@ -25,6 +25,8 @@ interface Sheet extends SheetInfo {
 
 const select = 'h-10 w-full rounded-xl border border-border bg-background px-3 text-sm sm:w-auto'
 const PRINT_CSS = `@media print {
+  [data-slot="dialog-content"] { position: static !important; transform: none !important; translate: none !important; max-width: none !important; max-height: none !important; overflow: visible !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; animation: none !important; }
+  body > :not([data-slot="dialog-content"]) { display: none !important; }
   body * { visibility: hidden !important; }
   #arsip-nilai, #arsip-nilai * { visibility: visible !important; }
   #arsip-nilai { position: absolute; left: 0; top: 0; width: 100%; overflow: visible !important; border: 0 !important; }
