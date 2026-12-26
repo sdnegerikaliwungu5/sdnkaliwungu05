@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
-import { today as todayWib, addDays } from '@/lib/library/date'
+import { ok, bad, handleDbError } from '@/lib/api-helpers'
+import { today as todayWib } from '@/lib/library/date'
+import { createLoan } from '@/lib/library/ops'
 
 /** GET /api/library/loans?status=dipinjam|kembali|'' (all) → loans with book+student */
 export async function GET(req: Request) {
@@ -43,41 +44,9 @@ export async function GET(req: Request) {
 /** POST /api/library/loans { bookId, studentId | borrowerName, days, copyNo? } */
 export async function POST(req: Request) {
   try {
-    const b = await req.json()
-    const bookId = asInt(b.bookId)
-    const studentId = asInt(b.studentId)
-    const borrowerName = studentId ? null : (asString(b.borrowerName)?.slice(0, 80) ?? null)
-    if (!bookId || (!studentId && !borrowerName)) return bad('Buku dan peminjam wajib diisi')
-    if (studentId) {
-      const student = await db.student.findUnique({ where: { id: studentId }, select: { status: true } })
-      if (!student) return bad('Siswa tidak ditemukan', 404)
-      if (student.status !== 'Aktif') return bad('Hanya siswa aktif. Pinjamkan sebagai peminjam Umum')
-    }
-
-    const book = await db.book.findUnique({ where: { id: bookId }, include: { loans: true } })
-    if (!book) return bad('Buku tidak ditemukan', 404)
-    const active = book.loans.filter((l) => l.status === 'dipinjam').length
-    if (active >= book.copies) return bad('Stok buku sedang habis dipinjam')
-    const copyNo = asInt(b.copyNo)
-    if (copyNo !== null) {
-      if (copyNo < 1 || copyNo > book.copies) return bad('Nomor eksemplar tidak ada pada buku ini')
-      if (book.loans.some((l) => l.status === 'dipinjam' && l.copyNo === copyNo)) return bad('Eksemplar ini masih dipinjam')
-    }
-
-    const days = asInt(b.days) === 7 ? 7 : 14
-    const borrow = asString(b.borrowDate) ?? todayWib()
-    const loan = await db.bookLoan.create({
-      data: {
-        bookId,
-        studentId,
-        borrowerName,
-        copyNo,
-        borrowDate: borrow,
-        dueDate: addDays(todayWib(), days),
-        status: 'dipinjam',
-      },
-    })
-    return ok(loan, 201)
+    const result = await createLoan(await req.json())
+    if ('error' in result) return bad(result.error, result.status)
+    return ok(result.loan, 201)
   } catch (e) {
     return handleDbError(e)
   }

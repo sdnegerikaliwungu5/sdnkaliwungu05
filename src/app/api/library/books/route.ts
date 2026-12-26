@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { ok, bad, handleDbError, asString, asInt } from '@/lib/api-helpers'
 import { today as todayWib } from '@/lib/library/date'
+import { normalizeCategory } from '@/lib/library/categories'
 
 /** GET /api/library/books?q=&category= → books with availability */
 export async function GET(req: Request) {
@@ -31,6 +32,7 @@ export async function GET(req: Request) {
         isbn: b.isbn,
         description: b.description,
         copies: b.copies,
+        coverVersion: b.coverVersion,
         available,
         activeLoans: active.length,
         overdueCount: overdue.length,
@@ -56,7 +58,7 @@ export async function POST(req: Request) {
         code: asString(b.code) ?? `BK-${String(count + 1).padStart(3, '0')}`,
         title,
         author,
-        category: asString(b.category) ?? 'Lainnya',
+        category: normalizeCategory(b.category),
         isbn: asString(b.isbn) ?? null,
         description: asString(b.description)?.slice(0, 1000) ?? null,
         copies: Math.max(1, asInt(b.copies) ?? 1),

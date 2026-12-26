@@ -24,7 +24,7 @@ import {
   ChartSpline,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete, qs } from '@/lib/api'
 import { useDebounced } from '@/hooks/use-debounced'
 import { avatarColor, formatDateID, formatDateIDShort, getInitials } from '@/lib/format'
 import { PageHeader } from '@/components/shared/page-header'
@@ -62,6 +62,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ScanDialog } from '@/components/library/scan-dialog'
+import { CoverField } from '@/components/library/cover'
+import { coverUrl } from '@/lib/library/cover-url'
+import { SyncNotice } from '@/components/library/sync-notice'
+import { BOOK_CATEGORIES, DEFAULT_CATEGORY } from '@/lib/library/categories'
 import { LabelDialog, type LabelBook } from '@/components/library/label-dialog'
 
 /* ---------------- types & api ---------------- */
@@ -75,6 +79,7 @@ interface Book {
   isbn: string | null
   description: string | null
   copies: number
+  coverVersion: number
   available: number
   activeLoans: number
   overdueCount: number
@@ -108,21 +113,18 @@ interface LoansResponse {
 
 /* ---------------- constants ---------------- */
 
-const BOOK_CATEGORIES = ['Fiksi', 'Non-Fiksi', 'Pelajaran', 'Referensi', 'Ensiklopedia', 'Majalah']
-
 const CATEGORY_STYLE: Record<string, string> = {
-  'Fiksi': 'bg-violet-50 text-violet-700',
-  'Non-Fiksi': 'bg-blue-50 text-blue-700',
-  'Pelajaran': 'bg-green-50 text-green-700',
-  'Referensi': 'bg-amber-50 text-amber-700',
-  'Ensiklopedia': 'bg-cyan-50 text-cyan-700',
-  'Majalah': 'bg-rose-50 text-rose-700',
+  'Agama': 'bg-emerald-50 text-emerald-700',
+  'Pelajaran': 'bg-blue-50 text-blue-700',
+  'Pengetahuan Umum': 'bg-amber-50 text-amber-700',
+  'Cerita Anak': 'bg-violet-50 text-violet-700',
+  'Keterampilan dan Hiburan': 'bg-rose-50 text-rose-700',
 }
 
 const EMPTY_FORM = {
   title: '',
   author: '',
-  category: 'Pelajaran',
+  category: DEFAULT_CATEGORY,
   isbn: '',
   description: '',
   copies: '1',
@@ -158,6 +160,7 @@ export function LibraryWorkspace() {
   const [editing, setEditing] = useState<Book | null>(null)
   const [form, setForm] = useState<BookForm>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
+  const [cover, setCover] = useState<string | null | undefined>(undefined)
 
   // borrow dialog
   const [borrowFor, setBorrowFor] = useState<Book | null>(null)
@@ -204,12 +207,14 @@ export function LibraryWorkspace() {
   /* ---- book form ---- */
   function openCreate() {
     setEditing(null)
+    setCover(undefined)
     setForm(EMPTY_FORM)
     setFormOpen(true)
   }
 
   function openEdit(b: Book) {
     setEditing(b)
+    setCover(undefined)
     setForm({
       title: b.title,
       author: b.author,
@@ -233,12 +238,15 @@ export function LibraryWorkspace() {
     setSaving(true)
     try {
       const payload = { ...form, copies: Number(form.copies) }
-      if (editing) {
-        await apiPatch(`/library/books/${editing.id}`, payload)
-        toast.success('Data buku diperbarui', { description: form.title })
-      } else {
-        await apiPost('/library/books', payload)
-        toast.success('Buku ditambahkan ke koleksi', { description: form.title })
+      const saved = editing
+        ? await apiPatch<{ id: number }>(`/library/books/${editing.id}`, payload)
+        : await apiPost<{ id: number }>('/library/books', payload)
+      toast.success(editing ? 'Data buku diperbarui' : 'Buku ditambahkan ke koleksi', { description: form.title })
+      if (cover !== undefined) {
+        // bukunya sudah tersimpan, jadi kegagalan sampul cukup diberi tahu (jangan sampai buku dobel)
+        await apiPut(`/library/books/${saved.id}/cover`, { image: cover }).catch(() =>
+          toast.error('Sampul gagal disimpan. Coba lagi lewat tombol edit.')
+        )
       }
       setFormOpen(false)
       queryClient.invalidateQueries({ queryKey: ['library-books'] })
@@ -358,6 +366,8 @@ export function LibraryWorkspace() {
         </Button>
       </PageHeader>
 
+      <SyncNotice />
+
       <Tabs value={tab} onValueChange={setTab}>
         <div className="mb-4">
           <TabsList className="h-11 w-full rounded-xl bg-muted/60 p-1 sm:w-fit">
@@ -476,8 +486,12 @@ export function LibraryWorkspace() {
                       >
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                              <BookOpen className="h-4.5 w-4.5" />
+                            <span className="flex h-12 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-indigo-50 text-indigo-600">
+                              {b.coverVersion ? (
+                                <img src={coverUrl(b.id, b.coverVersion)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                              ) : (
+                                <BookOpen className="h-4.5 w-4.5" />
+                              )}
                             </span>
                             <div className="min-w-0">
                               <p className="max-w-[220px] truncate font-semibold text-slate-800">{b.title}</p>
@@ -552,7 +566,10 @@ export function LibraryWorkspace() {
                     className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
+                      {b.coverVersion ? (
+                        <img src={coverUrl(b.id, b.coverVersion)} alt="" loading="lazy" className="h-16 w-12 shrink-0 rounded-lg object-cover" />
+                      ) : null}
+                      <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-slate-800">{b.title}</p>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {b.author} · <span className="font-mono">{b.code}</span>
@@ -819,6 +836,13 @@ export function LibraryWorkspace() {
             </DialogTitle>
           </DialogHeader>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Sampul Buku" className="sm:col-span-2">
+              <CoverField
+                current={editing?.coverVersion ? coverUrl(editing.id, editing.coverVersion) : null}
+                value={cover}
+                onChange={setCover}
+              />
+            </Field>
             <Field label="Judul Buku *" className="sm:col-span-2">
               <Input
                 value={form.title}

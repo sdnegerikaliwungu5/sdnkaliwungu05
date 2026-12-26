@@ -40,6 +40,16 @@ export async function migrateClassSubjects() {
     'ALTER TABLE "School" ADD COLUMN "contacts" TEXT',
     'ALTER TABLE "School" ADD COLUMN "vision" TEXT',
     'ALTER TABLE "School" ADD COLUMN "mission" TEXT',
+    // sampul buku
+    'ALTER TABLE "Book" ADD COLUMN "coverVersion" INTEGER NOT NULL DEFAULT 0',
+    'CREATE TABLE IF NOT EXISTS "BookCover" ("bookId" INTEGER NOT NULL PRIMARY KEY, "data" TEXT NOT NULL, CONSTRAINT "BookCover_bookId_fkey" FOREIGN KEY ("bookId") REFERENCES "Book" ("id") ON DELETE CASCADE ON UPDATE CASCADE)',
+    // kategori buku disederhanakan menjadi lima
+    `UPDATE "Book" SET "category" = 'Cerita Anak' WHERE "category" = 'Fiksi'`,
+    `UPDATE "Book" SET "category" = 'Keterampilan dan Hiburan' WHERE "category" = 'Majalah'`,
+    `UPDATE "Book" SET "category" = 'Pengetahuan Umum' WHERE "category" NOT IN ('Agama', 'Pelajaran', 'Pengetahuan Umum', 'Cerita Anak', 'Keterampilan dan Hiburan')`,
+    // arsip kunjungan
+    'ALTER TABLE "LibraryVisit" ADD COLUMN "archivedYear" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "visitsArchivedAt" TEXT',
   ]
   for (const sql of ddl) {
     try {
@@ -74,6 +84,21 @@ export async function migrateClassSubjects() {
     },
     { maxWait: 10_000, timeout: 60_000 }
   )
+}
+
+/**
+ * Penanda unik dari mode pengunjung offline. Dijalankan setelah migratePublicBorrower
+ * karena migrasi itu menyalin ulang tabel BookLoan.
+ */
+export async function migrateOfflineSync() {
+  for (const table of ['BookLoan', 'LibraryVisit']) {
+    try {
+      await db.$executeRawUnsafe(`ALTER TABLE "${table}" ADD COLUMN "clientId" TEXT`)
+    } catch (e) {
+      if (!String(e).includes('duplicate column')) throw e
+    }
+    await db.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "${table}_clientId_key" ON "${table}" ("clientId")`)
+  }
 }
 
 /**

@@ -1,3 +1,4 @@
+import { DEFAULT_CATEGORY, normalizeCategory } from '@/lib/library/categories'
 import type { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { sequenceOf, letterSettings } from '@/lib/letter-sequence'
@@ -199,14 +200,14 @@ export const HANDLERS: Record<EntityKey, Entity> = {
         const data = {
           title: r.title.trim(),
           author: r.author.trim(),
-          category: opt(r.category) ?? 'Lainnya',
+          ...(r.category?.trim() && { category: normalizeCategory(r.category) }),
           isbn: opt(r.isbn),
           copies: Math.max(1, int(r.copies) ?? 1),
           // berkas lama tanpa kolom ini tidak menghapus deskripsi yang sudah ada
           ...(r.description?.trim() && { description: r.description.trim().slice(0, 1000) }),
         }
         if (existing.has(code)) p.update(() => db.book.update({ where: { code }, data }))
-        else p.add(() => db.book.create({ data: { code, ...data } }))
+        else p.add(() => db.book.create({ data: { code, category: DEFAULT_CATEGORY, ...data } }))
       })
       return p.plan
     },

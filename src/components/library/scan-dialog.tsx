@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BookOpenCheck, BookUser, Camera, CheckCircle2, Loader2, ScanLine } from 'lucide-react'
 import { toast } from 'sonner'
-import { apiGet, apiPatch, apiPost, qs } from '@/lib/api'
 import { formatDateID } from '@/lib/format'
 import { copyLabel } from '@/lib/library/qr'
+import { PENDING_NOTE, useLibrarySource, type LoanInfo, type ScanResult } from '@/components/library/source'
 import { QrCamera } from '@/components/library/qr-camera'
 import { BorrowerPicker, type Borrower } from '@/components/library/borrower-picker'
 import { Button } from '@/components/ui/button'
@@ -14,23 +14,6 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-
-interface LoanInfo {
-  id: number
-  studentName: string
-  className: string
-  borrowDate: string
-  dueDate: string
-  overdue: boolean
-}
-
-interface ScanResult {
-  book: { id: number; code: string; title: string; author: string }
-  copyNo: number
-  available: number
-  loan: LoanInfo | null
-  manualLoans: LoanInfo[]
-}
 
 export type ScanMode = 'semua' | 'pinjam' | 'kembali'
 
@@ -66,6 +49,7 @@ export function ScanDialog({
 
 function ScanFlow({ mode }: { mode: ScanMode }) {
   const queryClient = useQueryClient()
+  const source = useLibrarySource()
   const [result, setResult] = useState<ScanResult | null>(null)
   const [typed, setTyped] = useState('')
   const [loading, setLoading] = useState(false)
@@ -82,7 +66,7 @@ function ScanFlow({ mode }: { mode: ScanMode }) {
     setDone('')
     setLoading(true)
     try {
-      setResult(await apiGet<ScanResult>(`/library/scan${qs({ code: code.trim() })}`))
+      setResult(await source.lookup(code.trim()))
       setTyped('')
     } catch (e) {
       setResult(null)
@@ -92,12 +76,12 @@ function ScanFlow({ mode }: { mode: ScanMode }) {
     }
   }
 
-  async function run(action: () => Promise<unknown>, message: string) {
+  async function run(action: () => Promise<boolean>, message: string) {
     setBusy(true)
     try {
-      await action()
+      const sent = await action()
       setResult(null)
-      setDone(message)
+      setDone(sent ? message : message + PENDING_NOTE)
       for (const key of ['library-books', 'library-loans', 'dashboard']) queryClient.invalidateQueries({ queryKey: [key] })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Gagal menyimpan')
@@ -107,20 +91,10 @@ function ScanFlow({ mode }: { mode: ScanMode }) {
   }
 
   const giveBack = (loan: LoanInfo, title: string) =>
-    run(() => apiPatch(`/library/loans/${loan.id}`, {}), `${title} dikembalikan oleh ${loan.studentName}`)
+    run(() => source.giveBack(loan, title), `${title} dikembalikan oleh ${loan.studentName}`)
 
   const borrow = (r: ScanResult, who: Borrower) =>
-    run(
-      () =>
-        apiPost('/library/loans', {
-          bookId: r.book.id,
-          studentId: who.studentId,
-          borrowerName: who.borrowerName,
-          days: Number(days),
-          copyNo: r.copyNo,
-        }),
-      `${r.book.title} dipinjam oleh ${who.name}`
-    )
+    run(() => source.borrow(r, who, Number(days)), `${r.book.title} dipinjam oleh ${who.name}`)
 
   function scanAgain() {
     setResult(null)
@@ -198,7 +172,7 @@ function ScanFlow({ mode }: { mode: ScanMode }) {
                     Dipinjam tanpa nomor eksemplar. Bila buku ini sedang dikembalikan, pilih nama peminjamnya:
                   </p>
                   {result.manualLoans.map((l) => (
-                    <div key={l.id} className="flex items-center justify-between gap-2">
+                    <div key={l.clientId ?? l.id} className="flex items-center justify-between gap-2">
                       <LoanRow loan={l} />
                       <Button size="sm" variant="outline" disabled={busy} onClick={() => giveBack(l, result.book.title)}>
                         Kembalikan

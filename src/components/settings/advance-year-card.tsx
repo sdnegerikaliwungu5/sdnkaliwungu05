@@ -120,7 +120,7 @@ export function AdvanceYearSection({ onAdvanced }: { onAdvanced?: () => void }) 
       toast.success(`Tahun pelajaran baru: ${res.newYear}`, {
         description:
           `${res.promoted} siswa naik kelas · ${res.graduated} lulusan ${res.graduateYear} · ` +
-          `${res.subjectsCopied} mapel disalin · ${res.sheets} daftar nilai diarsipkan` +
+          `${res.subjectsCopied} mapel disalin · ${res.sheets} daftar nilai diarsipkan · kunjungan perpustakaan diarsipkan` +
           `${tinggalTxt}${tlTxt}${belumTxt}`,
         duration: 10000,
       })
@@ -220,6 +220,12 @@ export function AdvanceYearSection({ onAdvanced }: { onAdvanced?: () => void }) 
                     <span>
                       Mata pelajaran TA {data?.current} disalin ke TA {nextYear}; tahun pelajaran sekolah
                       berubah menjadi <b>{nextYear}</b>, semester diatur ulang ke 1.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+                    <span>
+                      <b>Buku kunjungan</b> perpustakaan disimpan ke arsip TA {data?.current}.
                     </span>
                   </li>
                   </>)}
