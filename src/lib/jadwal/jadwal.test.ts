@@ -1,131 +1,117 @@
 import { describe, expect, test } from 'bun:test'
-import { blockSlots, buildDay, capacity, distributeDaily, clash, lessonProblems, parseBlocks, resolveDay, schoolDays, toMin, toTime, type Lesson } from './time'
-import { buildContext, feasibility } from './engine'
-import { fromSheets, toSheets } from './excel'
-import { DEFAULT_SETTINGS, emptyData, type Settings } from './types'
+import { KOKU, buildLessons, dayGrid, defaultConfig, subjectColor, toTime, type Config, type Klass, type Lesson, type Placed } from './model'
+import { moveBlock, problemAt } from './move'
+import { solve, type SolveInput, type SolveResult } from './solve'
 
-const at = (s: string, e: string) => ({ start: toMin(s), end: toMin(e) })
-const show = (s: Settings, level: number, day: number) =>
-  buildDay(resolveDay(s, level, day)).map((p) => `${p.type}:${toTime(p.start)}-${toTime(p.end)}`)
-const lesson = (id: string, o: Partial<Lesson>): Lesson => ({ id, day: 1, classIds: [1], teacherIds: [1], roomIds: [], ...at('07:00', '07:35'), ...o })
+/** 6 kelas; mapel 1..7; PJOK (6) dan Agama (7) dipegang guru khusus */
+function school(patch: Partial<Config> = {}, agama = [1, 2, 3, 4, 5, 6]) {
+  const classes: Klass[] = [1, 2, 3, 4, 5, 6].map((n) => ({ id: n, name: `${n}A`, level: n, homeroomId: n }))
+  const subjects = [1, 2, 3, 4, 5, 6, 7]
+  const config: Config = { ...defaultConfig(), ...patch }
+  const need = [8, 6, 5, 4, 2, 3, 4]
+  for (const c of classes) subjects.forEach((s, i) => (config.jp[`${s}:${c.level}`] = need[i]))
+  config.guru = [
+    { id: 'a', teacherId: 10, subjectId: 6, classIds: [1, 2, 3, 4, 5, 6] },
+    { id: 'b', teacherId: 11, subjectId: 7, classIds: agama },
+  ]
+  const classSubjects = Object.fromEntries(classes.map((c) => [c.id, subjects]))
+  return { config, classes, lessons: buildLessons(config, classes, classSubjects) }
+}
+const input = (s: ReturnType<typeof school>): SolveInput => ({ ...s, subjectNames: {}, teacherNames: {}, seed: 7 })
 
-describe('bentrok', () => {
-  test('dicek dari jam, bukan nomor JP (durasi JP berbeda)', () => {
-    // JP ke-2 kelas 35' (07:35-08:10) menimpa JP ke-1 kelas 45' (07:00-07:45)
-    expect(clash(lesson('a', { ...at('07:00', '07:45') }), lesson('b', { classIds: [2], ...at('07:35', '08:10') }))).toEqual(['guru'])
-  })
-  test('bersambung tepat tidak bentrok; hari lain tidak bentrok', () => {
-    expect(clash(lesson('a', {}), lesson('b', { ...at('07:35', '08:10') }))).toEqual([])
-    expect(clash(lesson('a', {}), lesson('b', { day: 2 }))).toEqual([])
-  })
-  test('kelas, ruangan, dan team teaching', () => {
-    expect(clash(lesson('a', { roomIds: ['lab'] }), lesson('b', { teacherIds: [2], roomIds: ['lab'] }))).toEqual(['kelas', 'ruangan'])
-    expect(clash(lesson('a', { teacherIds: [1, 2] }), lesson('b', { classIds: [2], teacherIds: [3, 2] }))).toEqual(['guru'])
-  })
-})
-
-describe('istirahat', () => {
-  test('susunan default SD', () => {
-    expect(show(DEFAULT_SETTINGS, 4, 2)).toEqual([
-      'jp:07:00-07:35', 'jp:07:35-08:10', 'jp:08:10-08:45', 'break:08:45-09:00', 'jp:09:00-09:35', 'jp:09:35-10:10',
-      'break:10:10-10:25', 'jp:10:25-11:00', 'jp:11:00-11:35', 'jp:11:35-12:10',
-    ])
-  })
-  test('pelajaran yang menimpa istirahat ditandai', () => {
-    const plan = resolveDay(DEFAULT_SETTINGS, 4, 2)
-    expect(lessonProblems(at('08:30', '09:05'), buildDay(plan), plan)).toEqual(['istirahat'])
-    expect(lessonProblems(at('09:00', '09:35'), buildDay(plan), plan)).toEqual([])
-  })
-  test('blok tidak terpotong istirahat kecuali diizinkan', () => {
-    const periods = buildDay(resolveDay(DEFAULT_SETTINGS, 4, 2))
-    const breaks = periods.filter((p) => p.type === 'break')
-    for (const slot of blockSlots(periods, 3)) {
-      expect(breaks.some((b) => slot.start < b.end && b.start < slot.end)).toBe(false)
-    }
-    expect(blockSlots(periods, 3).length).toBe(2)
-    expect(blockSlots(periods, 4)).toEqual([])
-    expect(blockSlots(periods, 4, true).length).toBeGreaterThan(0)
-  })
-  test('upacara Senin dihitung JP atau tidak', () => {
-    expect(capacity(buildDay(resolveDay(DEFAULT_SETTINGS, 4, 1)))).toBe(7)
-    const s = structuredClone(DEFAULT_SETTINGS)
-    s.days['1'].ceremony!.countsJp = false
-    expect(capacity(buildDay(resolveDay(s, 4, 1)))).toBe(7)
-    s.base.end = '13:00'
-    expect(capacity(buildDay(resolveDay(s, 4, 1)))).toBe(8)
-  })
-})
-
-describe('jam pulang', () => {
-  test('Jumat selesai paling lambat 11.30', () => {
-    const periods = buildDay(resolveDay(DEFAULT_SETTINGS, 6, 5))
-    expect(periods.at(-1)!.end).toBeLessThanOrEqual(toMin('11:30'))
-    expect(capacity(periods)).toBe(6)
-  })
-  test('tidak ada periode melewati batas, di semua kombinasi', () => {
-    for (const jp of [35, 40, 45]) {
-      for (const level of [1, 6]) {
-        const s = structuredClone(DEFAULT_SETTINGS)
-        s.base.jp = jp
-        for (const day of schoolDays(s, level)) {
-          const plan = resolveDay(s, level, day)
-          for (const p of buildDay(plan)) expect(p.end).toBeLessThanOrEqual(toMin(plan.end))
-        }
+function check(s: ReturnType<typeof school>, result: SolveResult): Placed[] {
+  if (!('placed' in result)) throw new Error(result.problems.join(' | '))
+  const { placed } = result
+  const ctx = { ...s, teacherNames: {} }
+  for (const p of placed) expect(problemAt(ctx, p, placed)).toBeNull()
+  for (const l of s.lessons) {
+    const got = placed.filter((p) => p.classId === l.classId && p.subjectId === l.subjectId).reduce((a, p) => a + p.n, 0)
+    expect(got).toBe(l.jp)
+  }
+  for (const c of s.classes) {
+    for (let day = 1; day <= s.config.days; day++) {
+      const mine = placed.filter((p) => p.classId === c.id && p.day === day).sort((a, b) => a.jp - b.jp)
+      let next = 1
+      for (const p of mine) {
+        expect(p.jp).toBe(next) // tanpa jam kosong & tanpa tumpang tindih
+        next += p.n
       }
+      const slots = dayGrid(s.config, day).slots.slice(0, next - 1)
+      for (const seg of new Set(slots.map((x) => x.seg))) expect(slots.filter((x) => x.seg === seg).length).toBeGreaterThan(1)
     }
+  }
+  return placed
+}
+
+describe('penyusun jadwal', () => {
+  test('6 kelas tanpa bentrok guru dan tanpa jam nyempil', () => {
+    const s = school()
+    check(s, solve(input(s)))
   })
-  test('batas pulang per kelas tidak memperpanjang Jumat', () => {
-    const s = structuredClone(DEFAULT_SETTINGS)
-    s.levels['6'] = { end: '14:00' }
-    s.levels['1'] = { end: '10:10', schoolDays: 5 }
-    expect(resolveDay(s, 6, 5).end).toBe('11:30')
-    expect(resolveDay(s, 6, 2).end).toBe('14:00')
-    expect(resolveDay(s, 1, 5).end).toBe('10:10')
-    expect(schoolDays(s, 1)).toEqual([1, 2, 3, 4, 5])
+
+  test('5 hari + kokurikuler + pembiasaan + jam pulang Jumat', () => {
+    const s = school({
+      days: 5,
+      koku: true,
+      breaks: [{ afterJp: 4, minutes: 15 }],
+      habits: [{ id: 'u', name: 'Upacara', minutes: 35, days: [1] }],
+      maxEnd: { '5': '11:00' },
+    })
+    const placed = check(s, solve(input(s)))
+    expect(placed.filter((p) => p.classId === 1 && p.subjectId === KOKU).reduce((a, p) => a + p.n, 0)).toBe(7)
   })
-  test('pelajaran lewat jam pulang ditandai', () => {
-    const plan = resolveDay(DEFAULT_SETTINGS, 4, 5)
-    expect(lessonProblems(at('11:00', '11:35'), buildDay(plan), plan)).toEqual(['jam pulang'])
+
+  test('mapel diminta di hari tertentu dan guru tidak hadir dihormati', () => {
+    // agama sebagian dipegang wali kelas: cukup ruang untuk memenuhi semua permintaan
+    const s = school({ onDays: { '5': [3] }, teacherRules: { '10': { days: { '6': { to: '08:45' } } } } }, [1, 2, 3])
+    const placed = check(s, solve(input(s)))
+    expect(placed.filter((p) => p.subjectId === 5).every((p) => p.day === 3)).toBe(true)
+    expect(placed.filter((p) => p.subjectId === 6 && p.day === 6).every((p) => p.jp + p.n <= 4)).toBe(true)
+  })
+
+  test('menjelaskan bila beban guru tidak mungkin', () => {
+    const s = school({ teacherRules: { '10': { maxJp: 5 } } })
+    const result = solve(input(s))
+    expect('problems' in result && result.problems[0]).toContain('beban maksimal')
   })
 })
 
-describe('pemerataan JP', () => {
-  test('hari biasa berselisih maksimal 1, hari pendek sebatas kapasitas', () => {
-    const caps = [7, 8, 8, 8, 6, 8]
-    for (let total = 0; total <= 45; total++) {
-      const load = distributeDaily(total, caps)!
-      expect(load.reduce((a, b) => a + b, 0)).toBe(total)
-      load.forEach((v, i) => expect(v).toBeLessThanOrEqual(caps[i]))
-      // selisih > 1 hanya boleh karena hari yang lebih sedikit sudah penuh
-      load.forEach((v, i) => load.forEach((w) => w - v > 1 && expect(v).toBe(caps[i])))
-    }
-  })
-  test('kapasitas tidak cukup', () => expect(distributeDaily(50, [8, 8, 8, 8, 6, 8])).toBeNull())
-})
+describe('susunan jam & geser', () => {
+  const config = defaultConfig()
+  const classes: Klass[] = [
+    { id: 1, name: '1A', level: 1, homeroomId: 1 },
+    { id: 2, name: '2A', level: 2, homeroomId: 2 },
+  ]
+  const lessons: Lesson[] = [
+    { classId: 1, subjectId: 1, jp: 2, teacherId: 9, roomId: '' },
+    { classId: 1, subjectId: 2, jp: 2, teacherId: 1, roomId: '' },
+    { classId: 2, subjectId: 1, jp: 2, teacherId: 9, roomId: '' },
+  ]
+  const ctx = { config, classes, lessons, teacherNames: { 9: 'Pak Budi' } }
+  const placed: Placed[] = [
+    { id: 'a', classId: 1, subjectId: 1, day: 1, jp: 1, n: 2 },
+    { id: 'b', classId: 1, subjectId: 2, day: 2, jp: 1, n: 2 },
+    { id: 'c', classId: 2, subjectId: 1, day: 3, jp: 1, n: 2 },
+  ]
 
-describe('data', () => {
-  const classes = [{ id: 1, name: '2A', level: 2 }]
-  const teachers = [{ id: 7, nip: '1985', name: 'Bu Siti' }]
-  const data = () => ({
-    ...emptyData(),
-    rooms: [{ id: 'r', name: 'Lapangan', type: 'lapangan' as const }],
-    groups: [],
-    teachers: { '7': { maxJp: 4, days: { '2': { off: true }, '3': { from: '07:00', to: '10:00' } } } },
-    loads: [{ id: 'l', classId: 1, subject: 'PJOK', jp: 5, teacherIds: [7], roomId: 'r', blocks: '2+2', allowSplit: false }],
+  test('istirahat memisahkan bagian hari', () => {
+    const { slots } = dayGrid(config, 1)
+    expect(toTime(slots[3].start)).toBe('09:00')
+    expect([slots[2].seg, slots[3].seg]).toEqual([0, 1])
   })
-  test('pola blok dan beban maksimal', () => {
-    expect(parseBlocks('2+2+1')).toEqual([2, 2, 1])
-    expect(parseBlocks('2+x')).toBeNull()
-    const issues = feasibility(buildContext(data(), classes), teachers).join('\n')
-    expect(issues).toContain('tidak berjumlah 5 JP')
-    expect(issues).toContain('melebihi maksimal 4 JP')
+
+  test('menukar dua blok', () => {
+    const out = moveBlock(ctx, placed, 'a', 2, 1)
+    expect('placed' in out && out.placed.map((p) => p.day)).toEqual([2, 1, 3])
   })
-  test('ekspor lalu impor menghasilkan data yang sama', () => {
-    const before = data()
-    const sheets = Object.fromEntries(toSheets(before, { classes, teachers }).map((s) => [s.name, s.rows]))
-    const after = fromSheets({ ...emptyData(), rooms: before.rooms }, { classes, teachers }, sheets)
-    expect(after.errors).toEqual([])
-    expect(after.data.teachers).toEqual(before.teachers)
-    expect(after.data.loads.map(({ id, ...l }) => (void id, l))).toEqual(before.loads.map(({ id, ...l }) => (void id, l)))
+
+  test('menolak guru bentrok dan terpotong istirahat', () => {
+    expect(moveBlock(ctx, placed, 'a', 3, 1)).toEqual({ error: 'Pak Budi sedang mengajar di kelas 2A pada jam itu' })
+    expect(moveBlock(ctx, placed, 'a', 4, 3)).toEqual({ error: 'Pelajaran akan terpotong istirahat' })
+  })
+
+  test('warna tiap mapel berbeda', () => {
+    const ids = Array.from({ length: 20 }, (_, i) => i + 1)
+    expect(new Set(ids.map((i) => subjectColor(i, ids).background)).size).toBe(20)
   })
 })

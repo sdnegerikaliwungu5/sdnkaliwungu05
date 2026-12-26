@@ -752,7 +752,7 @@ function DaftarNilaiView() {
         <EmptyState
           icon={BookOpenCheck}
           title="Belum ada mata pelajaran di kelas ini"
-          desc="Daftar mata pelajaran kini diatur dari modul Jadwal Pelajaran — tambahkan mapel di sana, lalu kembali untuk mengisi TP dan nilai."
+          desc="Mata pelajaran diisi di modul Jadwal Pelajaran (langkah 1). Setelah itu kembali ke sini untuk mengisi TP dan nilai."
           action={
             user?.role !== 'guru' ? (
               <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => openWorkspace('schedule')}>
