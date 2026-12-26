@@ -62,6 +62,7 @@ model School {
   letterDigits    Int     @default(3) // lebar nomor urut (001)
   letterStart     Int     @default(1) // nomor urut awal pada letterStartYear
   letterStartYear Int?
+  visitsArchivedAt String? // waktu terakhir kunjungan diarsipkan (ISO)
   updatedAt     DateTime @updatedAt
 }
 
@@ -406,12 +407,21 @@ model Book {
   code      String     @unique
   title     String
   author    String
-  category  String // Fiksi | Non-Fiksi | Pelajaran | Referensi | Ensiklopedia | Majalah
+  category  String // lihat lib/library/categories.ts
   isbn      String?
   description String?
   copies    Int        @default(1)
+  coverVersion Int     @default(0) // 0 = tanpa sampul
   createdAt DateTime   @default(now())
   loans     BookLoan[]
+  cover     BookCover?
+}
+
+/// Sampul buku (JPEG kecil, base64) dipisah agar daftar buku tetap ringan
+model BookCover {
+  bookId Int    @id
+  book   Book   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  data   String
 }
 
 model BookLoan {
@@ -426,6 +436,7 @@ model BookLoan {
   returnDate String? // YYYY-MM-DD
   status     String   @default("dipinjam") // dipinjam | kembali
   copyNo     Int? // nomor eksemplar dari label QR; null = dicatat manual
+  clientId   String?  @unique // id dari mode pengunjung agar tidak tersimpan dua kali
   createdAt  DateTime @default(now())
 
   @@index([status])
@@ -441,6 +452,8 @@ model LibraryVisit {
   detail    String? // cth. kelas siswa, atau nama guru pendamping
   count     Int      @default(1)
   purpose   String?
+  clientId  String?  @unique
+  archivedYear String? // tahun pelajaran; null = belum diarsipkan
   createdAt DateTime @default(now())
 
   @@index([date])

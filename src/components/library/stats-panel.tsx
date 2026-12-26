@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { apiDelete, apiGet } from '@/lib/api'
 import { formatDateIDShort } from '@/lib/format'
 import type { StatPoint } from '@/lib/library/stats'
+import { VisitArchive, type ArchiveSummary } from '@/components/library/visit-archive'
 import { VisitDialog } from '@/components/library/visit-form'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { Button } from '@/components/ui/button'
@@ -44,7 +45,7 @@ export function StatsPanel() {
   })
   const visitsQ = useQuery({
     queryKey: ['library-visits'],
-    queryFn: () => apiGet<{ data: Visit[]; today: number }>('/library/visits'),
+    queryFn: () => apiGet<{ data: Visit[]; today: number; archives: ArchiveSummary[] }>('/library/visits'),
   })
   const points = statsQ.data?.points ?? []
 
@@ -138,6 +139,8 @@ export function StatsPanel() {
           </ul>
         )}
       </div>
+
+      <VisitArchive archives={visitsQ.data?.archives ?? []} />
 
       <VisitDialog open={formOpen} onOpenChange={setFormOpen} />
       <ConfirmDialog

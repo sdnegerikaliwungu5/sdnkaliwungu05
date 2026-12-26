@@ -235,9 +235,15 @@ export async function POST(req: Request) {
         })
       }
 
+      // buku kunjungan perpustakaan tahun ini masuk arsip
+      const { count: visitsArchived } = await tx.libraryVisit.updateMany({
+        where: { archivedYear: null },
+        data: { archivedYear: current },
+      })
+
       await tx.school.update({
         where: { id: 'school' },
-        data: { academicYear: next, semester: '1' },
+        data: { academicYear: next, semester: '1', visitsArchivedAt: new Date().toISOString() },
       })
 
       return {
@@ -245,6 +251,7 @@ export async function POST(req: Request) {
         graduated,
         skipped,
         subjectsCopied,
+        visitsArchived,
         previousYear: current,
         newYear: next,
         graduateYear,

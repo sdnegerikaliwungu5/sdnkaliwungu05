@@ -67,7 +67,14 @@ export async function buildLabelPdf(labels: BookLabel[], schoolName: string) {
     doc.rect(tx, y + 24.8, tw, 5.4)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(8)
-    doc.text(lines(label.category.toUpperCase(), 1), tx + tw / 2, y + 28.6, { align: 'center' })
+    const category = label.category.toUpperCase()
+    if (doc.getTextWidth(category) <= tw - 1) {
+      doc.text(category, tx + tw / 2, y + 28.6, { align: 'center' })
+    } else {
+      // nama kategori panjang: dua baris huruf lebih kecil dalam kotak yang sama
+      doc.setFontSize(6)
+      doc.text(lines(category, 2), tx + tw / 2, y + 27, { align: 'center', lineHeightFactor: 1.05 })
+    }
     doc.setFontSize(9)
     doc.text(lines(copyLabel(label.code, label.copyNo), 1), tx, y + H - 4)
   })

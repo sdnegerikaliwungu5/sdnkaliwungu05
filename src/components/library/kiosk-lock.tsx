@@ -4,6 +4,8 @@ import { useState, type FormEvent } from 'react'
 import { Loader2, Lock } from 'lucide-react'
 import { apiPost } from '@/lib/api'
 import { useKiosk } from '@/lib/library/kiosk-store'
+import { createLock, matchesLock } from '@/lib/library/offline-lock'
+import { clearSnapshot } from '@/lib/library/offline-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -36,12 +38,22 @@ function PasswordForm({ mode, onDone }: { mode: 'masuk' | 'keluar'; onDone: () =
     setBusy(true)
     setError('')
     try {
-      await apiPost('/auth/verify-password', { password })
+      try {
+        await apiPost('/auth/verify-password', { password })
+      } catch (err) {
+        // TypeError = permintaan tidak sampai ke server (offline): cocokkan dengan sidik di perangkat
+        const { lock } = useKiosk.getState()
+        if (mode !== 'keluar' || !(err instanceof TypeError)) throw err
+        if (!lock) throw new Error('Perlu internet untuk memeriksa sandi')
+        if (!(await matchesLock(password, lock))) throw new Error('Sandi salah')
+      }
+      const lock = mode === 'masuk' ? await createLock(password).catch(() => null) : null
       onDone()
       // layar penuh bisa ditolak browser; mode pengunjung tetap jalan
       if (mode === 'masuk') void document.documentElement.requestFullscreen?.().catch(() => {})
       else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-      setActive(mode === 'masuk')
+      setActive(mode === 'masuk', lock)
+      if (mode === 'keluar') void clearSnapshot()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memeriksa sandi')
       setBusy(false)

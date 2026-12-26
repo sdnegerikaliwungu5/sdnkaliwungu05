@@ -62,7 +62,7 @@ export const ENTITIES = {
     rule: 'Kode buku yang sudah ada diperbarui.',
     columns: [
       c('code', 'Kode', 'BK-001', req), c('title', 'Judul', 'Laskar Pelangi', req), c('author', 'Penulis', 'Andrea Hirata', req),
-      c('category', 'Kategori', 'Fiksi'), c('isbn', 'ISBN'), c('copies', 'Eksemplar', 1, num),
+      c('category', 'Kategori', 'Cerita Anak'), c('isbn', 'ISBN'), c('copies', 'Eksemplar', 1, num),
       c('description', 'Deskripsi', 'Kisah persahabatan anak-anak desa.'),
     ],
   },
