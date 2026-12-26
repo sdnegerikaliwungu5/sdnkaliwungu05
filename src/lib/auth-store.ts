@@ -25,6 +25,9 @@ interface AuthUIState {
   hydrated: boolean
   /** modul pilihan pengguna untuk menu bawah (mobile) — maksimal 4 */
   mobileNav: ModuleKey[]
+  /** sidebar desktop diciutkan jadi ikon saja */
+  sidebarCollapsed: boolean
+  toggleSidebar: () => void
   login: (user: AuthUser) => void
   logout: () => void
   openWorkspace: (moduleKey: ModuleKey) => void
@@ -42,6 +45,8 @@ export const useAuthUI = create<AuthUIState>()(
       user: null,
       hydrated: false,
       mobileNav: ['dashboard', 'students', 'attendance', 'grades'],
+      sidebarCollapsed: false,
+      toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       login: (user) => set({ user, view: 'app', activeModule: 'dashboard' }),
       logout: () => {
         void fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
@@ -67,6 +72,7 @@ export const useAuthUI = create<AuthUIState>()(
         activeModule: s.activeModule,
         user: s.user,
         mobileNav: s.mobileNav,
+        sidebarCollapsed: s.sidebarCollapsed,
       }),
       onRehydrateStorage: () => (state) => {
         // if session expired / no user, never resume into app view
