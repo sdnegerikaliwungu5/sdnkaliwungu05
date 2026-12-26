@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { parseContacts } from '@/lib/school-profile'
 import { ok, bad, handleDbError, asString, asPhotoUrl, requireUser } from '@/lib/api-helpers'
 
 /** School profile + academic config (singleton) */
@@ -42,6 +43,12 @@ export async function PATCH(req: Request) {
         return bad('Tahun ajaran PPDB tidak valid (cth. 2027/2028)')
       }
       data.ppdbYear = b.ppdbYear.trim() || null
+    }
+
+    if (typeof b.description === 'string') data.description = b.description.trim().slice(0, 500) || null
+    if (Array.isArray(b.contacts)) {
+      const contacts = parseContacts(b.contacts)
+      data.contacts = contacts.length ? JSON.stringify(contacts) : null
     }
 
     if (data.name === '') return bad('Nama sekolah wajib diisi')

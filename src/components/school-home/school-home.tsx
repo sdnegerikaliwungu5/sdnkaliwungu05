@@ -16,6 +16,13 @@ import {
   GraduationCap,
   School,
   CalendarDays,
+  MessageCircle,
+  Instagram,
+  Youtube,
+  Facebook,
+  Music2,
+  Globe,
+  Link2,
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -27,12 +34,25 @@ import { DoodleUnderline, DoodleStar, FloatingDoodle } from '@/components/ui/doo
 import { HeroDoodle } from '@/components/school-home/hero-doodle'
 import { BackToTop } from '@/components/homepage/back-to-top'
 import { useAuthUI } from '@/lib/auth-store'
+import { contactHref, contactName, type ContactType, type SchoolContact } from '@/lib/school-profile'
+
+const CONTACT_ICONS: Record<ContactType, typeof Globe> = {
+  whatsapp: MessageCircle,
+  instagram: Instagram,
+  youtube: Youtube,
+  facebook: Facebook,
+  tiktok: Music2,
+  website: Globe,
+  lainnya: Link2,
+}
 
 /* ---------- tipe & pengambilan data ---------- */
 
 interface PublicSummary {
   school: {
     name: string
+    description: string
+    contacts: SchoolContact[]
     address: string | null
     district: string | null
     city: string | null
@@ -246,8 +266,7 @@ export function SchoolHomepage() {
                 <DoodleUnderline color="#617CD1" width="240px" />
               </div>
               <p className="mx-auto mt-6 max-w-xl text-balance text-lg leading-relaxed text-slate-600 lg:mx-0 lg:text-xl">
-                SD Negeri Kaliwungu 05 adalah sekolah dasar negeri di Kecamatan Kedungreja, Kabupaten Cilacap. Tempat anak-anak
-                belajar, bermain, dan tumbuh bersama dalam suasana yang hangat.
+                {data?.school.description}
               </p>
               <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
                 {ppdbOpen && (
@@ -442,6 +461,23 @@ export function SchoolHomepage() {
                   <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {data.school.email}
                 </li>
               )}
+              {data?.school.contacts.map((c, i) => {
+                const Icon = CONTACT_ICONS[c.type]
+                const href = contactHref(c)
+                const text = `${contactName(c)}: ${c.value.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')}`
+                return (
+                  <li key={i} className="flex gap-2.5 break-all">
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    {href ? (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-white hover:underline">
+                        {text}
+                      </a>
+                    ) : (
+                      text
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </div>
         </div>

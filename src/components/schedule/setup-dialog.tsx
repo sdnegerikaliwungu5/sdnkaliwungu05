@@ -1,5 +1,7 @@
 'use client'
 
+import { useState } from 'react'
+import { SimpleSetup } from '@/components/schedule/simple-setup'
 import { CalendarClock, Database, Wand2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -36,6 +38,20 @@ export function SetupDialog({
   semester: string
   onSubjectsChanged: () => void
 }) {
+  const [advanced, setAdvanced] = useState(false)
+  if (!advanced) {
+    return (
+      <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-5xl">
+          <DialogHeader className="shrink-0 border-b border-border/70 bg-muted/40 px-5 py-3.5 text-left">
+            <DialogTitle className="text-base">Susun Jadwal — TA {year} · Semester {semester}</DialogTitle>
+            <DialogDescription className="text-xs">Isi jam sekolah dan jumlah JP, lalu tekan satu tombol.</DialogDescription>
+          </DialogHeader>
+          <SimpleSetup {...props} year={year} onSubjectsChanged={onSubjectsChanged} onDone={onClose} onAdvanced={() => setAdvanced(true)} />
+        </DialogContent>
+      </Dialog>
+    )
+  }
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-5xl">
@@ -90,6 +106,9 @@ export function SetupDialog({
 
         {/* navigasi */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/40 px-5 py-3">
+          <Button variant="ghost" size="sm" className="rounded-xl" onClick={() => setAdvanced(false)}>
+            Mode mudah
+          </Button>
           <Button variant="outline" size="sm" className="rounded-xl" onClick={step > 0 ? () => onStep(step - 1) : onClose}>
             {step > 0 ? '← Kembali' : 'Tutup'}
           </Button>

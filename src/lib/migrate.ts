@@ -36,6 +36,8 @@ export async function migrateClassSubjects() {
     'CREATE TABLE IF NOT EXISTS "LibraryVisit" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "date" TEXT NOT NULL, "time" TEXT NOT NULL, "kind" TEXT NOT NULL, "name" TEXT NOT NULL, "detail" TEXT, "count" INTEGER NOT NULL DEFAULT 1, "purpose" TEXT, "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE INDEX IF NOT EXISTS "LibraryVisit_date_idx" ON "LibraryVisit" ("date")',
     'ALTER TABLE "Book" ADD COLUMN "description" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "description" TEXT',
+    'ALTER TABLE "School" ADD COLUMN "contacts" TEXT',
     // sampul buku
     'ALTER TABLE "Book" ADD COLUMN "coverVersion" INTEGER NOT NULL DEFAULT 0',
     'CREATE TABLE IF NOT EXISTS "BookCover" ("bookId" INTEGER NOT NULL PRIMARY KEY, "data" TEXT NOT NULL, CONSTRAINT "BookCover_bookId_fkey" FOREIGN KEY ("bookId") REFERENCES "Book" ("id") ON DELETE CASCADE ON UPDATE CASCADE)',

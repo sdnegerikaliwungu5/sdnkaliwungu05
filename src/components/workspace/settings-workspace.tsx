@@ -24,6 +24,8 @@ import { UserAccountsSection } from '@/components/settings/user-accounts'
 import { AdvanceYearSection } from '@/components/settings/advance-year-card'
 import { KopSuratSection, type SchoolSettings } from '@/components/settings/kop-surat'
 import { MobileNavSection } from '@/components/settings/mobile-nav-picker'
+import { ContactsEditor } from '@/components/settings/contacts-editor'
+import { defaultDescription, parseContacts, type SchoolContact } from '@/lib/school-profile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -46,6 +48,8 @@ type ProfileForm = {
   email: string
   principal: string
   principalNip: string
+  description: string
+  contacts: SchoolContact[]
 }
 type YearForm = Pick<SchoolSettings, 'academicYear' | 'semester'>
 
@@ -61,6 +65,8 @@ function toProfileForm(s: SchoolSettings): ProfileForm {
     email: s.email ?? '',
     principal: s.principal ?? '',
     principalNip: s.principalNip ?? '',
+    description: s.description ?? '',
+    contacts: parseContacts(s.contacts),
   }
 }
 
@@ -316,6 +322,22 @@ export function SettingsWorkspace() {
                   className="h-10 rounded-xl"
                 />
               </Field>
+              <Field label="Kontak Lain (tampil di beranda)" className="sm:col-span-2">
+                <ContactsEditor
+                  value={profileForm.contacts}
+                  onChange={(contacts) => setProfileForm((f) => (f ? { ...f, contacts } : f))}
+                />
+              </Field>
+              <Field label="Deskripsi Beranda" className="sm:col-span-2">
+                <Textarea
+                  value={profileForm.description}
+                  onChange={(e) => setProfileForm((f) => (f ? { ...f, description: e.target.value } : f))}
+                  placeholder={defaultDescription(profileForm)}
+                  maxLength={500}
+                  className="min-h-[88px] rounded-xl"
+                />
+                <p className="text-xs text-muted-foreground">Kosongkan untuk memakai kalimat otomatis seperti contoh di atas.</p>
+              </Field>
               <Field label="Kepala Sekolah" className="sm:col-span-2">
                 <div className="flex gap-2">
                   <Input
@@ -380,10 +402,6 @@ export function SettingsWorkspace() {
                 </Select>
               </Field>
             </div>
-
-            <p className="mt-4 rounded-xl bg-muted/40 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-              Penerimaan siswa baru (PPDB) — buka/tutup, tahun penerimaan, dan pengumumannya — kini diatur langsung di modul <b>PPDB</b>.
-            </p>
 
             <div className="mt-5 flex items-center justify-end gap-2">
               {yearDirty && (

@@ -70,7 +70,7 @@ interface SchoolInfo {
 }
 
 export function AppShell() {
-  const { activeModule, user, logout, mobileNav } = useAuthUI()
+  const { activeModule, user, logout, mobileNav, sidebarCollapsed } = useAuthUI()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const mod = getModule(activeModule)
@@ -110,7 +110,12 @@ export function AppShell() {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-h-screen flex-col lg:pl-[264px]">
+      <div
+        className={cn(
+          'flex min-h-screen flex-col transition-[padding] duration-200',
+          sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-[264px]'
+        )}
+      >
         {/* Topbar */}
         <header className="sticky top-0 z-30 border-b border-border/80 bg-card/85 backdrop-blur-lg">
           <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-3 sm:gap-3 sm:px-5">

@@ -122,7 +122,7 @@ export const ENTITIES = {
     module: 'settings',
     rule: 'Hanya baris pertama yang dipakai. Kolom kosong tidak mengubah apa pun. Tahun ajaran dan akun tidak ikut.',
     columns: [
-      c('name', 'Nama Sekolah'), c('npsn', 'NPSN'), c('address', 'Alamat'), c('district', 'Kecamatan'), c('city', 'Kabupaten/Kota'),
+      c('name', 'Nama Sekolah'), c('description', 'Deskripsi Beranda'), c('npsn', 'NPSN'), c('address', 'Alamat'), c('district', 'Kecamatan'), c('city', 'Kabupaten/Kota'),
       c('province', 'Provinsi'), c('phone', 'Telepon'), c('email', 'Email'), c('principal', 'Kepala Sekolah'),
       c('principalNip', 'NIP Kepala Sekolah'), c('kopLine1', 'Kop Baris 1'), c('kopLine2', 'Kop Baris 2'),
       c('kopLine3', 'Kop Baris 3'), c('kopAddress', 'Kop Alamat'), c('kopContact', 'Kop Kontak'),

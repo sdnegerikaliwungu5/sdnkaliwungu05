@@ -1,22 +1,9 @@
 import { hashPassword } from '@/lib/password'
 import { db } from '@/lib/db'
+import { parseAllowedModules } from '@/lib/user-access'
 import { ok, bad, handleDbError, asString, requireAdminUser, parseAllowedClasses } from '@/lib/api-helpers'
 
-/** Daftar kunci modul yang sah (untuk hak akses akun) */
-const MODULE_KEYS = new Set([
-  'dashboard', 'students', 'attendance', 'grades', 'report-cards', 'teachers',
-  'finance', 'savings', 'library', 'inventory', 'letters', 'ppdb', 'announcements', 'settings',
-])
 const ROLES = new Set(['admin', 'operator', 'guru', 'kepsek'])
-
-/** `null` | array string → JSON string untuk disimpan; tidak valid → undefined */
-function parseAllowedModules(v: unknown): string | null | undefined {
-  if (v === undefined) return undefined
-  if (v === null) return null
-  if (!Array.isArray(v)) return undefined
-  const keys = v.filter((k): k is string => typeof k === 'string' && MODULE_KEYS.has(k))
-  return JSON.stringify([...new Set(keys)])
-}
 
 /** `null` (semua kelas) | array id kelas → JSON string; tidak valid → undefined */
 function parseAllowedClassesInput(v: unknown): string | null | undefined {

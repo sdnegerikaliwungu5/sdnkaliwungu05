@@ -24,6 +24,8 @@ export interface SchoolSettings {
   province: string | null
   phone: string | null
   email: string | null
+  description: string | null
+  contacts: string | null
   principal: string | null
   principalNip: string | null
   academicYear: string
