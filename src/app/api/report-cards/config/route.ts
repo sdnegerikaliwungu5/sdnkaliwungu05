@@ -40,6 +40,7 @@ export async function GET() {
     return ok({
       ...currentWeights(cfg),
       predicates: currentPredicates(cfg),
+      raporDate: cfg?.raporDate ?? null,
     })
   } catch (e) {
     return handleDbError(e)
@@ -49,6 +50,14 @@ export async function GET() {
 export async function PATCH(req: Request) {
   try {
     const b = await req.json()
+
+    /* ---- tanggal rapor ('' = ikut tanggal cetak) ---- */
+    if (typeof b.raporDate === 'string') {
+      if (b.raporDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.raporDate)) return bad('Tanggal tidak valid')
+      const raporDate = b.raporDate || null
+      await db.raporConfig.upsert({ where: { id: 'rapor' }, update: { raporDate }, create: { id: 'rapor', raporDate } })
+      return ok({ raporDate })
+    }
 
     /* ---- bobot LM / ASTS / ASAS (opsional) ---- */
     const parse = (v: unknown): number | null => {

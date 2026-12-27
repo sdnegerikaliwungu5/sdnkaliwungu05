@@ -282,6 +282,7 @@ model ArsipNilai {
  *  (rapor tengah semester hanya LM + ASTS). Komponen kosong tidak dihitung —
  *  bobot dinormalisasi terhadap komponen yang terisi. */
 model RaporConfig {
+  raporDate  String? // tanggal yang tercetak di rapor; null = hari ini
   id         String   @id @default("rapor")
   lmWeight   Float    @default(40)
   astsWeight Float    @default(30)
@@ -530,4 +531,49 @@ model Jadwal {
   data         String // JSON ScheduleDoc
   rev          Int      @default(1)
   updatedAt    DateTime @default(now()) @updatedAt
+}
+
+// ---------- Kokurikuler & Ekstrakurikuler (rapor) ----------
+
+model KokurikulerKegiatan {
+  id           Int    @id @default(autoincrement())
+  classId      Int
+  academicYear String
+  semester     String
+  name         String
+  dimensions   String // JSON array kunci dimensi profil lulusan
+}
+
+model KokurikulerCapaian {
+  kegiatanId Int
+  studentId  Int
+  dimension  String
+  level      Int // 1 Berkembang | 2 Cakap | 3 Mahir
+
+  @@id([kegiatanId, studentId, dimension])
+}
+
+/** Deskripsi kokurikuler hasil suntingan guru; tanpa baris = otomatis */
+model RaporKokurikuler {
+  studentId    Int
+  academicYear String
+  semester     String
+  deskripsi    String
+
+  @@id([studentId, academicYear, semester])
+}
+
+model Ekskul {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+}
+
+model EkskulNilai {
+  studentId    Int
+  ekskulId     Int
+  academicYear String
+  semester     String
+  keterangan   String
+
+  @@id([studentId, ekskulId, academicYear, semester])
 }

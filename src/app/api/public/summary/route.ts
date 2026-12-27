@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { ppdbYearOf } from '@/lib/ppdb'
-import { defaultDescription, missionPoints, parseContacts } from '@/lib/school-profile'
+import { DEFAULT_DESCRIPTION, missionPoints, parseContacts } from '@/lib/school-profile'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +28,7 @@ export async function GET() {
     const body = {
       school: {
         name: school?.name ?? 'Sekolah Dasar',
-        description: school?.description || defaultDescription(school ?? {}),
+        description: school?.description || DEFAULT_DESCRIPTION,
         contacts: parseContacts(school?.contacts),
         vision: school?.vision ?? null,
         mission: missionPoints(school?.mission),

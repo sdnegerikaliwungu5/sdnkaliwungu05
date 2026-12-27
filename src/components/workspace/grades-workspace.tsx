@@ -25,6 +25,7 @@ import { toast } from 'sonner'
 import { apiGet, apiPost, apiPatch, apiDelete, qs } from '@/lib/api'
 import { finalGrade, tpAverage, fmtScore, type RaporWeights, DEFAULT_WEIGHTS } from '@/lib/grade-math'
 import { PageHeader } from '@/components/shared/page-header'
+import { canAccessModule } from '@/lib/modules'
 import { QuickInputView } from '@/components/grades/input-quick'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -641,25 +642,25 @@ export function GradesWorkspace() {
       </p>
 
       {/* Konten */}
-      {subjectsQ.isPending || gradesQ.isPending ? (
-        <TableSkeleton rows={6} />
-      ) : !subjectsQ.data?.length ? (
+      {!subjectsQ.isPending && !subjectsQ.data?.length ? (
         <EmptyState
           icon={BookOpenCheck}
           title="Belum ada mata pelajaran di kelas ini"
           desc="Mata pelajaran diisi di modul Jadwal Pelajaran (langkah 1). Setelah itu kembali ke sini untuk mengisi TP dan nilai."
           action={
-            user?.role !== 'guru' ? (
+            user?.role !== 'guru' || canAccessModule(user.allowedModules, 'schedule') ? (
               <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => openWorkspace('schedule')}>
                 <BookOpenCheck className="h-4 w-4" /> Buka Jadwal Pelajaran
               </Button>
             ) : (
               <Button size="sm" className="gap-1.5 rounded-xl bg-green-600 text-white hover:bg-green-700" onClick={() => openWorkspace('announcements')}>
-                Hubungi admin sekolah
+                Hubungi staff sekolah
               </Button>
             )
           }
         />
+      ) : subjectsQ.isPending || gradesQ.isPending ? (
+        <TableSkeleton rows={6} />
       ) : !tps.length ? (
         <EmptyState
           icon={ListPlus}

@@ -45,7 +45,7 @@ function publicUser(u: { id: string; email: string; name: string; role: string; 
 export async function GET(req: Request) {
   try {
     const admin = await requireAdminUser(req)
-    if (!admin) return bad('Hanya operator/admin sekolah yang boleh mengelola akun', 403)
+    if (!admin) return bad('Hanya operator/staff sekolah yang boleh mengelola akun', 403)
 
     const users = await db.user.findMany({ orderBy: { createdAt: 'asc' } })
     return ok({ data: users.map(publicUser), total: users.length })
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const admin = await requireAdminUser(req)
-    if (!admin) return bad('Hanya operator/admin sekolah yang boleh membuat akun', 403)
+    if (!admin) return bad('Hanya operator/staff sekolah yang boleh membuat akun', 403)
 
     const b = await req.json()
     const email = asString(b.email)?.toLowerCase() ?? ''
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
 
     if (!name) return bad('Nama wajib diisi')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad('Format email tidak valid')
-    if (!ROLES.has(role)) return bad('Peran tidak valid (admin, operator, guru, atau kepsek)')
+    if (!ROLES.has(role)) return bad('Peran tidak valid (guru, staff sekolah, kepala sekolah, atau operator)')
     if (password.length < 6) return bad('Password minimal 6 karakter')
 
     const dup = await db.user.findUnique({ where: { email } })

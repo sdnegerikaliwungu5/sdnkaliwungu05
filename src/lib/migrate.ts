@@ -50,6 +50,14 @@ export async function migrateClassSubjects() {
     // arsip kunjungan
     'ALTER TABLE "LibraryVisit" ADD COLUMN "archivedYear" TEXT',
     'ALTER TABLE "School" ADD COLUMN "visitsArchivedAt" TEXT',
+    // rapor: tanggal cetak, kokurikuler, ekstrakurikuler
+    'ALTER TABLE "RaporConfig" ADD COLUMN "raporDate" TEXT',
+    'CREATE TABLE IF NOT EXISTS "KokurikulerKegiatan" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "classId" INTEGER NOT NULL, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "name" TEXT NOT NULL, "dimensions" TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS "KokurikulerCapaian" ("kegiatanId" INTEGER NOT NULL, "studentId" INTEGER NOT NULL, "dimension" TEXT NOT NULL, "level" INTEGER NOT NULL, PRIMARY KEY ("kegiatanId", "studentId", "dimension"))',
+    'CREATE TABLE IF NOT EXISTS "RaporKokurikuler" ("studentId" INTEGER NOT NULL, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "deskripsi" TEXT NOT NULL, PRIMARY KEY ("studentId", "academicYear", "semester"))',
+    'CREATE TABLE IF NOT EXISTS "Ekskul" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL)',
+    'CREATE UNIQUE INDEX IF NOT EXISTS "Ekskul_name_key" ON "Ekskul" ("name")',
+    'CREATE TABLE IF NOT EXISTS "EkskulNilai" ("studentId" INTEGER NOT NULL, "ekskulId" INTEGER NOT NULL, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "keterangan" TEXT NOT NULL, PRIMARY KEY ("studentId", "ekskulId", "academicYear", "semester"))',
   ]
   for (const sql of ddl) {
     try {

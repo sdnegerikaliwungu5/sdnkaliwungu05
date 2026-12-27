@@ -56,7 +56,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
     const isAdmin = requester.role === 'admin' || requester.role === 'operator'
     const isSelf = id === requester.id
-    if (!isAdmin && !isSelf) return bad('Hanya operator/admin sekolah yang boleh mengubah akun lain', 403)
+    if (!isAdmin && !isSelf) return bad('Hanya operator/staff sekolah yang boleh mengubah akun lain', 403)
 
     const b = await req.json()
 
@@ -66,7 +66,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       b.role !== undefined || b.allowedModules !== undefined || b.allowedClasses !== undefined ||
       (b.email !== undefined && !isAdmin)
     if (!isAdmin && wantsSensitive) {
-      return bad('Hanya operator/admin sekolah yang boleh mengubah peran/hak akses', 403)
+      return bad('Hanya operator/staff sekolah yang boleh mengubah peran/hak akses', 403)
     }
 
     const name = asString(b.name)
@@ -74,7 +74,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
     if (b.role !== undefined) {
       const role = asString(b.role)
-      if (!role || !ROLES.has(role)) return bad('Peran tidak valid (admin, operator, guru, atau kepsek)')
+      if (!role || !ROLES.has(role)) return bad('Peran tidak valid (guru, staff sekolah, kepala sekolah, atau operator)')
       if (isSelf && role !== requester.role) {
         return bad('Peran akun Anda sendiri tidak dapat diubah')
       }
@@ -121,7 +121,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const admin = await requireAdminUser(req)
-    if (!admin) return bad('Hanya operator/admin sekolah yang boleh menghapus akun', 403)
+    if (!admin) return bad('Hanya operator/staff sekolah yang boleh menghapus akun', 403)
 
     const { id } = await params
     if (id === admin.id) return bad('Akun yang sedang masuk tidak dapat dihapus')

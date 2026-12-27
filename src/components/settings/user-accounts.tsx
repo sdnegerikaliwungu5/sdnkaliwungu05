@@ -52,9 +52,9 @@ interface ClassRow {
 
 const ROLE_OPTIONS = [
   { value: 'guru', label: 'Guru' },
-  { value: 'operator', label: 'Operator Sekolah' },
-  { value: 'admin', label: 'Admin Sekolah' },
+  { value: 'admin', label: 'Staff Sekolah' },
   { value: 'kepsek', label: 'Kepala Sekolah' },
+  { value: 'operator', label: 'Operator Sekolah' },
 ]
 
 function roleBadgeClass(role: string): string {

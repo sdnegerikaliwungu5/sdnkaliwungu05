@@ -23,6 +23,21 @@ import { cn } from '@/lib/utils'
 
 const STEPS = ['Mata Pelajaran', 'Waktu & JP', 'Guru', 'Pengaturan Lain', 'Jadwal']
 
+/** Catatan penyusunan jadwal: notifikasi pojok kanan bawah yang hilang sendiri. */
+function notify(kind: 'problem' | 'note', list: string[]) {
+  const show = kind === 'problem' ? toast.error : toast.warning
+  show(kind === 'problem' ? 'Jadwal belum bisa dibuat' : 'Catatan', {
+    position: 'bottom-right',
+    duration: kind === 'problem' ? 8000 : 6000,
+    description: (
+      <ul className="list-disc pl-4">
+        {list.slice(0, 5).map((m) => <li key={m}>{m}</li>)}
+        {list.length > 5 && <li>dan {list.length - 5} catatan lain</li>}
+      </ul>
+    ),
+  })
+}
+
 export function ScheduleWorkspace() {
   const query = useQuery({
     queryKey: ['jadwal'],
@@ -49,7 +64,6 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
   const [building, setBuilding] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
-  const [messages, setMessages] = useState<{ kind: 'problem' | 'note'; list: string[] } | null>(null)
   const worker = useRef<Worker | null>(null)
   const state = useRef({ doc, rev: data.rev, dirty: false, saving: false, timer: 0 })
 
@@ -106,14 +120,12 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
   const board = { data, config, lessons, placed }
   const go = (i: number) => {
     setStep(i)
-    setMessages(null)
     window.scrollTo({ top: 0 })
   }
 
   function build() {
     setConfirm(false)
-    setMessages(null)
-    if (!lessons.length) return setMessages({ kind: 'problem', list: ['Isi dulu mata pelajaran dan jumlah JP-nya (langkah 1 dan 2).'] })
+    if (!lessons.length) return notify('problem', ['Isi dulu mata pelajaran dan jumlah JP-nya (langkah 1 dan 2).'])
     setBuilding(true)
     worker.current?.terminate()
     const job = new Worker(new URL('../../lib/jadwal/solve.worker.ts', import.meta.url))
@@ -121,21 +133,21 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
     const fail = () => {
       setBuilding(false)
       job.terminate()
-      setMessages({ kind: 'problem', list: ['Penyusun jadwal gagal berjalan. Muat ulang halaman lalu coba lagi.'] })
+      notify('problem', ['Penyusun jadwal gagal berjalan. Muat ulang halaman lalu coba lagi.'])
     }
     job.onerror = fail
     job.onmessage = (e: MessageEvent<SolveResult>) => {
       setBuilding(false)
       job.terminate()
       const result = e.data
-      if ('problems' in result) return setMessages({ kind: 'problem', list: result.problems })
+      if ('problems' in result) return notify('problem', result.problems)
       update((d) => {
         d.placed = result.placed
         d.sig = signature(config, lessons)
       })
       setStep(4)
-      setMessages(result.notes.length ? { kind: 'note', list: result.notes } : null)
-      toast.success('Jadwal berhasil dibuat')
+      toast.success('Jadwal berhasil dibuat', { position: 'bottom-right' })
+      if (result.notes.length) notify('note', result.notes)
     }
     const names = nameMaps(data)
     job.postMessage({ config, classes: data.classes, lessons, subjectNames: names.subjects, teacherNames: names.teachers, seed: Date.now() % 100000 } satisfies SolveInput)
@@ -152,8 +164,8 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
     update((d) => Object.assign(d, next))
     setArchiveOpen(false)
     go(next.placed.length ? 4 : 0)
-    if (missing.length) setMessages({ kind: 'note', list: missing.map((m) => `${m} tidak ada di data sekarang, jadi dilewati.`) })
-    toast.success('Arsip dipakai')
+    if (missing.length) notify('note', missing.map((m) => `${m} tidak ada di data sekarang, jadi dilewati.`))
+    toast.success('Arsip dipakai', { position: 'bottom-right' })
   }
   const onMove = (next: Placed[]) => update((d) => void (d.placed = next))
   const props = { data, config, change }
@@ -180,16 +192,6 @@ function Editor({ data, reload }: { data: Payload; reload: () => Promise<unknown
           </button>
         ))}
       </nav>
-
-      {messages && (
-        <div role="alert" className={cn('rounded-2xl border p-4 text-sm', messages.kind === 'problem' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900')}>
-          <b>{messages.kind === 'problem' ? 'Jadwal belum bisa dibuat' : 'Catatan'}</b>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5">
-            {messages.list.slice(0, 8).map((m) => <li key={m}>{m}</li>)}
-            {messages.list.length > 8 && <li>dan {messages.list.length - 8} catatan lain</li>}
-          </ul>
-        </div>
-      )}
 
       {step === 0 && <StepSubjects data={data} reload={reload} />}
       {step === 1 && <StepTime {...props} />}
