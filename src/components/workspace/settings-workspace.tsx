@@ -26,7 +26,7 @@ import { KopSuratSection, type SchoolSettings } from '@/components/settings/kop-
 import { MobileNavSection } from '@/components/settings/mobile-nav-picker'
 import { ContactsEditor } from '@/components/settings/contacts-editor'
 import {
-  defaultDescription,
+  DEFAULT_DESCRIPTION,
   mergeContacts,
   parseContacts,
   splitContacts,
@@ -36,7 +36,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DoodleSquiggle, HandwrittenText } from '@/components/ui/doodles'
 import { cn } from '@/lib/utils'
@@ -85,7 +84,7 @@ function toYearForm(s: SchoolSettings): YearForm {
 
 const ROLE_LABELS: Record<string, string> = {
   guru: 'Guru',
-  admin: 'Admin Sekolah',
+  admin: 'Staff Sekolah',
   operator: 'Operator Sekolah',
   kepsek: 'Kepala Sekolah',
 }
@@ -265,72 +264,72 @@ export function SettingsWorkspace() {
             <>
           {/* ── Section 1: Profil Sekolah ── */}
           <SectionCard icon={School} title="Profil Sekolah" desc="Identitas resmi sekolah" index={0}>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Nama Sekolah *" className="sm:col-span-2">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-6">
+              <Field label="Nama Sekolah *" className="sm:col-span-4">
                 <Input
                   value={profileForm.name}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, name: e.target.value } : f))}
                   placeholder="cth. SDN 3 Bandung"
-                  className="h-10 rounded-xl"
+                  className="h-9 rounded-xl"
                 />
               </Field>
-              <Field label="NPSN">
+              <Field label="NPSN" className="sm:col-span-2">
                 <Input
                   value={profileForm.npsn}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, npsn: e.target.value } : f))}
                   placeholder="8 digit"
-                  className="h-10 rounded-xl"
+                  className="h-9 rounded-xl"
                 />
               </Field>
-              <Field label="Alamat" className="sm:col-span-2">
+              <Field label="Alamat" className="sm:col-span-6">
                 <Textarea
                   value={profileForm.address}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, address: e.target.value } : f))}
                   placeholder="Alamat lengkap sekolah"
-                  className="min-h-[64px] rounded-xl"
+                  className="min-h-[56px] rounded-xl"
                 />
               </Field>
-              <Field label="Kecamatan">
+              <Field label="Kecamatan" className="sm:col-span-2">
                 <Input
                   value={profileForm.district}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, district: e.target.value } : f))}
                   placeholder="cth. Coblong"
-                  className="h-10 rounded-xl"
+                  className="h-9 rounded-xl"
                 />
               </Field>
-              <Field label="Kota / Kabupaten">
+              <Field label="Kota / Kabupaten" className="sm:col-span-2">
                 <Input
                   value={profileForm.city}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, city: e.target.value } : f))}
                   placeholder="cth. Kota Bandung"
-                  className="h-10 rounded-xl"
+                  className="h-9 rounded-xl"
                 />
               </Field>
-              <Field label="Provinsi">
+              <Field label="Provinsi" className="sm:col-span-2">
                 <Input
                   value={profileForm.province}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, province: e.target.value } : f))}
                   placeholder="cth. Jawa Barat"
-                  className="h-10 rounded-xl"
+                  className="h-9 rounded-xl"
                 />
               </Field>
-              <Field label="Kontak Sekolah (tampil di beranda)" className="sm:col-span-2">
+              <Field label="Kontak Sekolah (tampil di beranda)" className="sm:col-span-6">
                 <ContactsEditor
                   value={profileForm.contacts}
                   onChange={(contacts) => setProfileForm((f) => (f ? { ...f, contacts } : f))}
                 />
               </Field>
-              <Field label="Deskripsi Beranda" className="sm:col-span-2">
+              <Field label="Deskripsi Beranda" className="sm:col-span-6">
                 <Textarea
                   value={profileForm.description}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, description: e.target.value } : f))}
-                  placeholder={defaultDescription(profileForm)}
+                  placeholder={DEFAULT_DESCRIPTION}
                   maxLength={500}
-                  className="min-h-[88px] rounded-xl"
+                  className="min-h-[56px] rounded-xl"
                 />
                 <p className="text-xs text-muted-foreground">Kosongkan untuk memakai kalimat otomatis seperti contoh di atas.</p>
               </Field>
-              <Field label="Visi" className="sm:col-span-2">
+              <Field label="Visi" className="sm:col-span-3">
                 <Textarea
                   value={profileForm.vision}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, vision: e.target.value } : f))}
@@ -339,29 +338,29 @@ export function SettingsWorkspace() {
                   className="min-h-[72px] rounded-xl"
                 />
               </Field>
-              <Field label="Misi" className="sm:col-span-2">
+              <Field label="Misi" className="sm:col-span-3">
                 <Textarea
                   value={profileForm.mission}
                   onChange={(e) => setProfileForm((f) => (f ? { ...f, mission: e.target.value } : f))}
                   placeholder={'Tulis satu misi per baris\ncth. Membiasakan murid gemar membaca'}
                   maxLength={2000}
-                  className="min-h-[120px] rounded-xl"
+                  className="min-h-[72px] rounded-xl"
                 />
                 <p className="text-xs text-muted-foreground">Satu baris = satu poin misi di beranda.</p>
               </Field>
-              <Field label="Kepala Sekolah" className="sm:col-span-2">
+              <Field label="Kepala Sekolah" className="sm:col-span-6">
                 <div className="flex gap-2">
                   <Input
                     value={profileForm.principal}
                     onChange={(e) => setProfileForm((f) => (f ? { ...f, principal: e.target.value } : f))}
                     placeholder="Nama lengkap kepala sekolah"
-                    className="h-10 rounded-xl"
+                    className="h-9 rounded-xl"
                   />
                   <Input
                     value={profileForm.principalNip}
                     onChange={(e) => setProfileForm((f) => (f ? { ...f, principalNip: e.target.value } : f))}
                     placeholder="NIP"
-                    className="h-10 w-[180px] shrink-0 rounded-xl font-mono text-sm"
+                    className="h-9 w-[180px] shrink-0 rounded-xl font-mono text-sm"
                   />
                 </div>
               </Field>
@@ -373,7 +372,7 @@ export function SettingsWorkspace() {
               <Button
                 onClick={handleSaveProfile}
                 disabled={!profileDirty || savingProfile}
-                className="h-10 gap-1.5 rounded-xl bg-slate-600 text-white shadow-lg shadow-slate-600/20 transition-all hover:-translate-y-0.5 hover:bg-slate-700 hover:shadow-xl hover:shadow-slate-600/25 disabled:pointer-events-auto disabled:opacity-50 disabled:shadow-none disabled:hover:translate-y-0"
+                className="h-9 gap-1.5 rounded-xl bg-slate-600 text-white shadow-lg shadow-slate-600/20 transition-all hover:-translate-y-0.5 hover:bg-slate-700 hover:shadow-xl hover:shadow-slate-600/25 disabled:pointer-events-auto disabled:opacity-50 disabled:shadow-none disabled:hover:translate-y-0"
               >
                 {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 Simpan Profil
@@ -537,9 +536,6 @@ export function SettingsWorkspace() {
               <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
                 Platform manajemen sekolah paling mudah di Indonesia.
               </p>
-              <Badge variant="secondary" className="rounded-lg bg-slate-100 text-slate-600">
-                v1.0 Beta
-              </Badge>
               <p className="text-xs font-medium tracking-wide text-muted-foreground">
                 Friendly · Human · Smart · Simple · Reliable
               </p>

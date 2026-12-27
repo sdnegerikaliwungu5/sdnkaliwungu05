@@ -13,6 +13,7 @@ import {
 } from '@/lib/grade-math'
 import { subjectsForClass } from '@/lib/class-subjects'
 import { tpInPeriod } from '@/lib/tp-period'
+import { ekskulFor, kokurikulerFor } from '@/lib/rapor-ekstra-server'
 
 /**
  * GET /api/report-cards?classId=N&semester=1&year=2025/2026&period=tengah|akhir
@@ -121,7 +122,14 @@ export async function GET(req: Request) {
       attByStudent.set(a.studentId, cur)
     }
 
+    const period2 = { academicYear, semester }
+    const [kokurikuler, ekskul] = await Promise.all([
+      kokurikulerFor(classId, period2, students),
+      ekskulFor(period2, ids),
+    ])
+
     return ok({
+      raporDate: raporConfig?.raporDate ?? null,
       school,
       classroom: {
         name: classroom.name,
@@ -169,6 +177,9 @@ export async function GET(req: Request) {
           average: finals.length ? Math.round(finals.reduce((a, b) => a + b, 0) / finals.length) : null,
           attendance: attByStudent.get(s.id) ?? { sakit: 0, izin: 0, alpha: 0 },
           waliNote: noteMap.get(s.id)?.waliNote ?? '',
+          parentNote: noteMap.get(s.id)?.parentNote ?? '',
+          kokurikuler: kokurikuler.perStudent.get(s.id)?.deskripsi ?? '',
+          ekskul: ekskul.perStudent.get(s.id) ?? [],
           decision: prog
             ? { result: prog.result, decisionDate: prog.decisionDate ?? '' }
             : { result: null, decisionDate: '' },

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   contactHref,
-  defaultDescription,
+  DEFAULT_DESCRIPTION,
   mergeContacts,
   missionPoints,
   parseContacts,
@@ -33,10 +33,8 @@ describe('kontak sekolah', () => {
     ])
   })
 
-  test('deskripsi otomatis mengikuti data sekolah', () => {
-    expect(defaultDescription({ name: 'SDN Contoh', district: 'Kecamatan A', city: 'Kab. B' })).toStartWith(
-      'SDN Contoh berada di Kecamatan A, Kab. B.'
-    )
+  test('deskripsi bawaan tidak menyebut sekolah tertentu', () => {
+    expect(DEFAULT_DESCRIPTION).not.toMatch(/SD|Negeri|Kaliwungu/)
   })
 })
 

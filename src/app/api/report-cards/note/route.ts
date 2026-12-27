@@ -24,8 +24,9 @@ export async function POST(req: Request) {
         ? b.academicYear
         : '2025/2026'
 
-    const waliNote = typeof b?.waliNote === 'string' ? b.waliNote.trim().slice(0, 2000) : null
-    const parentNote = typeof b?.parentNote === 'string' ? b.parentNote.trim().slice(0, 2000) : null
+    // hanya kolom yang dikirim yang diubah, agar yang lain tidak terhapus
+    const waliNote = typeof b?.waliNote === 'string' ? b.waliNote.trim().slice(0, 2000) : undefined
+    const parentNote = typeof b?.parentNote === 'string' ? b.parentNote.trim().slice(0, 2000) : undefined
 
     const note = await db.raporNote.upsert({
       where: { studentId_semester_academicYear: { studentId, semester, academicYear } },

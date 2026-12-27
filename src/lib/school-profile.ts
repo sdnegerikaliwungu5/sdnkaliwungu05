@@ -78,24 +78,9 @@ export function contactHref(c: SchoolContact): string | null {
   return base && /^[\w.-]+$/.test(handle) ? `${base}${handle}` : null
 }
 
-interface SchoolPlace {
-  name?: string | null
-  district?: string | null
-  city?: string | null
-  province?: string | null
-}
-
-/** Deskripsi otomatis bila sekolah belum mengisi deskripsinya sendiri. */
-export function defaultDescription(s: SchoolPlace): string {
-  const name = s.name?.trim() || 'Sekolah kami'
-  const district = s.district?.trim()
-  const place = [
-    district && (/^(kec\.|kecamatan)/i.test(district) ? district : `Kecamatan ${district}`),
-    s.city?.trim(),
-    s.province?.trim(),
-  ].filter(Boolean).join(', ')
-  return `${name}${place ? ` berada di ${place}.` : '.'} Tempat anak-anak belajar, bermain, dan tumbuh bersama dalam suasana yang hangat.`
-}
+/** Deskripsi beranda bila sekolah belum mengisinya sendiri — netral untuk semua sekolah. */
+export const DEFAULT_DESCRIPTION =
+  'Sekolah kami adalah tempat anak-anak belajar, bermain, dan tumbuh bersama dalam suasana yang aman dan hangat.'
 
 /** Telepon & email utama (dipakai kop surat) digabung jadi satu daftar di Pengaturan. */
 export function mergeContacts(phone: string | null, email: string | null, extra: SchoolContact[]): SchoolContact[] {
