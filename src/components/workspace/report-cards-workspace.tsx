@@ -3,12 +3,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { motion } from 'framer-motion'
 import {
   Award,
   BadgeCheck,
   CheckCircle2,
-  Eye,
+  Download,
   Loader2,
   Printer,
   Save,
@@ -19,6 +18,7 @@ import {
 import { toast } from 'sonner'
 import { apiGet, apiPatch, apiPost, qs } from '@/lib/api'
 import { avatarColor, getInitials } from '@/lib/format'
+import { averageOf, rankByAverage } from '@/lib/peringkat'
 import {
   DEFAULT_WEIGHTS,
   DEFAULT_PREDICATES,
@@ -28,8 +28,7 @@ import {
   type RaporWeights,
 } from '@/lib/grade-math'
 import { PageHeader } from '@/components/shared/page-header'
-import { DataTransfer } from '@/components/shared/data-transfer'
-import { downloadSheets } from '@/lib/transfer/xlsx'
+import { downloadLeger } from '@/lib/leger-excel'
 import { StatRow } from '@/components/shared/stat-card'
 import { EmptyState, TableSkeleton } from '@/components/shared/states'
 import { Button } from '@/components/ui/button'
@@ -52,66 +51,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { RaporDocument, RAPOR_CSS } from '@/components/report-cards/rapor-document'
-import { KokurikulerDialog } from '@/components/report-cards/kokurikuler-dialog'
-import { EkskulDialog } from '@/components/report-cards/ekskul-dialog'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { RaporDocument, RAPOR_CSS, RAPOR_PRINT_CSS } from '@/components/report-cards/rapor-document'
+import { KokurikulerTab } from '@/components/report-cards/kokurikuler-tab'
+import { EkskulTab } from '@/components/report-cards/ekskul-tab'
+import { RecapTable } from '@/components/report-cards/intrakurikuler-tab'
+import { PrintDialog } from '@/components/report-cards/print-dialog'
+import { PiagamDialog } from '@/components/report-cards/piagam-dialog'
+import type { ClassItem, PrintItem, RaporStudent, ReportResponse } from '@/components/report-cards/types'
 import { cn } from '@/lib/utils'
 
 /* ---------------- types & api ---------------- */
-
-interface RaporSubject {
-  subject: string
-  category: string
-  tpCount: number
-  tpFilled: number
-  rataTp: number | null
-  sts: number | null
-  sas: number | null
-  final: number | null
-  uraian: string
-}
-
-interface RaporStudent {
-  id: number
-  nis: string
-  nisn: string | null
-  name: string
-  gender: string
-  birthPlace: string | null
-  birthDate: string | null
-  subjects: RaporSubject[]
-  average: number | null
-  attendance: { sakit: number; izin: number; alpha: number }
-  waliNote: string
-  parentNote: string
-  kokurikuler: string
-  ekskul: { ekskulId: number; name: string; keterangan: string }[]
-  decision: { result: string | null; decisionDate: string }
-}
-
-interface RaporSchool {
-  name: string
-  address: string | null
-  district: string | null
-  city: string | null
-  province: string | null
-  phone: string | null
-  principal: string | null
-  principalNip: string | null
-  npsn: string | null
-}
-
-interface ReportResponse {
-  school: RaporSchool | null
-  classroom: { name: string; level: number; homeroomTeacher: string; homeroomNip: string | null }
-  semester: string
-  academicYear: string
-  period: RaporPeriod
-  raporDate: string | null
-  weights: RaporWeights
-  predicates: PredicateThresholds
-  students: RaporStudent[]
-}
 
 /** bentuk respons /api/report-cards/config */
 interface RaporConfigResponse extends RaporWeights {
@@ -123,21 +73,9 @@ function fmtBound(v: number): string {
   return String(Math.round(v * 10) / 10).replace('.', ',')
 }
 
-interface ClassItem {
-  id: number
-  name: string
-  level: number
-  studentCount: number
-}
-
 interface SchoolSettings {
   semester: string
   academicYear: string
-}
-
-const rowVariants = {
-  hidden: { opacity: 0, y: 6 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: 'easeOut' as const } },
 }
 
 const DECISION_LABEL: Record<string, string> = {
@@ -147,34 +85,18 @@ const DECISION_LABEL: Record<string, string> = {
   'tidak-lulus': 'Tidak Lulus',
 }
 
-function decisionBadgeClass(result: string): string {
-  if (result === 'naik') return 'bg-green-100 text-green-700'
-  if (result === 'lulus') return 'bg-emerald-100 text-emerald-700'
-  if (result === 'tinggal') return 'bg-amber-100 text-amber-700'
-  return 'bg-red-100 text-red-700'
-}
-
-function gradeBadgeClass(v: number | null): string {
-  if (v === null) return 'bg-slate-100 text-slate-400'
-  if (v >= 85) return 'bg-green-100 text-green-700'
-  if (v >= 70) return 'bg-blue-100 text-blue-700'
-  if (v >= 60) return 'bg-amber-100 text-amber-700'
-  return 'bg-red-100 text-red-700'
-}
-
 /* ---------------- workspace ---------------- */
 
 export function ReportCardsWorkspace() {
   const [classId, setClassId] = useState('')
   const [period, setPeriod] = useState<RaporPeriod>('akhir')
+  const [tab, setTab] = useState('intrakurikuler')
   const [selected, setSelected] = useState<RaporStudent | null>(null)
-  const [printJob, setPrintJob] = useState<
-    { mode: 'single'; student: RaporStudent } | { mode: 'all' } | null
-  >(null)
+  const [printItems, setPrintItems] = useState<PrintItem[] | null>(null)
+  const [printOpen, setPrintOpen] = useState(false)
+  const [piagamOpen, setPiagamOpen] = useState(false)
   const [weightsOpen, setWeightsOpen] = useState(false)
   const [decisionOpen, setDecisionOpen] = useState(false)
-  const [kokurikulerOpen, setKokurikulerOpen] = useState(false)
-  const [ekskulOpen, setEkskulOpen] = useState(false)
   const queryClient = useQueryClient()
   const saveDate = useMutation({
     mutationFn: (raporDate: string) => apiPatch('/report-cards/config', { raporDate }),
@@ -228,125 +150,83 @@ export function ReportCardsWorkspace() {
     return { total: students.length, avg, complete, best, decided }
   }, [students, totalSubjects])
 
-  /* ---- print: overlay khusus agar hasil cetak bersih ----
-     mode "single" = satu rapor; mode "all" = SEMUA rapor kelas terpilih
-     (tiap rapor mulai di halaman baru — cocok untuk disimpan sebagai PDF) */
+  const averages = useMemo(
+    () => new Map(students.map((s) => [s.id, averageOf(s.subjects.map((x) => x.final))])),
+    [students]
+  )
+  const ranks = useMemo(
+    () => rankByAverage(students.map((s) => ({ id: s.id, average: averages.get(s.id) ?? null }))),
+    [students, averages]
+  )
+  const ranked = students
+    .filter((s) => ranks.has(s.id))
+    .map((s) => ({ id: s.id, name: s.name, rank: ranks.get(s.id)!, average: averages.get(s.id)! }))
+    .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name))
 
-  function handlePrint(student: RaporStudent) {
-    setPrintJob({ mode: 'single', student })
-  }
-
-  function handlePrintAll() {
-    if (!students.length) {
-      toast.error('Belum ada siswa di kelas ini')
-      return
+  async function handleLeger() {
+    if (!data) return
+    const entries = data.students.flatMap((s) => s.ekskul)
+    try {
+      await downloadLeger(
+        {
+          schoolName: data.school?.name ?? 'Sekolah',
+          className: data.classroom.name,
+          principal: data.school?.principal ?? '',
+          principalNip: data.school?.principalNip ?? '',
+          teacher: data.classroom.homeroomTeacher !== '-' ? data.classroom.homeroomTeacher : '',
+          teacherNip: data.classroom.homeroomNip ?? '',
+          subjects: [...new Set(data.students.flatMap((s) => s.subjects.map((x) => x.subject)))],
+          kokurikuler: data.kegiatan,
+          ekskul: [...new Map(entries.map((e) => [e.ekskulId, { id: e.ekskulId, name: e.name }])).values()].sort((a, b) => a.id - b.id),
+          students: data.students.map((s) => ({
+            name: s.name,
+            finals: Object.fromEntries(s.subjects.map((x) => [x.subject, x.final])),
+            capaian: s.capaian,
+            ekskul: s.ekskul,
+          })),
+        },
+        `leger-${data.classroom.name}-semester-${data.semester}-${data.academicYear.replace('/', '-')}${data.period === 'tengah' ? '-tengah' : ''}.xlsx`
+      )
+    } catch {
+      toast.error('Leger gagal dibuat, coba lagi')
     }
-    setPrintJob({ mode: 'all' })
   }
 
+  /* ---- cetak rapor: overlay khusus agar hasilnya bersih ---- */
   useEffect(() => {
-    if (!printJob) return
+    if (!printItems) return
     const t = setTimeout(() => {
       try {
         window.print()
       } catch {
         // beberapa lingkungan headless tidak mendukung print — abaikan
       }
-      setPrintJob(null)
-    }, printJob.mode === 'all' ? 600 : 250)
+      setPrintItems(null)
+    }, printItems.length > 1 ? 600 : 250)
     return () => clearTimeout(t)
-  }, [printJob])
+  }, [printItems])
 
   const semesterLabel = `${semester} (${semester === '1' ? 'Ganjil' : 'Genap'})`
   const isLevel6 = activeClass?.level === 6
+  const periodProps = { classId: effectiveClassId, className: activeClass?.name ?? '', semester, year: academicYear }
 
   return (
     <div>
       <PageHeader moduleKey="report-cards" subtitle="Cetak rapor tengah & akhir semester">
-        <DataTransfer
-          entity="rapor-notes"
-          label="Rekap"
-          params={{ semester: data?.semester ?? semester, year: data?.academicYear ?? academicYear }}
-          onExport={() => {
-            if (!data?.students.length) {
-              toast.error('Belum ada data rapor untuk diekspor')
-              return
-            }
-            const subjects = [...new Set(data.students.flatMap((st) => st.subjects.map((x) => x.subject)))]
-            downloadSheets(`rekap-rapor-${data.classroom.name}-semester-${data.semester}.xlsx`, [
-              {
-                name: 'Rekap Rapor',
-                rows: [
-                  ['NIS', 'Nama', ...subjects, 'Rata-rata', 'Sakit', 'Izin', 'Alpha', 'Catatan Wali Kelas'],
-                  ...data.students.map((st) => [
-                    st.nis,
-                    st.name,
-                    ...subjects.map((name) => st.subjects.find((x) => x.subject === name)?.final ?? ''),
-                    st.average ?? '',
-                    st.attendance.sakit,
-                    st.attendance.izin,
-                    st.attendance.alpha,
-                    st.waliNote,
-                  ]),
-                ],
-              },
-            ])
-          }}
-        />
+        <Button variant="outline" size="sm" onClick={handleLeger} disabled={!data?.students.length} className="h-9 gap-1.5 rounded-xl">
+          <Download className="h-4 w-4" />
+          Leger
+        </Button>
         <Button
           size="sm"
-          onClick={handlePrintAll}
-          disabled={!students.length}
-          title="Cetak / simpan PDF semua rapor kelas terpilih — tiap rapor di halaman tersendiri"
-          className="h-9 gap-1.5 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 transition-all hover:-translate-y-0.5 hover:bg-violet-700 hover:shadow-xl hover:shadow-violet-600/30"
+          onClick={() => setPrintOpen(true)}
+          disabled={!data}
+          className="h-9 gap-1.5 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 hover:bg-violet-700"
         >
           <Printer className="h-4 w-4" />
-          <span className="hidden sm:inline">Cetak Kelas ({students.length})</span>
-          <span className="sm:hidden">Cetak Kelas</span>
+          Cetak
         </Button>
       </PageHeader>
-
-      {/* Stats */}
-      <StatRow
-        items={[
-          {
-            label: 'Jumlah Siswa',
-            value: stats.total,
-            sub: `kelas ${activeClass?.name ?? '…'} · semester ${semester}`,
-            icon: Users,
-            chip: 'bg-violet-100 text-violet-700',
-          },
-          {
-            label: 'Rata-rata Kelas',
-            value: stats.avg ?? '–',
-            sub: `bobot LM ${data?.weights.lm ?? DEFAULT_WEIGHTS.lm} · ASTS ${data?.weights.asts ?? DEFAULT_WEIGHTS.asts} · ASAS ${data?.weights.asas ?? DEFAULT_WEIGHTS.asas}`,
-            icon: TrendingUp,
-            chip: 'bg-green-100 text-green-700',
-          },
-          {
-            label: 'Rapor Lengkap',
-            value: `${stats.complete}/${stats.total}`,
-            sub: `${totalSubjects} mata pelajaran`,
-            icon: Award,
-            chip: 'bg-blue-100 text-blue-700',
-          },
-          semester === '2'
-            ? {
-                label: 'Keputusan Tercatat',
-                value: `${stats.decided}/${stats.total}`,
-                sub: isLevel6 ? 'lulus / tidak lulus' : 'naik / tinggal kelas',
-                icon: BadgeCheck,
-                chip: 'bg-emerald-100 text-emerald-700',
-              }
-            : {
-                label: 'Nilai Tertinggi',
-                value: stats.best ?? '–',
-                sub: 'rata-rata rapor tertinggi',
-                icon: CheckCircle2,
-                chip: 'bg-emerald-100 text-emerald-700',
-              },
-        ]}
-      />
 
       {/* Filter bar + periode */}
       <div className="mb-4 space-y-2.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm">
@@ -392,13 +272,101 @@ export function ReportCardsWorkspace() {
                 </button>
               ))}
             </div>
-            <p className="hidden text-[11px] leading-snug text-muted-foreground lg:block">
+
+            <label className="ml-auto flex items-center gap-2 text-xs font-medium text-slate-600">
+              Tanggal rapor
+              <Input type="date" className="h-9 w-[160px] rounded-xl" key={data?.raporDate ?? ''} defaultValue={data?.raporDate ?? ''}
+                title="Kosongkan untuk memakai tanggal saat dicetak"
+                onBlur={(e) => { if (data && e.target.value !== (data.raporDate ?? '')) saveDate.mutate(e.target.value) }} />
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
+          <Badge className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700">
+            Semester {semesterLabel} · TA {academicYear}
+          </Badge>
+          <Badge className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
+            {period === 'tengah' ? 'Rapor Tengah Semester' : 'Rapor Akhir Semester'}
+          </Badge>
+        </div>
+      </div>
+
+      <style>{RAPOR_CSS}</style>
+
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <TabsList className="h-11 w-full rounded-xl sm:w-fit">
+          <TabsTrigger value="intrakurikuler" className="rounded-lg px-4">Intrakurikuler</TabsTrigger>
+          <TabsTrigger value="kokurikuler" className="rounded-lg px-4">Kokurikuler</TabsTrigger>
+          <TabsTrigger value="ekstrakurikuler" className="rounded-lg px-4">Ekstrakurikuler</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="intrakurikuler" className="space-y-4">
+      {/* Stats */}
+      <StatRow
+        items={[
+          {
+            label: 'Jumlah Siswa',
+            value: stats.total,
+            sub: `kelas ${activeClass?.name ?? '…'} · semester ${semester}`,
+            icon: Users,
+            chip: 'bg-violet-100 text-violet-700',
+          },
+          {
+            label: 'Rata-rata Kelas',
+            value: stats.avg ?? '–',
+            sub: `bobot LM ${data?.weights.lm ?? DEFAULT_WEIGHTS.lm} · ASTS ${data?.weights.asts ?? DEFAULT_WEIGHTS.asts} · ASAS ${data?.weights.asas ?? DEFAULT_WEIGHTS.asas}`,
+            icon: TrendingUp,
+            chip: 'bg-green-100 text-green-700',
+          },
+          {
+            label: 'Rapor Lengkap',
+            value: `${stats.complete}/${stats.total}`,
+            sub: `${totalSubjects} mata pelajaran`,
+            icon: Award,
+            chip: 'bg-blue-100 text-blue-700',
+          },
+          semester === '2'
+            ? {
+                label: 'Keputusan Tercatat',
+                value: `${stats.decided}/${stats.total}`,
+                sub: isLevel6 ? 'lulus / tidak lulus' : 'naik / tinggal kelas',
+                icon: BadgeCheck,
+                chip: 'bg-emerald-100 text-emerald-700',
+              }
+            : {
+                label: 'Nilai Tertinggi',
+                value: stats.best ?? '–',
+                sub: 'rata-rata rapor tertinggi',
+                icon: CheckCircle2,
+                chip: 'bg-emerald-100 text-emerald-700',
+              },
+        ]}
+      />
+
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card p-3 shadow-sm">
+          {data && (
+            <Badge className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
+              Bobot LM {data.weights.lm}% · ASTS {data.weights.asts}% · ASAS {data.weights.asas}%
+            </Badge>
+          )}
+          {data && (
+            <Badge
+              className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700"
+              title="Rentang predikat capaian kompetensi — diatur lewat Bobot & Predikat"
+            >
+              Predikat: SB ≥ {fmtBound(data.predicates.sangatBaik)} · B ≥ {fmtBound(data.predicates.baik)} · C ≥{' '}
+              {fmtBound(data.predicates.cukup)}
+            </Badge>
+          )}
+            <p className="w-full text-[11px] leading-snug text-muted-foreground">
               {period === 'tengah'
                 ? 'Nilai akhir = Lingkup Materi (semua TP) + ASTS'
                 : 'Nilai akhir = Lingkup Materi (semua TP) + ASTS + ASAS'}
             </p>
+          </div>
 
-            <div className="ml-auto flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {semester === '2' && (
                 <Button
                   variant="outline"
@@ -427,222 +395,39 @@ export function ReportCardsWorkspace() {
                 <Scale className="h-4 w-4" />
                 Bobot & Predikat
               </Button>
+              <Button size="sm" onClick={() => setPiagamOpen(true)} disabled={!ranked.length} className="h-9 gap-1.5 rounded-xl bg-amber-500 font-semibold text-white hover:bg-amber-600">
+                <Award className="h-4 w-4" />
+                Cetak Piagam
+              </Button>
             </div>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
-          <Badge className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700">
-            Semester {semesterLabel} · TA {academicYear}
-          </Badge>
-          <Badge className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-            {period === 'tengah' ? 'Rapor Tengah Semester' : 'Rapor Akhir Semester'}
-          </Badge>
-          {data && (
-            <Badge className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-              Bobot LM {data.weights.lm}% · ASTS {data.weights.asts}% · ASAS {data.weights.asas}%
-            </Badge>
+          {reportQ.isPending ? (
+            <TableSkeleton rows={6} />
+          ) : students.length === 0 ? (
+            <EmptyState
+              icon={Award}
+              title="Belum ada siswa di kelas ini"
+              desc="Pilih kelas lain atau tambahkan siswa terlebih dahulu lewat menu Data Siswa."
+            />
+          ) : (
+            <RecapTable
+              students={students}
+              ranks={ranks}
+              averages={averages}
+              decisionLabel={semester === '2' ? (r) => (r ? DECISION_LABEL[r] : 'belum ditetapkan') : null}
+              onOpen={setSelected}
+            />
           )}
-          {data && (
-            <Badge
-              className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700"
-              title="Rentang predikat capaian kompetensi — diatur lewat Bobot & Predikat"
-            >
-              Predikat: SB ≥ {fmtBound(data.predicates.sangatBaik)} · B ≥ {fmtBound(data.predicates.baik)} · C ≥{' '}
-              {fmtBound(data.predicates.cukup)}
-            </Badge>
-          )}
-        </div>
-      </div>
+        </TabsContent>
 
-      {/* Isian rapor selain nilai */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Button variant="outline" className="h-10 rounded-xl" disabled={!effectiveClassId} onClick={() => setKokurikulerOpen(true)}>Kokurikuler</Button>
-        <Button variant="outline" className="h-10 rounded-xl" disabled={!effectiveClassId} onClick={() => setEkskulOpen(true)}>Ekstrakurikuler</Button>
-        <label className="ml-auto flex items-center gap-2 text-xs font-medium text-slate-600">
-          Tanggal rapor
-          <Input type="date" className="h-10 w-[160px] rounded-xl" key={data?.raporDate ?? ''} defaultValue={data?.raporDate ?? ''}
-            title="Kosongkan untuk memakai tanggal saat dicetak"
-            onBlur={(e) => { if (data && e.target.value !== (data.raporDate ?? '')) saveDate.mutate(e.target.value) }} />
-        </label>
-      </div>
-
-      <style>{RAPOR_CSS}</style>
-
-      {/* Daftar siswa */}
-      {reportQ.isPending ? (
-        <TableSkeleton rows={6} />
-      ) : students.length === 0 ? (
-        <EmptyState
-          icon={Award}
-          title="Belum ada siswa di kelas ini"
-          desc="Pilih kelas lain atau tambahkan siswa terlebih dahulu lewat menu Data Siswa."
-        />
-      ) : (
-        <>
-          {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm md:block">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/50 text-left">
-                  <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Siswa</th>
-                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Kelas</th>
-                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Rata-rata</th>
-                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Mapel</th>
-                  <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Ketidakhadiran</th>
-                  {semester === '2' && (
-                    <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Keputusan</th>
-                  )}
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {students.map((s, i) => {
-                  const filled = s.subjects.filter((x) => x.final !== null).length
-                  return (
-                    <motion.tr
-                      key={s.id}
-                      variants={rowVariants}
-                      initial="hidden"
-                      animate="show"
-                      transition={{ delay: i * 0.02 }}
-                      className="cursor-pointer transition-colors hover:bg-violet-50/40"
-                      onClick={() => setSelected(s)}
-                    >
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={cn(
-                              'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white',
-                              avatarColor(s.name)
-                            )}
-                          >
-                            {getInitials(s.name)}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-800">{s.name}</p>
-                            <p className="font-mono text-xs text-muted-foreground">{s.nis}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge variant="secondary" className="rounded-lg bg-violet-50 font-medium text-violet-700">
-                          {data?.classroom.name ?? '-'}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={cn(
-                            'inline-flex min-w-[48px] justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
-                            gradeBadgeClass(s.average)
-                          )}
-                        >
-                          {s.average ?? '–'}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-sm text-slate-700">
-                        {totalSubjects > 0 ? `${filled}/${totalSubjects} mapel` : 'belum ada nilai'}
-                      </td>
-                      <td className="px-3 py-3">
-                        <AttendanceChip attendance={s.attendance} />
-                      </td>
-                      {semester === '2' && (
-                        <td className="px-3 py-3">
-                          {s.decision.result ? (
-                            <span
-                              className={cn(
-                                'inline-flex rounded-lg px-2.5 py-1 text-[11px] font-bold',
-                                decisionBadgeClass(s.decision.result)
-                              )}
-                            >
-                              {DECISION_LABEL[s.decision.result]}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-400">belum ditetapkan</span>
-                          )}
-                        </td>
-                      )}
-                      <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setSelected(s)}
-                          className="h-8 gap-1.5 rounded-lg border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 hover:text-violet-800"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          Lihat Rapor
-                        </Button>
-                      </td>
-                    </motion.tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile cards */}
-          <div className="space-y-2.5 md:hidden">
-            {students.map((s, i) => {
-              const filled = s.subjects.filter((x) => x.final !== null).length
-              return (
-                <motion.button
-                  key={s.id}
-                  variants={rowVariants}
-                  initial="hidden"
-                  animate="show"
-                  transition={{ delay: i * 0.03 }}
-                  onClick={() => setSelected(s)}
-                  className="w-full rounded-2xl border border-border/70 bg-card p-4 text-left shadow-sm transition-colors hover:bg-violet-50/40"
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={cn(
-                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white',
-                        avatarColor(s.name)
-                      )}
-                    >
-                      {getInitials(s.name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-slate-800">{s.name}</p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {s.nis} · Kelas {data?.classroom.name ?? '-'}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        'inline-flex min-w-[48px] shrink-0 justify-center rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums',
-                        gradeBadgeClass(s.average)
-                      )}
-                    >
-                      {s.average ?? '–'}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
-                    <span className="text-xs text-slate-600">
-                      {totalSubjects > 0 ? `${filled}/${totalSubjects} mapel` : 'belum ada nilai'}
-                    </span>
-                    <AttendanceChip attendance={s.attendance} />
-                    {semester === '2' && s.decision.result && (
-                      <span
-                        className={cn(
-                          'inline-flex rounded-lg px-2 py-0.5 text-[10px] font-bold',
-                          decisionBadgeClass(s.decision.result)
-                        )}
-                      >
-                        {DECISION_LABEL[s.decision.result]}
-                      </span>
-                    )}
-                    <span className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-violet-700">
-                      <Eye className="h-3.5 w-3.5" /> Lihat Rapor
-                    </span>
-                  </div>
-                </motion.button>
-              )
-            })}
-          </div>
-        </>
-      )}
+        {/* tetap terpasang agar isian yang belum disimpan tidak hilang saat pindah tab */}
+        <TabsContent value="kokurikuler" forceMount className="data-[state=inactive]:hidden">
+          <KokurikulerTab key={`${effectiveClassId}-${academicYear}-${semester}`} {...periodProps} />
+        </TabsContent>
+        <TabsContent value="ekstrakurikuler" forceMount className="data-[state=inactive]:hidden">
+          <EkskulTab key={`${effectiveClassId}-${academicYear}-${semester}`} {...periodProps} />
+        </TabsContent>
+      </Tabs>
 
       {/* Sheet rapor */}
       <Sheet open={!!selected} onOpenChange={(v) => !v && setSelected(null)}>
@@ -655,35 +440,33 @@ export function ReportCardsWorkspace() {
               key={`${selected.id}-${data.period}`}
               student={selected}
               data={data}
-              onPrint={handlePrint}
+              onPrint={setPrintItems}
             />
           )}
         </SheetContent>
       </Sheet>
 
-      {/* Overlay khusus cetak — hanya tampil sekejap sebelum dialog cetak terbuka.
-          Mode kelas: semua rapor kelas terpilih, tiap rapor mulai di halaman baru. */}
-      {printJob && data && createPortal(
+      {/* Overlay khusus cetak — hanya tampil sekejap sebelum dialog cetak terbuka */}
+      {printItems && createPortal(
         <div id="rapor-print" className="fixed inset-0 z-[100] overflow-auto bg-white">
+          <style>{RAPOR_PRINT_CSS}</style>
           <div className="no-print flex items-center justify-center gap-2 bg-violet-50 py-2.5 text-sm font-medium text-violet-700">
             <Loader2 className="h-4 w-4 animate-spin" />
-            {printJob.mode === 'all'
-              ? `Menyiapkan ${students.length} rapor Kelas ${data.classroom.name} untuk dicetak…`
-              : 'Menyiapkan dokumen untuk dicetak…'}
+            Menyiapkan {printItems.length} rapor untuk dicetak…
           </div>
           <div className="rp-wrap mx-auto max-w-3xl p-4 sm:p-8">
-            {(printJob.mode === 'all' ? students : [printJob.student]).map((st) => (
-              <RaporDocument key={st.id} student={st} data={data} />
+            {printItems.map((it) => (
+              <RaporDocument key={it.key} student={it.student} data={it.data} />
             ))}
           </div>
         </div>,
         document.body
       )}
 
-      <KokurikulerDialog open={kokurikulerOpen} onOpenChange={setKokurikulerOpen}
-        classId={effectiveClassId} className={activeClass?.name ?? ''} semester={semester} year={academicYear} />
-      <EkskulDialog open={ekskulOpen} onOpenChange={setEkskulOpen}
-        classId={effectiveClassId} className={activeClass?.name ?? ''} semester={semester} year={academicYear} />
+      <PrintDialog open={printOpen} onOpenChange={setPrintOpen} data={data} classes={classesQ.data ?? []} onPrint={setPrintItems} />
+      {piagamOpen && data && (
+        <PiagamDialog open onOpenChange={setPiagamOpen} data={data} students={ranked} />
+      )}
 
       {/* Dialog bobot nilai */}
       <WeightsDialog open={weightsOpen} onOpenChange={setWeightsOpen} />
@@ -711,7 +494,7 @@ function RaporSheetContent({
 }: {
   student: RaporStudent
   data: ReportResponse
-  onPrint: (s: RaporStudent) => void
+  onPrint: (items: PrintItem[]) => void
 }) {
   const queryClient = useQueryClient()
   const [note, setNote] = useState(student.waliNote)
@@ -744,7 +527,7 @@ function RaporSheetContent({
           </p>
         </div>
         <Button
-          onClick={() => onPrint(mergedStudent)}
+          onClick={() => onPrint([{ key: String(student.id), student: mergedStudent, data }])}
           className="h-9 shrink-0 gap-1.5 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 hover:bg-violet-700"
         >
           <Printer className="h-4 w-4" />
@@ -1256,18 +1039,3 @@ function DecisionDialog({
   )
 }
 
-/* ---------------- small local components ---------------- */
-
-function AttendanceChip({
-  attendance,
-}: {
-  attendance: { sakit: number; izin: number; alpha: number }
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium">
-      <span className="text-amber-600">S:{attendance.sakit}</span>
-      <span className="text-sky-600">I:{attendance.izin}</span>
-      <span className="text-rose-600">A:{attendance.alpha}</span>
-    </span>
-  )
-}

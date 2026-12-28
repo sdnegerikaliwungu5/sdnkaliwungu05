@@ -26,6 +26,12 @@ export function toTable(columns: Column[], rows: Record<string, unknown>[]) {
   ]
 }
 
+/** isi lembar pertama apa adanya (baris judul + data) */
+export async function readGrid(file: File): Promise<unknown[][]> {
+  const wb = XLSX.read(await file.arrayBuffer())
+  return XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' })
+}
+
 /** tanggal: angka serial Excel, DD/MM/YYYY, atau YYYY-MM-DD */
 export function cellToDate(v: unknown): string {
   const pad = (n: number) => String(n).padStart(2, '0')

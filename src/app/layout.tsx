@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Caveat } from "next/font/google";
+import { Plus_Jakarta_Sans, Caveat, Great_Vibes, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { db } from "@/lib/db";
 import { Toaster } from "@/components/ui/sonner";
@@ -14,6 +14,10 @@ const caveat = Caveat({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
+
+// huruf piagam penghargaan — baru diunduh saat dipakai
+const greatVibes = Great_Vibes({ variable: "--font-script", subsets: ["latin"], weight: "400", preload: false });
+const playfair = Playfair_Display({ variable: "--font-serif-piagam", subsets: ["latin"], preload: false });
 
 // Judul & deskripsi mengikuti Pengaturan, supaya aplikasi bisa dipakai sekolah mana pun
 export const revalidate = 300;
@@ -48,7 +52,7 @@ export default function RootLayout({
   return (
     <html lang="id" suppressHydrationWarning>
       <body
-        className={`${jakarta.variable} ${caveat.variable} font-sans antialiased bg-background text-foreground`}
+        className={`${jakarta.variable} ${caveat.variable} ${greatVibes.variable} ${playfair.variable} font-sans antialiased bg-background text-foreground`}
       >
         {children}
         <Toaster position="top-center" richColors closeButton />

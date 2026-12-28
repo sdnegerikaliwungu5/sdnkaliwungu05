@@ -130,6 +130,7 @@ export async function GET(req: Request) {
 
     return ok({
       raporDate: raporConfig?.raporDate ?? null,
+      kegiatan: kokurikuler.kegiatan,
       school,
       classroom: {
         name: classroom.name,
@@ -179,6 +180,7 @@ export async function GET(req: Request) {
           waliNote: noteMap.get(s.id)?.waliNote ?? '',
           parentNote: noteMap.get(s.id)?.parentNote ?? '',
           kokurikuler: kokurikuler.perStudent.get(s.id)?.deskripsi ?? '',
+          capaian: kokurikuler.perStudent.get(s.id)?.capaian ?? {},
           ekskul: ekskul.perStudent.get(s.id) ?? [],
           decision: prog
             ? { result: prog.result, decisionDate: prog.decisionDate ?? '' }

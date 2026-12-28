@@ -15,7 +15,7 @@ export async function GET(req: Request) {
     const students = await db.student.findMany({
       where: { classId, status: 'Aktif' },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true },
+      select: { id: true, nis: true, name: true },
     })
     const { kegiatan, perStudent } = await kokurikulerFor(classId, period, students)
     return ok({ kegiatan, students: students.map((s) => ({ ...s, ...perStudent.get(s.id)! })) })
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
 /**
  * POST { action: 'kegiatan', classId, year, semester, id?, name, dimensions }
  *      { action: 'hapus', id }
- *      { action: 'murid', studentId, year, semester, capaian: {"kegiatanId:dimensi": 0..3}, deskripsi: string|null }
+ *      { action: 'banyak', year, semester, rows: [{ studentId, capaian: {"kegiatanId:dimensi": 0..3}, deskripsi? }] }
  */
 export async function POST(req: Request) {
   try {
@@ -64,37 +64,43 @@ export async function POST(req: Request) {
       return ok({ success: true })
     }
 
-    if (b.action === 'murid') {
-      const studentId = asInt(b.studentId)
-      const student = studentId ? await db.student.findUnique({ where: { id: studentId } }) : null
-      if (!student?.classId) return bad('Murid tidak ditemukan', 404)
-      const err = await studentAccessError(req, [student.id])
+    if (b.action === 'banyak') {
+      // rows: [{ studentId, capaian, deskripsi? }] — deskripsi tidak dikirim = tidak diubah
+      const rows: { studentId: unknown; capaian?: Record<string, unknown>; deskripsi?: unknown }[] = Array.isArray(b.rows) ? b.rows : []
+      const ids = rows.map((r) => asInt(r?.studentId)).filter((v): v is number => !!v)
+      if (!ids.length || ids.length !== rows.length) return bad('Data tidak lengkap')
+      const err = await studentAccessError(req, ids)
       if (err) return bad(err, 403)
-      const kegiatan = await db.kokurikulerKegiatan.findMany({ where: { classId: student.classId, ...period } })
-      for (const k of kegiatan) {
-        for (const dimension of parseDimensions(k.dimensions)) {
-          const value = b.capaian?.[`${k.id}:${dimension}`]
-          if (value === undefined) continue
-          const level = asInt(value) ?? 0
-          const key = { kegiatanId: k.id, studentId: student.id, dimension }
-          if (level >= 1 && level <= 3) {
-            await db.kokurikulerCapaian.upsert({
-              where: { kegiatanId_studentId_dimension: key },
-              update: { level },
-              create: { ...key, level },
-            })
-          } else await db.kokurikulerCapaian.deleteMany({ where: key })
+      const students = new Map((await db.student.findMany({ where: { id: { in: ids } }, select: { id: true, classId: true } })).map((x) => [x.id, x.classId]))
+      const kegiatan = await db.kokurikulerKegiatan.findMany({ where: period })
+      for (const row of rows) {
+        const studentId = asInt(row.studentId)!
+        for (const k of kegiatan.filter((x) => x.classId === students.get(studentId))) {
+          for (const dimension of parseDimensions(k.dimensions)) {
+            const value = row.capaian?.[`${k.id}:${dimension}`]
+            if (value === undefined) continue
+            const level = asInt(value) ?? 0
+            const key = { kegiatanId: k.id, studentId, dimension }
+            if (level >= 1 && level <= 3) {
+              await db.kokurikulerCapaian.upsert({
+                where: { kegiatanId_studentId_dimension: key },
+                update: { level },
+                create: { ...key, level },
+              })
+            } else await db.kokurikulerCapaian.deleteMany({ where: key })
+          }
         }
+        if (row.deskripsi === undefined) continue
+        const key = { studentId, ...period }
+        const deskripsi = asString(row.deskripsi)?.slice(0, 1200)
+        if (deskripsi) {
+          await db.raporKokurikuler.upsert({
+            where: { studentId_academicYear_semester: key },
+            update: { deskripsi },
+            create: { ...key, deskripsi },
+          })
+        } else await db.raporKokurikuler.deleteMany({ where: key })
       }
-      const key = { studentId: student.id, ...period }
-      const deskripsi = asString(b.deskripsi)?.slice(0, 1200)
-      if (deskripsi) {
-        await db.raporKokurikuler.upsert({
-          where: { studentId_academicYear_semester: key },
-          update: { deskripsi },
-          create: { ...key, deskripsi },
-        })
-      } else await db.raporKokurikuler.deleteMany({ where: key })
       return ok({ success: true })
     }
 
