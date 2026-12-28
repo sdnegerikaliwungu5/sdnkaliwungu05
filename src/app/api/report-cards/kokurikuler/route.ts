@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { ok, bad, handleDbError, asInt, asString, classAccessError, studentAccessError } from '@/lib/api-helpers'
+import { ok, bad, handleDbError, asInt, asString, classAccessError, studentAccessError, requireUser } from '@/lib/api-helpers'
 import { parseDimensions } from '@/lib/rapor-ekstra'
 import { kokurikulerFor, periodOf } from '@/lib/rapor-ekstra-server'
 
@@ -26,6 +26,7 @@ export async function GET(req: Request) {
 
 /**
  * POST { action: 'kegiatan', classId, year, semester, id?, name, dimensions }
+ *        (semua: true saat menambah = untuk semua rombel)
  *      { action: 'hapus', id }
  *      { action: 'banyak', year, semester, rows: [{ studentId, capaian: {"kegiatanId:dimensi": 0..3}, deskripsi? }] }
  */
@@ -60,7 +61,17 @@ export async function POST(req: Request) {
       const err = await classAccessError(req, classId)
       if (err) return bad(err, 403)
       if (row) await db.kokurikulerKegiatan.update({ where: { id: row.id }, data })
-      else await db.kokurikulerKegiatan.create({ data: { ...data, ...period, classId } })
+      else if (b.semua) {
+        if ((await requireUser(req))?.role === 'guru') return bad('Guru hanya dapat menambah kegiatan untuk kelasnya sendiri', 403)
+        // rombel yang sudah punya kegiatan bernama sama dilewati
+        const [rooms, same] = await Promise.all([
+          db.classroom.findMany({ select: { id: true } }),
+          db.kokurikulerKegiatan.findMany({ where: { name, ...period }, select: { classId: true } }),
+        ])
+        const has = new Set(same.map((x) => x.classId))
+        const fresh = rooms.filter((r) => !has.has(r.id))
+        if (fresh.length) await db.kokurikulerKegiatan.createMany({ data: fresh.map((r) => ({ ...data, ...period, classId: r.id })) })
+      } else await db.kokurikulerKegiatan.create({ data: { ...data, ...period, classId } })
       return ok({ success: true })
     }
 

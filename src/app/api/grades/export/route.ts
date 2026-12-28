@@ -4,6 +4,8 @@ import { subjectsForClass } from '@/lib/class-subjects'
 import { finalGrade, DEFAULT_WEIGHTS, type RaporWeights } from '@/lib/grade-math'
 import { sheetName, sheetRows } from '@/lib/grade-sheet'
 import * as XLSX from 'xlsx'
+import ExcelJS from 'exceljs'
+import { styleWorkbook } from '@/lib/excel-style'
 import { tpInPeriod } from '@/lib/tp-period'
 
 /**
@@ -83,7 +85,7 @@ export async function GET(req: Request) {
       XLSX.utils.book_append_sheet(wb, ws, sheetName(subject.name, used))
     }
 
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+    const buf = await styleWorkbook(wb, new ExcelJS.Workbook()).xlsx.writeBuffer()
     const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
     const filename = `${template ? 'format-nilai' : 'nilai'}-${all ? 'semua-mapel' : slug(subjects[0].name)}-kelas-${slug(classroom.name)}-smt-${semester}.xlsx`
 

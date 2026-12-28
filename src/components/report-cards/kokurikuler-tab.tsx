@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiGet, apiPost, qs } from '@/lib/api'
+import { useAuthUI } from '@/lib/auth-store'
 import { DIMENSIONS, LEVELS, describeKokurikuler } from '@/lib/rapor-ekstra'
 import { kokurikulerSheet, parseKokurikuler } from '@/lib/rapor-excel'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,7 @@ const selectCls = 'h-9 w-full min-w-[104px] rounded-lg border border-border bg-b
 
 export function KokurikulerTab({ classId, className, semester, year }: PeriodProps) {
   const queryClient = useQueryClient()
+  const isGuru = useAuthUI((s) => s.user?.role) === 'guru'
   const key = ['kokurikuler', classId, year, semester]
   const q = useQuery({
     queryKey: key,
@@ -37,7 +39,7 @@ export function KokurikulerTab({ classId, className, semester, year }: PeriodPro
     enabled: !!classId,
   })
   const [activeId, setActiveId] = useState<number | null>(null)
-  const [form, setForm] = useState<{ id?: number; name: string; dimensions: string[] } | null>(null)
+  const [form, setForm] = useState<{ id?: number; name: string; dimensions: string[]; semua?: boolean } | null>(null)
   const [drafts, setDrafts] = useState<Record<number, Draft>>({})
 
   const kegiatan = q.data?.kegiatan ?? []
@@ -124,6 +126,12 @@ export function KokurikulerTab({ classId, className, semester, year }: PeriodPro
                 </label>
               ))}
             </div>
+            {!form.id && !isGuru && (
+              <label className="flex items-center gap-2 border-t border-border pt-3 text-sm font-medium">
+                <Checkbox checked={!!form.semua} onCheckedChange={(v) => setForm({ ...form, semua: !!v })} />
+                Tambahkan ke semua rombel
+              </label>
+            )}
             <div className="flex gap-2">
               <Button size="sm" className="rounded-xl" disabled={!form.name.trim() || !form.dimensions.length || send.isPending}
                 onClick={() => send.mutate({ action: 'kegiatan', ...form })}>Simpan kegiatan</Button>

@@ -86,7 +86,7 @@ export function ExportView() {
         return
       }
       const wb = buildStudentsExport(students)
-      downloadWorkbook(wb, `data-siswa-${status.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+      await downloadWorkbook(wb, `data-siswa-${status.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.xlsx`)
       toast.success('Export Excel berhasil', {
         description: `${students.length} siswa ${status.toLowerCase()}${status === 'Lulus' ? ' — termasuk tahun lulus & sekolah lanjutan' : ''}.`,
       })
@@ -111,7 +111,7 @@ export function ExportView() {
         return
       }
       const wb = buildBukuIndukRecap(data)
-      downloadWorkbook(wb, `rekap-buku-induk-${new Date().toISOString().slice(0, 10)}.xlsx`)
+      await downloadWorkbook(wb, `rekap-buku-induk-${new Date().toISOString().slice(0, 10)}.xlsx`)
       toast.success('Rekap Excel berhasil', {
         description: `${data.students.length} siswa — satu baris per siswa, urut NIS.`,
       })

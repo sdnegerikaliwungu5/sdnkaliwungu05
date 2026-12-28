@@ -39,6 +39,7 @@ export function EkskulTab({ classId, className, semester, year }: PeriodProps) {
   })
   const [activeId, setActiveId] = useState<number | null>(null)
   const [name, setName] = useState('')
+  const [semua, setSemua] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, Entry>>({})
 
   const master = q.data?.master ?? []
@@ -46,11 +47,14 @@ export function EkskulTab({ classId, className, semester, year }: PeriodProps) {
   const active = master.find((m) => m.id === activeId) ?? master[0]
 
   const send = useMutation({
-    mutationFn: (body: Record<string, unknown>) => apiPost<{ ditambah?: number }>('/report-cards/ekskul', { classId: Number(classId), year, semester, ...body }),
-    onSuccess: (r, body) => {
+    mutationFn: (body: Record<string, unknown>) => apiPost('/report-cards/ekskul', { classId: Number(classId), year, semester, ...body }),
+    onSuccess: (_r, body) => {
       if (body.action === 'peserta') setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith(`${body.ekskulId}:`))))
-      if (body.action === 'master') setName('')
-      toast.success(body.action === 'terapkan' ? `${r.ditambah ?? 0} murid ditambahkan` : 'Tersimpan')
+      if (body.action === 'master' && !body.id) {
+        setName('')
+        setSemua(false)
+      }
+      toast.success(body.action === 'hapus' ? `Dihapus dari kelas ${className}` : 'Tersimpan')
       void queryClient.invalidateQueries({ queryKey: ['ekskul'] })
       void queryClient.invalidateQueries({ queryKey: ['report-cards'] })
     },
@@ -89,11 +93,17 @@ export function EkskulTab({ classId, className, semester, year }: PeriodProps) {
     <div className="space-y-4">
       <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-4 shadow-sm">
         <h3 className="text-sm font-bold">Kegiatan ekstrakurikuler</h3>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) send.mutate({ action: 'master', name }) }}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) send.mutate({ action: 'master', name, semua }) }}>
           <Input placeholder="Nama kegiatan, cth. Pramuka" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className="h-10 max-w-xs rounded-xl" />
           <Button type="submit" variant="outline" className="h-10 rounded-xl" disabled={!name.trim() || send.isPending}>
             <Plus className="h-4 w-4" /> Tambah
           </Button>
+          {!isGuru && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={semua} onCheckedChange={(v) => setSemua(!!v)} />
+              Tambahkan ke semua rombel
+            </label>
+          )}
         </form>
         <div className="flex flex-wrap items-center gap-2">
           {master.map((m) => (
@@ -104,16 +114,17 @@ export function EkskulTab({ classId, className, semester, year }: PeriodProps) {
           ))}
           {!master.length && <p className="text-xs text-muted-foreground">Belum ada kegiatan.</p>}
           {active && !isGuru && (
-            <>
-              <Button size="sm" variant="ghost" aria-label="Ganti nama"
-                onClick={() => { const n = prompt('Nama baru', active.name); if (n?.trim()) send.mutate({ action: 'master', id: active.id, name: n }) }}>
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button size="sm" variant="ghost" aria-label="Hapus kegiatan"
-                onClick={() => confirm(`Hapus "${active.name}" dari semua kelas dan semester?`) && send.mutate({ action: 'hapus', id: active.id })}>
-                <Trash2 className="h-4 w-4 text-rose-600" />
-              </Button>
-            </>
+            <Button size="sm" variant="ghost" aria-label="Ganti nama (berlaku di semua rombel)"
+              onClick={() => { const n = prompt('Nama baru (berlaku di semua rombel)', active.name); if (n?.trim()) send.mutate({ action: 'master', id: active.id, name: n }) }}>
+              <Pencil className="h-4 w-4" />
+            </Button>
+          )}
+          {active && (
+            <Button size="sm" variant="ghost" aria-label="Hapus dari kelas ini"
+              onClick={() => confirm(`Hapus "${active.name}" dari kelas ${className}? Peserta kelas ini pada semester ini ikut terhapus. Kelas lain tidak berubah.`)
+                && send.mutate({ action: 'hapus', id: active.id })}>
+              <Trash2 className="h-4 w-4 text-rose-600" />
+            </Button>
           )}
         </div>
       </section>
@@ -140,13 +151,6 @@ export function EkskulTab({ classId, className, semester, year }: PeriodProps) {
               <option value="" disabled>Template untuk semua peserta…</option>
               {EKSKUL_TEMPLATES.map((t, i) => <option key={t.label} value={i}>{t.label}</option>)}
             </select>
-            {!isGuru && (
-              <Button size="sm" variant="ghost" className="rounded-xl text-xs"
-                onClick={() => confirm(`Daftarkan semua murid di semua rombel ke ${active.name}? Isian yang sudah ada tidak ditimpa.`)
-                  && send.mutate({ action: 'terapkan', ekskulId: active.id, target: 'semua', keterangan: EKSKUL_TEMPLATES[1].text })}>
-                Daftarkan semua rombel
-              </Button>
-            )}
           </div>
           <div className="overflow-x-auto rounded-xl border border-border">
             <table className="w-full text-sm">

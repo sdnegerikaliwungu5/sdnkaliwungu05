@@ -115,7 +115,7 @@ function exportSummary(d: DashboardResponse) {
       ],
     },
     { name: 'Rombel', rows: [['Kelas', 'Jumlah Siswa'], ...d.classes.map((c) => [c.name, c.studentCount])] },
-  ])
+  ]).catch(() => toast.error('Berkas gagal dibuat, coba lagi'))
 }
 
 export function DashboardWorkspace() {

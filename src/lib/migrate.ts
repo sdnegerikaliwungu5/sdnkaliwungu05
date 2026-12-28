@@ -58,6 +58,7 @@ export async function migrateClassSubjects() {
     'CREATE TABLE IF NOT EXISTS "Ekskul" ("id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL)',
     'CREATE UNIQUE INDEX IF NOT EXISTS "Ekskul_name_key" ON "Ekskul" ("name")',
     'CREATE TABLE IF NOT EXISTS "EkskulNilai" ("studentId" INTEGER NOT NULL, "ekskulId" INTEGER NOT NULL, "academicYear" TEXT NOT NULL, "semester" TEXT NOT NULL, "keterangan" TEXT NOT NULL, PRIMARY KEY ("studentId", "ekskulId", "academicYear", "semester"))',
+    'CREATE TABLE IF NOT EXISTS "EkskulKelas" ("ekskulId" INTEGER NOT NULL, "classId" INTEGER NOT NULL, PRIMARY KEY ("ekskulId", "classId"))',
   ]
   for (const sql of ddl) {
     try {
@@ -65,6 +66,15 @@ export async function migrateClassSubjects() {
     } catch (e) {
       if (!String(e).includes('duplicate column')) throw e
     }
+  }
+
+  // sekali saja: ekskul yang sudah ada tetap tampil di semua rombel seperti sebelumnya
+  const linked = await db.$queryRawUnsafe<unknown[]>(`SELECT "id" FROM "_Migrasi" WHERE "id" = 'ekskul-per-kelas'`)
+  if (!linked.length) {
+    await db.$transaction([
+      db.$executeRawUnsafe(`INSERT INTO "_Migrasi" ("id") VALUES ('ekskul-per-kelas')`),
+      db.$executeRawUnsafe(`INSERT OR IGNORE INTO "EkskulKelas" ("ekskulId", "classId") SELECT e."id", c."id" FROM "Ekskul" e, "Classroom" c`),
+    ])
   }
 
   const done = await db.$queryRawUnsafe<unknown[]>(`SELECT "id" FROM "_Migrasi" WHERE "id" = 'tp-per-kelas'`)

@@ -5,6 +5,7 @@
  * - Export Excel: data siswa per status + rekap Buku Induk Lengkap.
  */
 import * as XLSX from 'xlsx'
+import { downloadStyled } from '@/lib/excel-style'
 import type { BukuStudent, ExportData } from '@/components/buku-induk/types'
 
 /* ---------- util ---------- */
@@ -43,8 +44,8 @@ function sheetFrom(headers: string[], rows: unknown[][]): XLSX.WorkSheet {
   return ws
 }
 
-export function downloadWorkbook(wb: XLSX.WorkBook, filename: string) {
-  XLSX.writeFile(wb, filename)
+export async function downloadWorkbook(wb: XLSX.WorkBook, filename: string) {
+  await downloadStyled(wb, filename)
 }
 
 /* ---------- kolom template siswa ---------- */

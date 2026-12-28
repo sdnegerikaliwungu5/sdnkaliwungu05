@@ -17,7 +17,11 @@ export async function GET(req: Request) {
       orderBy: { name: 'asc' },
       select: { id: true, nis: true, name: true },
     })
-    const { master, perStudent } = await ekskulFor(period, students.map((s) => s.id))
+    const { master: all, perStudent } = await ekskulFor(period, students.map((s) => s.id))
+    // daftar kelas ini: yang dipakai rombel tsb, ditambah yang sudah berisi peserta pada semester ini
+    const linked = new Set((await db.ekskulKelas.findMany({ where: { classId } })).map((x) => x.ekskulId))
+    for (const list of perStudent.values()) for (const x of list) linked.add(x.ekskulId)
+    const master = all.filter((m) => linked.has(m.id))
     return ok({ master, students: students.map((s) => ({ ...s, entries: perStudent.get(s.id)! })) })
   } catch (e) {
     return handleDbError(e)
@@ -25,77 +29,67 @@ export async function GET(req: Request) {
 }
 
 /**
- * POST { action: 'master', id?, name } · { action: 'hapus', id }
- *      { action: 'terapkan', ekskulId, target: 'semua'|'kelas'|'murid', classId, studentId, keterangan, timpa, year, semester }
+ * POST { action: 'master', name, classId, semua } · { action: 'master', id, name } (ganti nama)
+ *      { action: 'hapus', id, classId, year, semester }  (hanya untuk kelas itu)
  *      { action: 'peserta', ekskulId, year, semester, rows: [{ studentId, ikut, keterangan }] }
  */
 export async function POST(req: Request) {
   try {
     const b = await req.json()
-    // daftar ekskul berlaku untuk seluruh sekolah
     const isGuru = (await requireUser(req))?.role === 'guru'
 
     if (b.action === 'master') {
       const name = asString(b.name)?.slice(0, 80)
       if (!name) return bad('Nama ekstrakurikuler wajib diisi')
       const id = asInt(b.id)
-      if (id && isGuru) return bad('Ganti nama dilakukan oleh staff atau operator sekolah', 403)
       const dup = await db.ekskul.findUnique({ where: { name } })
-      if (dup && dup.id !== id) return bad(`"${name}" sudah ada`, 409)
-      if (id) await db.ekskul.update({ where: { id }, data: { name } })
-      else await db.ekskul.create({ data: { name } })
-      return ok({ success: true })
-    }
-
-    if (b.action === 'hapus') {
-      if (isGuru) return bad('Hapus dilakukan oleh staff atau operator sekolah', 403)
-      const id = asInt(b.id) ?? 0
-      await db.ekskulNilai.deleteMany({ where: { ekskulId: id } })
-      await db.ekskul.deleteMany({ where: { id } })
-      return ok({ success: true })
+      if (id) {
+        // nama dipakai bersama semua rombel
+        if (isGuru) return bad('Ganti nama dilakukan oleh staff atau operator sekolah', 403)
+        if (dup && dup.id !== id) return bad(`"${name}" sudah ada`, 409)
+        await db.ekskul.update({ where: { id }, data: { name } })
+        return ok({ success: true })
+      }
+      let classIds: number[]
+      if (b.semua) {
+        if (isGuru) return bad('Guru hanya dapat menambah kegiatan untuk kelasnya sendiri', 403)
+        classIds = (await db.classroom.findMany({ select: { id: true } })).map((c) => c.id)
+      } else {
+        const classId = asInt(b.classId)
+        if (!classId) return bad('Kelas wajib diisi')
+        const err = await classAccessError(req, classId)
+        if (err) return bad(err, 403)
+        classIds = [classId]
+      }
+      const ekskul = dup ?? (await db.ekskul.create({ data: { name } }))
+      for (const classId of classIds) {
+        const key = { ekskulId: ekskul.id, classId }
+        await db.ekskulKelas.upsert({ where: { ekskulId_classId: key }, update: {}, create: key })
+      }
+      return ok({ success: true, id: ekskul.id })
     }
 
     const period = periodOf(b.year, b.semester)
     if (!period) return bad('Semester tidak valid')
 
-    if (b.action === 'terapkan') {
-      const ekskul = await db.ekskul.findUnique({ where: { id: asInt(b.ekskulId) ?? 0 } })
-      if (!ekskul) return bad('Pilih ekstrakurikulernya dulu')
-      const keterangan = fillTemplate(asString(b.keterangan) ?? '', ekskul.name).slice(0, 500)
-      if (!keterangan) return bad('Keterangan wajib diisi')
-
-      let where: { classId?: number | { not: null }; id?: number; status: string }
-      if (b.target === 'semua') {
-        if (isGuru) return bad('Guru hanya dapat menerapkan ke kelasnya sendiri', 403)
-        where = { status: 'Aktif', classId: { not: null } }
-      } else if (b.target === 'kelas') {
-        const classId = asInt(b.classId)
-        if (!classId) return bad('Kelas wajib diisi')
-        const err = await classAccessError(req, classId)
-        if (err) return bad(err, 403)
-        where = { status: 'Aktif', classId }
-      } else {
-        const studentId = asInt(b.studentId)
-        if (!studentId) return bad('Pilih muridnya dulu')
-        const err = await studentAccessError(req, [studentId])
-        if (err) return bad(err, 403)
-        where = { status: 'Aktif', id: studentId }
-      }
-
-      const ids = (await db.student.findMany({ where, select: { id: true } })).map((s) => s.id)
-      const has = new Set(
-        (await db.ekskulNilai.findMany({ where: { ekskulId: ekskul.id, ...period }, select: { studentId: true } }))
-          .map((r) => r.studentId)
-      )
-      const fresh = ids.filter((id) => !has.has(id))
-      const old = ids.filter((id) => has.has(id))
-      if (fresh.length) {
-        await db.ekskulNilai.createMany({ data: fresh.map((studentId) => ({ studentId, ekskulId: ekskul.id, keterangan, ...period })) })
-      }
-      if (b.timpa && old.length) {
-        await db.ekskulNilai.updateMany({ where: { ekskulId: ekskul.id, studentId: { in: old }, ...period }, data: { keterangan } })
-      }
-      return ok({ ditambah: fresh.length, diganti: b.timpa ? old.length : 0 })
+    if (b.action === 'hapus') {
+      const id = asInt(b.id) ?? 0
+      const classId = asInt(b.classId)
+      if (!classId) return bad('Kelas wajib diisi')
+      const err = await classAccessError(req, classId)
+      if (err) return bad(err, 403)
+      // rapor semester lain dan kelas lain tidak disentuh
+      const ids = (await db.student.findMany({ where: { classId }, select: { id: true } })).map((s) => s.id)
+      await db.$transaction([
+        db.ekskulNilai.deleteMany({ where: { ekskulId: id, studentId: { in: ids }, ...period } }),
+        db.ekskulKelas.deleteMany({ where: { ekskulId: id, classId } }),
+      ])
+      const [links, entries] = await Promise.all([
+        db.ekskulKelas.count({ where: { ekskulId: id } }),
+        db.ekskulNilai.count({ where: { ekskulId: id } }),
+      ])
+      if (!links && !entries) await db.ekskul.deleteMany({ where: { id } })
+      return ok({ success: true })
     }
 
     if (b.action === 'peserta') {
