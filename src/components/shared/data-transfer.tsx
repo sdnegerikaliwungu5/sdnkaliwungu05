@@ -41,15 +41,15 @@ function useDataTransfer(entity: EntityKey, params?: Record<string, string>, onE
     run(async () => {
       if (onExport) return onExport()
       const { rows } = await apiGet<{ rows: Record<string, unknown>[] }>(url)
-      downloadSheets(`${entity}.xlsx`, [{ name: spec.label, rows: toTable(spec.columns, rows) }])
+      await downloadSheets(`${entity}.xlsx`, [{ name: spec.label, rows: toTable(spec.columns, rows) }])
       toast.success(rows.length ? `${rows.length} baris diekspor` : 'Data masih kosong, berkas berisi judul kolom saja')
     })
 
   const template = () =>
-    downloadSheets(`template-${entity}.xlsx`, [
+    run(() => downloadSheets(`template-${entity}.xlsx`, [
       { name: spec.label, rows: toTable(spec.columns, []) },
       { name: 'Contoh', rows: toTable(spec.columns, [Object.fromEntries(spec.columns.map((c) => [c.key, c.example]))]) },
-    ])
+    ]))
 
   const choose = (file: File) =>
     run(async () => {

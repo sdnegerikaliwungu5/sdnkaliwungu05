@@ -153,7 +153,12 @@ function StudentsImport() {
       return
     }
     const wb = buildStudentsTemplate(studentsAllQ.data.data)
-    downloadWorkbook(wb, 'template-import-siswa.xlsx')
+    try {
+      await downloadWorkbook(wb, 'template-import-siswa.xlsx')
+    } catch {
+      toast.error('Berkas gagal dibuat, coba lagi')
+      return
+    }
     toast.success('Template diunduh', {
       description: `Berisi ${studentsAllQ.data.data.length} data siswa terkini — edit lalu impor ulang.`,
     })
@@ -433,7 +438,12 @@ function GradesImport() {
       academicYear: schoolQ.data?.academicYear ?? '2025/2026',
     }))
     const wb = buildGradesTemplate(subjectCols, prefill)
-    downloadWorkbook(wb, 'template-import-nilai.xlsx')
+    try {
+      await downloadWorkbook(wb, 'template-import-nilai.xlsx')
+    } catch {
+      toast.error('Berkas gagal dibuat, coba lagi')
+      return
+    }
     toast.success('Template nilai diunduh', {
       description: `${subjectCols.length} kolom mapel · ${prefill.length} siswa aktif tercantum.`,
     })

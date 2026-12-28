@@ -21,7 +21,7 @@ export function ExcelButtons({
   return (
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" className="rounded-xl"
-        onClick={() => downloadSheets(filename, [{ name: 'Isian', rows: sheet() }, { name: 'Petunjuk', rows: guide.map((g) => [g]) }])}>
+        onClick={() => downloadSheets(filename, [{ name: 'Isian', rows: sheet() }, { name: 'Petunjuk', rows: [['Petunjuk pengisian'], ...guide.map((g) => [g])] }]).catch(() => toast.error('Format gagal dibuat, coba lagi'))}>
         <Download className="h-4 w-4" /> Unduh format
       </Button>
       <Button variant="outline" size="sm" asChild className="rounded-xl">

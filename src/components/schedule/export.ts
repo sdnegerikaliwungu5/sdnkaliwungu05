@@ -1,5 +1,6 @@
 /** Unduh jadwal semua kelas: Excel (satu lembar per kelas) atau PDF (satu halaman per kelas) */
 import { DAY_NAMES, toTime, type Placed } from '@/lib/jadwal/model'
+import { toast } from 'sonner'
 import { downloadSheets } from '@/lib/transfer/xlsx'
 import { weekGrid } from './board'
 import { nameMaps, type BoardData } from './shared'
@@ -32,7 +33,7 @@ function tables(board: BoardData) {
 const fileName = (board: BoardData, ext: string) => `jadwal-${board.data.year.replace('/', '-')}-smt${board.data.semester}.${ext}`
 
 export function exportExcel(board: BoardData) {
-  downloadSheets(fileName(board, 'xlsx'), tables(board).map((t) => ({ name: `Kelas ${t.name}`, rows: [t.head, ...t.body] })))
+  downloadSheets(fileName(board, 'xlsx'), tables(board).map((t) => ({ name: `Kelas ${t.name}`, rows: [t.head, ...t.body] }))).catch(() => toast.error('Berkas gagal dibuat, coba lagi'))
 }
 
 export async function exportPdf(board: BoardData) {

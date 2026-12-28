@@ -1,17 +1,12 @@
 /** Baca & tulis berkas Excel (sisi browser) */
 import * as XLSX from 'xlsx'
+import { downloadStyled } from '@/lib/excel-style'
 import type { Column, Row } from '@/lib/transfer/spec'
 
-export function downloadSheets(filename: string, sheets: { name: string; rows: (string | number)[][] }[]) {
+export async function downloadSheets(filename: string, sheets: { name: string; rows: (string | number)[][] }[]) {
   const wb = XLSX.utils.book_new()
-  for (const s of sheets) {
-    const ws = XLSX.utils.aoa_to_sheet(s.rows)
-    ws['!cols'] = (s.rows[0] ?? []).map((_, i) => ({
-      wch: Math.min(50, Math.max(8, ...s.rows.map((r) => String(r[i] ?? '').length + 2))),
-    }))
-    XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31))
-  }
-  XLSX.writeFile(wb, filename)
+  for (const s of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s.rows), s.name.slice(0, 31))
+  await downloadStyled(wb, filename)
 }
 
 export function toTable(columns: Column[], rows: Record<string, unknown>[]) {

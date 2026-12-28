@@ -568,6 +568,14 @@ model Ekskul {
   name String @unique
 }
 
+/// ekstrakurikuler yang dipakai tiap rombel
+model EkskulKelas {
+  ekskulId Int
+  classId  Int
+
+  @@id([ekskulId, classId])
+}
+
 model EkskulNilai {
   studentId    Int
   ekskulId     Int
