@@ -1,4 +1,5 @@
 /** Lembar rapor A4 — dipakai untuk pratinjau di layar dan untuk cetak / PDF. */
+import { Fragment } from 'react'
 import { faseOfLevel } from '@/lib/grade-math'
 import { formatDateID, formatDateIDLong } from '@/lib/format'
 
@@ -33,13 +34,14 @@ export interface RaporDocData {
 }
 
 export const RAPOR_CSS = `
-.rp { background:#fff; color:#111; font-size:10.5pt; line-height:1.4; text-align:left; }
+.rp { box-sizing:border-box; padding:0 1mm; background:#fff; color:#111; font-size:10.5pt; line-height:1.4; text-align:left; }
 .rp h3 { margin:0 0 5mm; text-align:center; font-size:14pt; font-weight:700; }
 .rp table { width:100%; border-collapse:collapse; }
 .rp thead { display:table-header-group; }
 .rp th, .rp td { border:1px solid #555; padding:1.3mm 2mm; vertical-align:top; overflow-wrap:anywhere; }
 .rp th { background:#d9d9d9; font-weight:700; text-align:center; vertical-align:middle; }
 .rp .rp-c { text-align:center; }
+.rp .rp-group td { font-weight:700; }
 .rp-id { display:grid; grid-template-columns:1.35fr 1fr; column-gap:8mm; margin-bottom:4mm; }
 .rp-id div { display:grid; grid-template-columns:27mm 3mm 1fr; margin-bottom:0.8mm; }
 .rp-id b { font-weight:600; }
@@ -52,6 +54,9 @@ export const RAPOR_CSS = `
 .rp-sign small { display:block; font-size:9pt; }
 .rp-screen { overflow-x:auto; border-radius:16px; background:#fff; padding:20px; box-shadow:0 1px 3px rgb(0 0 0 / .1); }
 .rp-screen .rp { min-width:560px; }
+`
+
+export const RAPOR_PRINT_CSS = `
 @media print {
   @page { size:A4; margin:12mm; }
   html, body { height:auto !important; overflow:visible !important; background:#fff !important; }
@@ -60,6 +65,7 @@ export const RAPOR_CSS = `
   #rapor-print .rp-wrap { padding:0 !important; max-width:none !important; }
   .rp { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .rp + .rp { break-before:page; page-break-before:always; }
+  .rp .rp-group { break-after:avoid; page-break-after:avoid; }
   .rp tr, .rp .rp-keep { break-inside:avoid; page-break-inside:avoid; }
 }
 `
@@ -72,8 +78,11 @@ export function RaporDocument({ student, data }: { student: RaporDocStudent; dat
   const address = [school?.address, school?.district, school?.city, school?.province].filter(Boolean).join(', ')
   const place = (school?.city || school?.district || '').replace(/^(Kota|Kabupaten|Kab\.|Kecamatan|Kec\.)\s+/i, '')
   const semText = data.semester === '1' ? 'Ganjil' : 'Genap'
-  // mapel wajib lebih dulu, lalu muatan lokal
-  const subjects = [...student.subjects].sort((a, b) => Number(a.category === 'mulok') - Number(b.category === 'mulok'))
+  // penomoran tiap kelompok dimulai dari 1
+  const groups = [
+    { title: 'A. Mata Pelajaran Wajib', rows: student.subjects.filter((s) => s.category !== 'mulok') },
+    { title: 'B. Muatan Lokal', rows: student.subjects.filter((s) => s.category === 'mulok') },
+  ].filter((g) => g.rows.length)
 
   const result = student.decision.result
   const decision =
@@ -124,15 +133,22 @@ export function RaporDocument({ student, data }: { student: RaporDocStudent; dat
           </tr>
         </thead>
         <tbody>
-          {subjects.map((s, i) => (
-            <tr key={s.subject}>
-              <td className="rp-c">{i + 1}</td>
-              <td>{s.subject}</td>
-              <td className="rp-c">{s.final ?? '-'}</td>
-              <td>{s.tpFilled > 0 ? s.uraian : '-'}</td>
-            </tr>
+          {groups.map((g) => (
+            <Fragment key={g.title}>
+              <tr className="rp-group">
+                <td colSpan={4}>{g.title}</td>
+              </tr>
+              {g.rows.map((s, i) => (
+                <tr key={s.subject}>
+                  <td className="rp-c">{i + 1}</td>
+                  <td>{s.subject}</td>
+                  <td className="rp-c">{s.final ?? '-'}</td>
+                  <td>{s.tpFilled > 0 ? s.uraian : '-'}</td>
+                </tr>
+              ))}
+            </Fragment>
           ))}
-          {!subjects.length && (
+          {!groups.length && (
             <tr>
               <td colSpan={4} className="rp-c">Belum ada mata pelajaran</td>
             </tr>

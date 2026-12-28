@@ -15,7 +15,7 @@ export async function GET(req: Request) {
     const students = await db.student.findMany({
       where: { classId, status: 'Aktif' },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true },
+      select: { id: true, nis: true, name: true },
     })
     const { master, perStudent } = await ekskulFor(period, students.map((s) => s.id))
     return ok({ master, students: students.map((s) => ({ ...s, entries: perStudent.get(s.id)! })) })
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
 /**
  * POST { action: 'master', id?, name } · { action: 'hapus', id }
  *      { action: 'terapkan', ekskulId, target: 'semua'|'kelas'|'murid', classId, studentId, keterangan, timpa, year, semester }
- *      { action: 'murid', studentId, year, semester, entries: [{ ekskulId, keterangan }] }  (menggantikan isian murid itu)
+ *      { action: 'peserta', ekskulId, year, semester, rows: [{ studentId, ikut, keterangan }] }
  */
 export async function POST(req: Request) {
   try {
@@ -98,22 +98,27 @@ export async function POST(req: Request) {
       return ok({ ditambah: fresh.length, diganti: b.timpa ? old.length : 0 })
     }
 
-    if (b.action === 'murid') {
-      const studentId = asInt(b.studentId)
-      if (!studentId || !Array.isArray(b.entries)) return bad('Data tidak lengkap')
-      const err = await studentAccessError(req, [studentId])
+    if (b.action === 'peserta') {
+      // rows: [{ studentId, ikut, keterangan }] untuk satu ekstrakurikuler
+      const ekskul = await db.ekskul.findUnique({ where: { id: asInt(b.ekskulId) ?? 0 } })
+      if (!ekskul) return bad('Ekstrakurikuler tidak ditemukan', 404)
+      const rows: { studentId: unknown; ikut?: unknown; keterangan?: unknown }[] = Array.isArray(b.rows) ? b.rows : []
+      const ids = rows.map((r) => asInt(r?.studentId)).filter((v): v is number => !!v)
+      if (!ids.length || ids.length !== rows.length) return bad('Data tidak lengkap')
+      const err = await studentAccessError(req, ids)
       if (err) return bad(err, 403)
-      const master = new Map((await db.ekskul.findMany()).map((m) => [m.id, m.name]))
-      const rows = new Map<number, string>()
-      for (const e of b.entries) {
-        const ekskulId = asInt(e?.ekskulId)
-        const text = asString(e?.keterangan)
-        if (ekskulId && text && master.has(ekskulId)) rows.set(ekskulId, fillTemplate(text, master.get(ekskulId)!).slice(0, 500))
-      }
+      if (rows.some((r) => r.ikut && !asString(r.keterangan))) return bad('Deskripsi peserta wajib diisi')
       await db.$transaction([
-        db.ekskulNilai.deleteMany({ where: { studentId, ...period } }),
-        ...[...rows].map(([ekskulId, keterangan]) =>
-          db.ekskulNilai.create({ data: { studentId, ekskulId, keterangan, ...period } })
+        db.ekskulNilai.deleteMany({ where: { ekskulId: ekskul.id, studentId: { in: ids }, ...period } }),
+        ...rows.filter((r) => r.ikut).map((r) =>
+          db.ekskulNilai.create({
+            data: {
+              studentId: asInt(r.studentId)!,
+              ekskulId: ekskul.id,
+              keterangan: fillTemplate(asString(r.keterangan)!, ekskul.name).slice(0, 500),
+              ...period,
+            },
+          })
         ),
       ])
       return ok({ success: true })
